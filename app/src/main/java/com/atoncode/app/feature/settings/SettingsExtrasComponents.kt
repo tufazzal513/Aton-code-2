@@ -1,0 +1,1614 @@
+package com.atoncode.app.feature.settings
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.atoncode.app.core.database.BackgroundTaskStatus
+import com.atoncode.app.core.database.CustomCommandEntity
+import com.atoncode.app.core.database.McpServerEntity
+import com.atoncode.app.core.database.PermissionRuleEntity
+import com.atoncode.app.core.database.SkillEntity
+import com.atoncode.app.core.mcp.McpConnectionState
+import com.atoncode.app.core.mcp.McpRuntimeSnapshot
+import com.atoncode.app.core.ui.components.SettingsCard
+import com.atoncode.app.core.ui.components.SettingsItemRow
+import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.data.preferences.UserPreferences
+import com.atoncode.app.domain.model.PermissionDecision
+import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ReasoningEffort
+import com.atoncode.app.domain.model.ThemeMode
+import com.atoncode.app.feature.sessions.readBackgroundPermissionStatus
+
+@Composable
+fun SectionHeadingText(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun <T> SegmentedPillSelector(
+    options: List<T>,
+    selectedOption: T,
+    labelFor: (T) -> String,
+    onSelect: (T) -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(1.dp, atonColors.subtleBorder, shape),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEachIndexed { index, option ->
+            val selected = option == selectedOption
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .clickable { onSelect(option) }
+                    .testTag("${testTagPrefix}_${labelFor(option).lowercase()}")
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Text(
+                        text = labelFor(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (index < options.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(44.dp)
+                        .background(atonColors.subtleBorder)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AutoApprovePermissionsCard(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_auto_approve_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, atonColors.subtleBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Auto-approve all permissions",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Risky: edits and shell commands run without asking",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.testTag("settings_auto_approve_switch")
+            )
+        }
+    }
+}
+
+@SuppressLint("BatteryLife")
+@Composable
+fun BackgroundWorkAndVoiceCard(
+    voiceCompletionEnabled: Boolean,
+    onToggleVoiceCompletion: (Boolean) -> Unit,
+    onTestVoice: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val atonColors = LocalAtonColors.current
+    var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        status = readBackgroundPermissionStatus(context)
+    }
+
+    val settingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        status = readBackgroundPermissionStatus(context)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                status = readBackgroundPermissionStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun launchWithFallback(primary: Intent, fallback: Intent? = null) {
+        runCatching {
+            settingsLauncher.launch(primary)
+        }.onFailure {
+            if (fallback != null) {
+                runCatching { settingsLauncher.launch(fallback) }
+            }
+        }
+    }
+
+    fun requestNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            launchWithFallback(
+                primary = intent,
+                fallback = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+            )
+        }
+    }
+
+    fun requestBatteryOptimization() {
+        val primary = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}")
+        )
+        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        launchWithFallback(primary, fallback)
+    }
+
+    fun requestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val primary = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            launchWithFallback(primary, fallback)
+        }
+    }
+
+    fun openAppSettings() {
+        launchWithFallback(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Background work & voice")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "These permissions let the agent keep working when the screen is locked or the app is closed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                SettingsPermissionRow(
+                    title = "Notifications",
+                    description = "Shows the \"working\" notification that keeps the agent alive, and tells you when a task is done.",
+                    granted = status.notificationsGranted,
+                    buttonLabel = "Allow",
+                    testTag = "settings_perm_notifications",
+                    onAction = ::requestNotifications
+                )
+
+                SettingsPermissionRow(
+                    title = "Run in background (battery)",
+                    description = "Lets the agent keep coding with the screen off or the phone locked. Choose \"Allow\" / \"Unrestricted\".",
+                    granted = status.batteryUnrestricted,
+                    buttonLabel = "Allow",
+                    testTag = "settings_perm_battery",
+                    onAction = ::requestBatteryOptimization
+                )
+
+                SettingsPermissionRow(
+                    title = "All files access",
+                    description = "Lets the agent read and write your project folders on internal storage or the SD card.",
+                    granted = status.allFilesAccessGranted,
+                    buttonLabel = "Allow",
+                    testTag = "settings_perm_all_files",
+                    onAction = ::requestAllFilesAccess
+                )
+
+                SettingsPermissionRow(
+                    title = "Auto-start / background activity",
+                    description = "On Xiaomi, Oppo, Vivo, Realme, Samsung and similar phones also enable Auto-start, set Battery to \"No restrictions\" and keep the app out of \"sleeping apps\". This cannot be detected, so please check it once.",
+                    granted = false,
+                    showGrantedTick = false,
+                    buttonLabel = "Open app settings",
+                    testTag = "settings_perm_app_settings",
+                    onAction = ::openAppSettings
+                )
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Voice message when a task is done",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Says \"Your task is completed, sir.\" when the agent finishes while the app is in the background or the phone is locked.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = voiceCompletionEnabled,
+                            onCheckedChange = onToggleVoiceCompletion,
+                            modifier = Modifier.testTag("settings_voice_completion_switch")
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onTestVoice,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("settings_test_voice_btn")
+                    ) {
+                        Text(
+                            text = "Test voice",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPermissionRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    buttonLabel: String,
+    testTag: String,
+    onAction: () -> Unit,
+    showGrantedTick: Boolean = true
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        if (showGrantedTick && granted) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .testTag(testTag)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Allowed",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Allowed",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        } else {
+            Button(
+                onClick = onAction,
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier.testTag(testTag)
+            ) {
+                Text(
+                    text = buttonLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ReasoningEffortCard(
+    currentEffort: ReasoningEffort,
+    onSelectEffort: (ReasoningEffort) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Reasoning")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Reasoning effort (default)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SegmentedPillSelector(
+                    options = ReasoningEffort.entries,
+                    selectedOption = currentEffort,
+                    labelFor = { it.label },
+                    onSelect = onSelectEffort,
+                    testTagPrefix = "reasoning_effort"
+                )
+                Text(
+                    text = "Applies to reasoning models only (GPT-5/o-series, Gemini, Claude extended thinking). Use /effort low|medium|high in chat to change it for that session only.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun McpServersSectionCard(
+    servers: List<McpServerEntity>,
+    snapshots: Map<String, McpRuntimeSnapshot>,
+    onToggleEnabled: (McpServerEntity, Boolean) -> Unit,
+    onTestServer: (String) -> Unit,
+    onDeleteServer: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onInspectAllClick: () -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("MCP servers")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Remote MCP servers (HTTP). Their tools are available to the agent automatically. Example: https://mcp.context7.com/mcp",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (servers.isEmpty()) {
+                    Text(
+                        text = "No servers yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        servers.forEach { srv ->
+                            val snap = snapshots[srv.id]
+                            val connState = snap?.state ?: if (srv.isConnected) McpConnectionState.CONNECTED else McpConnectionState.DISCONNECTED
+                            val toolsCount = snap?.tools?.size ?: srv.discoveredToolsCount
+                            val err = snap?.lastError ?: srv.lastError
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onInspectAllClick)
+                                    .testTag("mcp_server_row_${srv.id}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = srv.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = srv.endpoint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    when {
+                                        connState == McpConnectionState.CONNECTING -> {
+                                            Text(
+                                                text = "testing...",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        !err.isNullOrBlank() -> {
+                                            Text(
+                                                text = err,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        connState == McpConnectionState.CONNECTED -> {
+                                            Text(
+                                                text = "✓ $toolsCount tools",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { onTestServer(srv.id) },
+                                    enabled = srv.isEnabled && connState != McpConnectionState.CONNECTING,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("mcp_test_${srv.id}")
+                                ) {
+                                    Text("Test")
+                                }
+                                Switch(
+                                    checked = srv.isEnabled,
+                                    onCheckedChange = { onToggleEnabled(srv, it) },
+                                    modifier = Modifier.testTag("mcp_switch_${srv.id}")
+                                )
+                                IconButton(
+                                    onClick = { onDeleteServer(srv.id) },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("mcp_delete_${srv.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete MCP server",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onAddClick,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("settings_add_mcp_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add MCP server")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddMcpServerSimpleDialog(
+    onAdd: (name: String, url: String, headers: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var headers by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("MCP server") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name (e.g. context7)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("mcp_dialog_name_input")
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("URL") },
+                    placeholder = { Text("https://mcp.context7.com/mcp") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("mcp_dialog_url_input")
+                )
+                OutlinedTextField(
+                    value = headers,
+                    onValueChange = { headers = it },
+                    label = { Text("Headers (optional)") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("mcp_dialog_headers_input")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank() && url.isNotBlank()) {
+                        onAdd(name.trim(), url.trim(), headers.trim())
+                        onDismiss()
+                    }
+                },
+                enabled = name.isNotBlank() && url.isNotBlank(),
+                modifier = Modifier.testTag("mcp_dialog_add_btn")
+            ) {
+                Text("Add")
+            }
+        }
+    )
+}
+
+@Composable
+fun PermissionRulesSectionCard(
+    rules: List<PermissionRuleEntity>,
+    onDeleteRule: (String) -> Unit,
+    onAddRuleClick: () -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    val customRules = remember(rules) { rules.filter { it.scope != "GLOBAL" } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Permission rules")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Allow/ask/deny by file or command. * works as a wildcard in patterns. The last matching rule wins. Permissions from the project folder's aton.json (or opencode.json) are also read.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (customRules.isEmpty()) {
+                    Text(
+                        text = "No rules yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        customRules.forEach { rule ->
+                            val (toolLabel, patternLabel) = if (':' in rule.scope) {
+                                rule.scope.substringBefore(':') to rule.scope.substringAfter(':')
+                            } else {
+                                rule.category.lowercase() to rule.scope
+                            }
+                            val decisionLabel = when (rule.decision) {
+                                PermissionDecision.ALWAYS_ALLOW.name -> "allow"
+                                PermissionDecision.DENY.name -> "deny"
+                                else -> "ask"
+                            }
+                            val decisionColor = when (decisionLabel) {
+                                "allow" -> MaterialTheme.colorScheme.primary
+                                "deny" -> MaterialTheme.colorScheme.error
+                                else -> atonColors.warning
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("perm_rule_row_${rule.id}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = toolLabel,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = decisionLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = decisionColor
+                                        )
+                                    }
+                                    Text(
+                                        text = patternLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteRule(rule.id) },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("perm_rule_delete_${rule.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete permission rule",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onAddRuleClick,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("settings_add_perm_rule_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add rule")
+                }
+            }
+        }
+    }
+}
+
+private val PERMISSION_TOOL_KEYS = listOf(
+    "shell",
+    "edit",
+    "read",
+    "webfetch",
+    "websearch",
+    "mcp",
+    "external_directory"
+)
+
+private enum class RuleDecisionChoice(val label: String, val decision: PermissionDecision) {
+    ALLOW("allow", PermissionDecision.ALWAYS_ALLOW),
+    ASK("ask", PermissionDecision.ALLOW_ONCE),
+    DENY("deny", PermissionDecision.DENY)
+}
+
+@Composable
+fun AddPermissionRuleDialog(
+    onAdd: (toolKey: String, pattern: String, decision: PermissionDecision) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedTool by remember { mutableStateOf("shell") }
+    var pattern by remember { mutableStateOf("") }
+    var selectedDecision by remember { mutableStateOf(RuleDecisionChoice.ALLOW) }
+
+    val patternPlaceholder = when (selectedTool) {
+        "shell" -> "rm * or git push*"
+        "edit", "read" -> "src/** or *.env"
+        "webfetch" -> "https://*"
+        "websearch" -> "*"
+        "mcp" -> "context7*"
+        "external_directory" -> "/sdcard/**"
+        else -> "*"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Permission rule") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PERMISSION_TOOL_KEYS.forEach { toolKey ->
+                        FilterChip(
+                            selected = selectedTool == toolKey,
+                            onClick = { selectedTool = toolKey },
+                            label = { Text(toolKey) },
+                            modifier = Modifier.testTag("perm_dialog_chip_$toolKey")
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = pattern,
+                    onValueChange = { pattern = it },
+                    label = { Text("Pattern") },
+                    placeholder = { Text(patternPlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("perm_dialog_pattern_input")
+                )
+                SegmentedPillSelector(
+                    options = RuleDecisionChoice.entries,
+                    selectedOption = selectedDecision,
+                    labelFor = { it.label },
+                    onSelect = { selectedDecision = it },
+                    testTagPrefix = "perm_dialog_decision"
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onAdd(selectedTool, pattern, selectedDecision.decision)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("perm_dialog_add_btn")
+            ) {
+                Text("Add")
+            }
+        }
+    )
+}
+
+@Composable
+fun CustomCommandsSectionCard(
+    commands: List<CustomCommandEntity>,
+    onAddCommandClick: () -> Unit,
+    onEditCommandClick: (CustomCommandEntity) -> Unit,
+    onDeleteCommand: (String) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Custom commands")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Your own slash commands. Type /name in chat. You can use \$ARGUMENTS or \$1 \$2 in the prompt. .aton/commands/*.md files in the project are loaded automatically too.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (commands.isEmpty()) {
+                    Text(
+                        text = "No custom commands yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        commands.forEach { cmd ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onEditCommandClick(cmd) }
+                                    .testTag("custom_cmd_row_${cmd.id}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (cmd.name.startsWith("/")) cmd.name else "/${cmd.name}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    val subtitle = cmd.description.ifBlank { cmd.promptInstructions }
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onDeleteCommand(cmd.id) },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("custom_cmd_delete_${cmd.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete custom command",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onAddCommandClick,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("settings_add_command_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add command")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomCommandSimpleDialog(
+    editingCommand: CustomCommandEntity?,
+    onSave: (id: String?, name: String, description: String, prompt: String, enabled: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(editingCommand?.id) {
+        mutableStateOf(editingCommand?.name?.removePrefix("/").orEmpty())
+    }
+    var description by remember(editingCommand?.id) {
+        mutableStateOf(editingCommand?.description.orEmpty())
+    }
+    var prompt by remember(editingCommand?.id) {
+        mutableStateOf(editingCommand?.promptInstructions.orEmpty())
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Custom command") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name (without /)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cmd_dialog_name_input")
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cmd_dialog_desc_input")
+                )
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    label = { Text("Prompt") },
+                    placeholder = { Text("Review this code:\n\$ARGUMENTS") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cmd_dialog_prompt_input")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank() && prompt.isNotBlank()) {
+                        onSave(
+                            editingCommand?.id,
+                            name.trim(),
+                            description.trim(),
+                            prompt.trim(),
+                            editingCommand?.isEnabled ?: true
+                        )
+                        onDismiss()
+                    }
+                },
+                enabled = name.isNotBlank() && prompt.isNotBlank(),
+                modifier = Modifier.testTag("cmd_dialog_save_btn")
+            ) {
+                Text("Save")
+            }
+        }
+    )
+}
+
+@Composable
+fun SkillsSectionCard(
+    skills: List<SkillEntity>,
+    onAddSkillClick: () -> Unit,
+    onEditSkillClick: (SkillEntity) -> Unit,
+    onDeleteSkill: (String) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Skills")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Skills = reusable instructions that the agent loads on its own when needed (skill tool). .aton/skills/<name>/SKILL.md or .claude/skills in the project are detected automatically too.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (skills.isEmpty()) {
+                    Text(
+                        text = "No skills yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        skills.forEach { skill ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onEditSkillClick(skill) }
+                                    .testTag("skill_row_${skill.id}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = skill.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    val sub = skill.description.ifBlank { skill.instructions }
+                                    if (sub.isNotBlank()) {
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onDeleteSkill(skill.id) },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("skill_delete_${skill.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete skill",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onAddSkillClick,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("settings_add_skill_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add skill")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SkillSimpleDialog(
+    editingSkill: SkillEntity?,
+    onSave: (id: String?, name: String, description: String, instructions: String, enabled: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(editingSkill?.id) { mutableStateOf(editingSkill?.name.orEmpty()) }
+    var description by remember(editingSkill?.id) { mutableStateOf(editingSkill?.description.orEmpty()) }
+    var instructions by remember(editingSkill?.id) { mutableStateOf(editingSkill?.instructions.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Skill") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name (e.g. android-compose)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("skill_dialog_name_input")
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("When to use it (description)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("skill_dialog_desc_input")
+                )
+                OutlinedTextField(
+                    value = instructions,
+                    onValueChange = { instructions = it },
+                    label = { Text("Instructions") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("skill_dialog_instructions_input")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank() && instructions.isNotBlank()) {
+                        onSave(
+                            editingSkill?.id,
+                            name.trim(),
+                            description.trim(),
+                            instructions.trim(),
+                            editingSkill?.isEnabled ?: true
+                        )
+                        onDismiss()
+                    }
+                },
+                enabled = name.isNotBlank() && instructions.isNotBlank(),
+                modifier = Modifier.testTag("skill_dialog_save_btn")
+            ) {
+                Text("Save")
+            }
+        }
+    )
+}
+
+@Composable
+fun AppearanceSectionCard(
+    currentTheme: ThemeMode,
+    onSelectTheme: (ThemeMode) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Appearance")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Theme",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SegmentedPillSelector(
+                    options = ThemeMode.entries,
+                    selectedOption = currentTheme,
+                    labelFor = { it.label },
+                    onSelect = onSelectTheme,
+                    testTagPrefix = "theme_segment"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ConnectionSectionCard(
+    projectFolderPath: String,
+    onDisconnect: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val atonColors = LocalAtonColors.current
+    var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
+
+    val settingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        status = readBackgroundPermissionStatus(context)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                status = readBackgroundPermissionStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                settingsLauncher.launch(
+                    Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                )
+            }.onFailure {
+                runCatching {
+                    settingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Connection")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Mode",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "On-device",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Project folder",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = projectFolderPath.ifBlank { "No project folder linked yet" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Storage access",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (status.allFilesAccessGranted) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.testTag("connection_storage_status")
+                        ) {
+                            Text(
+                                text = "ON ✓",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = ::requestStorageAccess,
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("connection_storage_allow_btn")
+                        ) {
+                            Text("Allow", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    modifier = Modifier.testTag("connection_disconnect_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Disconnect",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutSectionCard() {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("About")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "ATON CODE",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "v1.0",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "On-device AI coding agent. Bring your own API key; your keys stay on this device and are sent only to the provider you choose.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AdvancedToolsSectionCard(
+    prefs: UserPreferences,
+    activeBgTasksCount: Int,
+    totalBgTasksCount: Int,
+    onOpenAgentSettings: () -> Unit,
+    onOpenPermissionsManager: () -> Unit,
+    onOpenWebSearch: () -> Unit,
+    onOpenGitHub: () -> Unit,
+    onOpenTerminal: () -> Unit,
+    onOpenTerminalSettings: () -> Unit,
+    onOpenBackgroundTasks: () -> Unit,
+    onExportWorkspace: () -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenLicenses: () -> Unit
+) {
+    SettingsCard(title = "More Tools & Data") {
+        SettingsItemRow(
+            title = "Agent Limits & Context",
+            subtitle = "${prefs.defaultAgentMode.label} · Max ${prefs.maxAgentIterations} iterations · ${prefs.contextCompactionLimit} msgs",
+            icon = Icons.Rounded.Psychology,
+            onClick = onOpenAgentSettings,
+            testTag = "settings_agent_limits_row"
+        )
+        SettingsItemRow(
+            title = "Category Permission Defaults",
+            subtitle = prefs.permissionMode.label,
+            icon = Icons.Rounded.Security,
+            onClick = onOpenPermissionsManager,
+            testTag = "settings_perm_defaults_row"
+        )
+        SettingsItemRow(
+            title = "Web Search",
+            subtitle = if (prefs.webSearchEnabled) "${prefs.webSearchProvider} · Enabled" else "Disabled",
+            icon = Icons.Rounded.Language,
+            onClick = onOpenWebSearch,
+            testTag = "settings_web_search_row"
+        )
+        SettingsItemRow(
+            title = "GitHub Control Center",
+            subtitle = if (prefs.githubSelectedOwner.isNotBlank() && prefs.githubSelectedRepo.isNotBlank()) {
+                "Active: ${prefs.githubSelectedOwner}/${prefs.githubSelectedRepo}"
+            } else {
+                "Repositories, branches, PRs & issues"
+            },
+            icon = Icons.Rounded.Code,
+            onClick = onOpenGitHub,
+            testTag = "settings_github_row"
+        )
+        SettingsItemRow(
+            title = "Open Native Terminal",
+            subtitle = "Interactive Android POSIX shell workspace",
+            icon = Icons.Rounded.Terminal,
+            onClick = onOpenTerminal,
+            testTag = "settings_open_terminal_row"
+        )
+        SettingsItemRow(
+            title = "Terminal Configuration",
+            subtitle = "${prefs.terminalApprovalMode.label} · ${prefs.terminalTimeoutSeconds}s timeout",
+            icon = Icons.Rounded.Tune,
+            onClick = onOpenTerminalSettings,
+            testTag = "settings_terminal_config_row"
+        )
+        SettingsItemRow(
+            title = "Background Tasks",
+            subtitle = if (activeBgTasksCount > 0) "$activeBgTasksCount active · $totalBgTasksCount total" else "$totalBgTasksCount recorded",
+            icon = Icons.Rounded.Speed,
+            onClick = onOpenBackgroundTasks,
+            testTag = "settings_background_tasks_row"
+        )
+        SettingsItemRow(
+            title = "Export Workspace Summary",
+            subtitle = "Save configuration snapshot as JSON",
+            icon = Icons.Rounded.Download,
+            onClick = onExportWorkspace,
+            testTag = "settings_export_workspace_row"
+        )
+        SettingsItemRow(
+            title = "Clear Session History",
+            subtitle = "Delete all chat sessions & messages",
+            icon = Icons.Rounded.DeleteForever,
+            iconTint = MaterialTheme.colorScheme.error,
+            onClick = onClearHistory,
+            testTag = "settings_clear_history_row"
+        )
+        SettingsItemRow(
+            title = "Privacy & Security Architecture",
+            subtitle = "Direct BYOK requests · Android Keystore encryption",
+            icon = Icons.Rounded.Policy,
+            onClick = onOpenPrivacy,
+            testTag = "settings_privacy_row"
+        )
+        SettingsItemRow(
+            title = "Open-Source Licenses",
+            subtitle = "Jetpack Compose, Material 3, Room, OkHttp",
+            icon = Icons.Rounded.Info,
+            showDivider = false,
+            onClick = onOpenLicenses,
+            testTag = "settings_licenses_row"
+        )
+    }
+}

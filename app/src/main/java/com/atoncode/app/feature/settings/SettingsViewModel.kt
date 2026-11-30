@@ -1,0 +1,735 @@
+package com.atoncode.app.feature.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.atoncode.app.core.commands.CommandTemplateParser
+import com.atoncode.app.core.database.ApiKeyMetadataEntity
+import com.atoncode.app.core.database.BackgroundTaskEntity
+import com.atoncode.app.core.database.CustomCommandEntity
+import com.atoncode.app.core.database.McpServerEntity
+import com.atoncode.app.core.database.ModelEntity
+import com.atoncode.app.core.database.PermissionRuleEntity
+import com.atoncode.app.core.database.ProjectEntity
+import com.atoncode.app.core.database.ProviderConnectionEntity
+import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.core.database.SkillEntity
+import com.atoncode.app.core.mcp.McpRuntimeSnapshot
+import com.atoncode.app.core.mcp.McpToolPermissionOverride
+import com.atoncode.app.core.mcp.McpToolRegistry
+import com.atoncode.app.core.mcp.McpTransportType
+import com.atoncode.app.data.preferences.FallbackModelTarget
+import com.atoncode.app.data.preferences.UserPreferences
+import com.atoncode.app.data.preferences.UserPreferencesRepository
+import com.atoncode.app.data.repository.AtonRepository
+import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.ApiProtocol
+import com.atoncode.app.domain.model.PermissionCategory
+import com.atoncode.app.domain.model.PermissionDecision
+import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ReasoningEffort
+import com.atoncode.app.domain.model.TerminalApprovalMode
+import com.atoncode.app.domain.model.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+data class SettingsUiState(
+    val preferences: UserPreferences = UserPreferences(),
+    val providers: List<ProviderEntity> = emptyList(),
+    val apiKeys: List<ApiKeyMetadataEntity> = emptyList(),
+    val models: List<ModelEntity> = emptyList(),
+    val providerConnections: List<ProviderConnectionEntity> = emptyList(),
+    val permissionRules: List<PermissionRuleEntity> = emptyList(),
+    val customCommands: List<CustomCommandEntity> = emptyList(),
+    val skills: List<SkillEntity> = emptyList(),
+    val mcpServers: List<McpServerEntity> = emptyList(),
+    val mcpSnapshots: Map<String, McpRuntimeSnapshot> = emptyMap(),
+    val backgroundTasks: List<BackgroundTaskEntity> = emptyList(),
+    val projects: List<ProjectEntity> = emptyList(),
+    val isTestingConnection: Boolean = false,
+    val fetchingModelsProviderId: String? = null,
+    val statusMessage: String? = null,
+    val webSearchTestStatus: String? = null,
+    val mcpInspectOutput: String? = null
+)
+
+class SettingsViewModel(
+    private val repository: AtonRepository,
+    private val preferencesRepository: UserPreferencesRepository
+) : ViewModel() {
+
+    private val asyncState = MutableStateFlow(Pair<Boolean, String?>(false, null))
+    private val fetchingModelsState = MutableStateFlow<String?>(null)
+    private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
+
+    private val configFlows = combine(
+        preferencesRepository.preferencesFlow,
+        repository.providers,
+        repository.allApiKeys,
+        repository.allModels,
+        repository.providerConnections
+    ) { prefs, providers, keys, models, connections ->
+        ConfigBundle(prefs, providers, keys, models, connections)
+    }
+
+    private val toolFlows = combine(
+        repository.permissionRules,
+        repository.customCommands,
+        repository.skills,
+        repository.mcpServers,
+        asyncState
+    ) { rules, cmds, skills, mcp, async ->
+        ToolBundle(rules, cmds, skills, mcp, async.first, async.second)
+    }
+
+    private val phase7RuntimeFlows = combine(
+        repository.mcpServerManager.runtimeSnapshots,
+        repository.backgroundTasks,
+        repository.projects,
+        phase7InspectState,
+        fetchingModelsState
+    ) { snaps, bgTasks, projects, inspectPair, fetchingId ->
+        Phase7RuntimeBundle(snaps, bgTasks, projects, inspectPair.first, inspectPair.second, fetchingId)
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(configFlows, toolFlows, phase7RuntimeFlows) { cfg, tools, p7 ->
+        SettingsUiState(
+            preferences = cfg.prefs,
+            providers = cfg.providers,
+            apiKeys = cfg.keys,
+            models = cfg.models,
+            providerConnections = cfg.connections,
+            permissionRules = tools.rules,
+            customCommands = tools.cmds,
+            skills = tools.skills,
+            mcpServers = tools.mcp,
+            mcpSnapshots = p7.mcpSnapshots,
+            backgroundTasks = p7.backgroundTasks,
+            projects = p7.projects,
+            isTestingConnection = tools.isTesting,
+            fetchingModelsProviderId = p7.fetchingModelsProviderId,
+            statusMessage = tools.statusMessage,
+            webSearchTestStatus = p7.webSearchTestStatus,
+            mcpInspectOutput = p7.mcpInspectOutput
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = SettingsUiState()
+    )
+
+    val mcpToolRegistry: McpToolRegistry
+        get() = repository.mcpServerManager.toolRegistry
+
+    fun hasNotificationPermission(): Boolean =
+        repository.backgroundCoordinator?.hasNotificationPermission() ?: true
+
+    private data class ConfigBundle(
+        val prefs: UserPreferences,
+        val providers: List<ProviderEntity>,
+        val keys: List<ApiKeyMetadataEntity>,
+        val models: List<ModelEntity>,
+        val connections: List<ProviderConnectionEntity>
+    )
+
+    private data class ToolBundle(
+        val rules: List<PermissionRuleEntity>,
+        val cmds: List<CustomCommandEntity>,
+        val skills: List<SkillEntity>,
+        val mcp: List<McpServerEntity>,
+        val isTesting: Boolean,
+        val statusMessage: String?
+    )
+
+    private data class Phase7RuntimeBundle(
+        val mcpSnapshots: Map<String, McpRuntimeSnapshot>,
+        val backgroundTasks: List<BackgroundTaskEntity>,
+        val projects: List<ProjectEntity>,
+        val webSearchTestStatus: String?,
+        val mcpInspectOutput: String?,
+        val fetchingModelsProviderId: String?
+    )
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+    }
+
+    fun setDefaultAgentMode(mode: AgentMode) {
+        viewModelScope.launch { preferencesRepository.setDefaultAgentMode(mode) }
+    }
+
+    fun setReasoningEffort(effort: ReasoningEffort) {
+        viewModelScope.launch { preferencesRepository.setReasoningEffort(effort) }
+    }
+
+    fun setMaxIterations(iterations: Int) {
+        viewModelScope.launch { preferencesRepository.setMaxAgentIterations(iterations) }
+    }
+
+    fun setContextCompactionLimit(limit: Int) {
+        viewModelScope.launch { preferencesRepository.setContextCompactionLimit(limit) }
+    }
+
+    fun setAutoKeyFallback(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoKeyFallback(enabled) }
+    }
+
+    fun setBackgroundWorkEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setBackgroundWorkEnabled(enabled) }
+    }
+
+    fun setBackgroundNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setBackgroundNotificationsEnabled(enabled) }
+    }
+
+    fun setVoiceCompletionEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setVoiceCompletionEnabled(enabled) }
+    }
+
+    fun setWebSearchConfig(
+        enabled: Boolean,
+        provider: String,
+        apiUrl: String,
+        newRawApiKey: String? = null,
+        clearApiKey: Boolean = false,
+        maxResults: Int = 5
+    ) {
+        viewModelScope.launch {
+            val repo = repository.webSearchRepository
+            if (repo != null) {
+                repo.saveConfiguration(enabled, provider, apiUrl, newRawApiKey, clearApiKey, maxResults).fold(
+                    onSuccess = { msg -> asyncState.value = asyncState.value.copy(second = msg) },
+                    onFailure = { err -> asyncState.value = asyncState.value.copy(second = err.message ?: "Invalid search config") }
+                )
+            } else {
+                preferencesRepository.setWebSearchConfig(enabled, provider, apiUrl, null, maxResults)
+                asyncState.value = asyncState.value.copy(second = "Web search settings saved")
+            }
+        }
+    }
+
+    fun testWebSearchConnection(
+        provider: String,
+        apiUrl: String,
+        candidateApiKey: String?,
+        maxResults: Int
+    ) {
+        val repo = repository.webSearchRepository ?: return
+        viewModelScope.launch {
+            asyncState.value = true to null
+            phase7InspectState.value = phase7InspectState.value.copy(first = null)
+            repo.testConnection(provider, apiUrl, candidateApiKey, maxResults).fold(
+                onSuccess = { res ->
+                    asyncState.value = false to null
+                    phase7InspectState.value = phase7InspectState.value.copy(
+                        first = "Connected to ${res.provider}: ${res.results.size} result(s) in ${res.latencyMs}ms"
+                    )
+                },
+                onFailure = { err ->
+                    asyncState.value = false to null
+                    phase7InspectState.value = phase7InspectState.value.copy(
+                        first = err.message ?: "Web search test failed."
+                    )
+                }
+            )
+        }
+    }
+
+    fun setDefaultProviderAndModel(providerId: String, modelId: String) {
+        viewModelScope.launch {
+            preferencesRepository.setDefaultProviderAndModel(providerId, modelId)
+            if (modelId.isNotBlank()) {
+                repository.addManualModel(providerId, modelId, setAsDefault = true)
+            }
+            asyncState.value = asyncState.value.copy(second = "Default model updated")
+        }
+    }
+
+    fun testDefaultProviderConnection() {
+        val state = uiState.value
+        val provider = state.providers.firstOrNull { it.id == state.preferences.defaultProviderId }
+            ?: state.providers.firstOrNull()
+        if (provider == null) {
+            asyncState.value = false to "No provider configured yet."
+            return
+        }
+        viewModelScope.launch {
+            asyncState.value = true to null
+            repository.testProviderConnection(provider, state.preferences.autoKeyFallback).fold(
+                onSuccess = { msg -> asyncState.value = false to "${provider.name}: $msg" },
+                onFailure = { err -> asyncState.value = false to "${provider.name}: ${err.message ?: "Connection failed"}" }
+            )
+        }
+    }
+
+    fun toggleProviderEnabled(provider: ProviderEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setProviderEnabled(provider, enabled)
+            if (enabled) {
+                val activeModel = provider.customModelId.ifBlank { provider.defaultModelId }
+                if (activeModel.isNotBlank()) {
+                    preferencesRepository.setDefaultProviderAndModel(provider.id, activeModel)
+                }
+            }
+        }
+    }
+
+    fun saveCustomOrEditedProvider(
+        existingId: String?,
+        presetId: String?,
+        name: String,
+        baseUrl: String,
+        protocol: ApiProtocol,
+        modelIdsCsv: String,
+        rawApiKey: String,
+        allowInsecureHttp: Boolean,
+        onCompleted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.upsertCustomOrEditedProvider(
+                existingId = existingId,
+                presetId = presetId,
+                name = name,
+                baseUrl = baseUrl,
+                protocol = protocol,
+                modelIdsCsv = modelIdsCsv,
+                rawApiKey = rawApiKey,
+                allowInsecureHttp = allowInsecureHttp
+            ).fold(
+                onSuccess = { saved ->
+                    val defaultModel = saved.customModelId.ifBlank { saved.defaultModelId }
+                    if (defaultModel.isNotBlank()) {
+                        preferencesRepository.setDefaultProviderAndModel(saved.id, defaultModel)
+                    }
+                    val label = if (existingId != null) "Provider updated ✓" else "Provider added ✓"
+                    asyncState.value = asyncState.value.copy(second = label)
+                    onCompleted()
+                },
+                onFailure = { err ->
+                    asyncState.value = asyncState.value.copy(second = err.message ?: "Could not save provider")
+                }
+            )
+        }
+    }
+
+    fun deleteOrDisconnectProvider(providerId: String) {
+        viewModelScope.launch {
+            repository.disconnectOrDeleteProvider(providerId)
+            preferencesRepository.removeFallbacksForProvider(providerId)
+            asyncState.value = asyncState.value.copy(second = "Provider removed")
+        }
+    }
+
+    fun fetchModelsForProvider(providerId: String) {
+        viewModelScope.launch {
+            fetchingModelsState.value = providerId
+            repository.discoverModels(providerId).fold(
+                onSuccess = { list ->
+                    fetchingModelsState.value = null
+                    asyncState.value = asyncState.value.copy(second = "${list.size} models found ✓")
+                },
+                onFailure = { err ->
+                    fetchingModelsState.value = null
+                    asyncState.value = asyncState.value.copy(second = err.message ?: "Failed to fetch models")
+                }
+            )
+        }
+    }
+
+    suspend fun discoverUnsavedEndpointModels(
+        baseUrl: String,
+        protocol: ApiProtocol,
+        rawApiKey: String,
+        allowInsecureHttp: Boolean
+    ): Result<List<String>> {
+        return repository.discoverUnsavedEndpointModels(
+            baseUrl = baseUrl,
+            protocol = protocol,
+            rawApiKey = rawApiKey,
+            allowInsecureHttp = allowInsecureHttp
+        ).map { list -> list.map { it.modelId } }
+    }
+
+    fun addProviderApiKey(providerId: String, rawKey: String) {
+        viewModelScope.launch {
+            val count = uiState.value.apiKeys.count { it.providerId == providerId }
+            val label = if (count == 0) "Primary Key" else "Backup Key ${count + 1}"
+            runCatching {
+                repository.addApiKey(providerId, label, rawKey, isDefault = count == 0)
+            }.onFailure { err ->
+                asyncState.value = asyncState.value.copy(second = err.message ?: "Failed to store key")
+            }
+        }
+    }
+
+    fun deleteProviderApiKey(keyId: String) {
+        viewModelScope.launch {
+            repository.deleteApiKey(keyId)
+        }
+    }
+
+    fun addFallbackModel(providerId: String, providerName: String, modelId: String) {
+        viewModelScope.launch {
+            preferencesRepository.addFallbackTarget(
+                FallbackModelTarget(providerId = providerId, providerName = providerName, modelId = modelId)
+            )
+        }
+    }
+
+    fun moveFallbackModel(index: Int, delta: Int) {
+        viewModelScope.launch {
+            preferencesRepository.moveFallbackTarget(index, delta)
+        }
+    }
+
+    fun removeFallbackModel(index: Int) {
+        viewModelScope.launch {
+            preferencesRepository.removeFallbackTarget(index)
+        }
+    }
+
+    fun resetLimitFlags() {
+        viewModelScope.launch {
+            val count = repository.resetAllKeyLimitFlags()
+            asyncState.value = asyncState.value.copy(
+                second = if (count > 0) "Limit flags reset ($count key(s))" else "Limit flags reset ✓"
+            )
+        }
+    }
+
+    suspend fun buildProvidersBackupJson(): String {
+        return repository.buildProvidersBackupJson(uiState.value.preferences.fallbackOrder)
+    }
+
+    fun importProvidersBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            repository.importProvidersBackupJson(rawJson).fold(
+                onSuccess = { (count, importedFallback) ->
+                    if (importedFallback.isNotEmpty()) {
+                        preferencesRepository.setFallbackOrder(importedFallback)
+                    }
+                    asyncState.value = asyncState.value.copy(
+                        second = "Imported $count provider(s) ✓"
+                    )
+                },
+                onFailure = { err ->
+                    asyncState.value = asyncState.value.copy(
+                        second = err.message ?: "Invalid backup JSON"
+                    )
+                }
+            )
+        }
+    }
+
+    fun setPermissionMode(mode: PermissionMode) {
+        viewModelScope.launch {
+            preferencesRepository.setPermissionMode(mode)
+            asyncState.value = asyncState.value.copy(second = "Permission mode: ${mode.label}")
+        }
+    }
+
+    fun updatePermissionRule(category: PermissionCategory, scope: String, decision: PermissionDecision) {
+        viewModelScope.launch {
+            repository.upsertPermissionRule(
+                PermissionRuleEntity(
+                    id = "${scope.lowercase()}_${category.name.lowercase()}",
+                    category = category.name,
+                    scope = scope,
+                    decision = decision.name
+                )
+            )
+        }
+    }
+
+    fun addCustomPatternPermissionRule(
+        toolKey: String,
+        pattern: String,
+        decision: PermissionDecision
+    ) {
+        viewModelScope.launch {
+            val cleanTool = toolKey.trim().lowercase().ifBlank { "shell" }
+            val cleanPattern = pattern.trim().ifBlank { "*" }
+            val category = when (cleanTool) {
+                "shell" -> PermissionCategory.EXECUTE_COMMANDS
+                "edit" -> PermissionCategory.EDIT_FILES
+                "read" -> PermissionCategory.READ_FILES
+                "webfetch", "websearch" -> PermissionCategory.NETWORK_REQUESTS
+                "mcp" -> PermissionCategory.MCP_TOOLS
+                "external_directory" -> PermissionCategory.EXTERNAL_FILES
+                else -> PermissionCategory.EXECUTE_COMMANDS
+            }
+            val scopeValue = "$cleanTool:$cleanPattern"
+            val id = "rule_${cleanTool}_${UUID.randomUUID().toString().take(8)}"
+            repository.upsertPermissionRule(
+                PermissionRuleEntity(
+                    id = id,
+                    category = category.name,
+                    scope = scopeValue,
+                    decision = decision.name
+                )
+            )
+            asyncState.value = asyncState.value.copy(second = "Permission rule added")
+        }
+    }
+
+    fun deletePermissionRule(id: String) {
+        viewModelScope.launch {
+            repository.deletePermissionRule(id)
+        }
+    }
+
+    fun disconnectWorkspace() {
+        viewModelScope.launch {
+            preferencesRepository.setTerminalDefaultWorkingDir("")
+            preferencesRepository.clearGitHubSelection()
+            asyncState.value = asyncState.value.copy(second = "Workspace disconnected")
+        }
+    }
+
+    fun saveTerminalSettings(
+        defaultWorkingDir: String,
+        approvalMode: TerminalApprovalMode,
+        timeoutSeconds: Int,
+        outputLineLimit: Int,
+        fontSizeSp: Int,
+        historyEnabled: Boolean,
+        autoScroll: Boolean
+    ) {
+        viewModelScope.launch {
+            val trimmedDir = defaultWorkingDir.trim()
+            if (trimmedDir.isNotEmpty()) {
+                val validation = repository.terminalEngine.validateCustomDefaultDirectory(trimmedDir)
+                if (validation.isFailure) {
+                    asyncState.value = asyncState.value.copy(
+                        second = validation.exceptionOrNull()?.message ?: "Invalid terminal working directory"
+                    )
+                    return@launch
+                }
+            }
+            preferencesRepository.setTerminalDefaultWorkingDir(trimmedDir)
+            preferencesRepository.setTerminalApprovalMode(approvalMode)
+            preferencesRepository.setTerminalTimeoutSeconds(timeoutSeconds)
+            preferencesRepository.setTerminalOutputLineLimit(outputLineLimit)
+            preferencesRepository.setTerminalFontSizeSp(fontSizeSp)
+            preferencesRepository.setTerminalHistoryEnabled(historyEnabled)
+            preferencesRepository.setTerminalAutoScroll(autoScroll)
+            asyncState.value = asyncState.value.copy(second = "Terminal settings saved")
+        }
+    }
+
+    fun resetTerminalDefaults() {
+        viewModelScope.launch {
+            preferencesRepository.setTerminalDefaultWorkingDir("")
+            preferencesRepository.setTerminalApprovalMode(TerminalApprovalMode.ASK_EVERY_TIME)
+            preferencesRepository.setTerminalTimeoutSeconds(30)
+            preferencesRepository.setTerminalOutputLineLimit(1000)
+            preferencesRepository.setTerminalFontSizeSp(13)
+            preferencesRepository.setTerminalHistoryEnabled(true)
+            preferencesRepository.setTerminalAutoScroll(true)
+            asyncState.value = asyncState.value.copy(second = "Terminal settings reset to defaults")
+        }
+    }
+
+    fun defaultTerminalWorkspacePath(): String =
+        repository.terminalEngine.defaultWorkspaceDir().absolutePath
+
+    fun saveCustomCommand(id: String?, name: String, desc: String, instructions: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val cleanName = CommandTemplateParser.normalizeCommandName(name)
+            if (cleanName.isBlank()) {
+                asyncState.value = asyncState.value.copy(second = "Command name must contain letters or digits.")
+                return@launch
+            }
+            val placeholders = CommandTemplateParser.extractPlaceholders(instructions)
+            repository.upsertCustomCommand(
+                CustomCommandEntity(
+                    id = id ?: "cmd_${UUID.randomUUID().toString().take(8)}",
+                    name = cleanName,
+                    description = desc.trim(),
+                    promptInstructions = instructions.trim(),
+                    isEnabled = enabled,
+                    placeholderHint = if (placeholders.isEmpty()) "{{input}}" else placeholders.joinToString(", ") { "{{$it}}" },
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            asyncState.value = asyncState.value.copy(second = "Saved command $cleanName")
+        }
+    }
+
+    fun deleteCustomCommand(id: String) {
+        viewModelScope.launch { repository.deleteCustomCommand(id) }
+    }
+
+    fun saveSkill(
+        id: String?,
+        name: String,
+        description: String,
+        instructions: String,
+        enabled: Boolean,
+        priority: Int = 50,
+        triggersText: String = "",
+        tokenBudgetChars: Int = 2400
+    ) {
+        viewModelScope.launch {
+            val triggers = triggersText.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            val entity = repository.skillRepository.saveSkill(
+                id = id,
+                name = name,
+                description = description,
+                instructions = instructions,
+                isEnabled = enabled,
+                priority = priority,
+                triggers = triggers,
+                tokenBudgetChars = tokenBudgetChars
+            )
+            asyncState.value = asyncState.value.copy(
+                second = if (entity.isValid) "Saved skill '${entity.name}'" else entity.validationError
+            )
+        }
+    }
+
+    fun importSkillMarkdown(rawMarkdown: String) {
+        viewModelScope.launch {
+            repository.skillRepository.importMarkdownSkill(rawMarkdown).fold(
+                onSuccess = { asyncState.value = asyncState.value.copy(second = "Imported skill '${it.name}'") },
+                onFailure = { asyncState.value = asyncState.value.copy(second = it.message ?: "Failed to import skill") }
+            )
+        }
+    }
+
+    fun deleteSkill(id: String) {
+        viewModelScope.launch { repository.deleteSkill(id) }
+    }
+
+    fun saveMcpServer(
+        id: String?,
+        name: String,
+        endpoint: String,
+        transport: McpTransportType,
+        authHeader: String,
+        clearAuthHeader: Boolean,
+        enabled: Boolean,
+        allowLocalNetwork: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.mcpServerManager.saveServer(
+                id = id,
+                name = name,
+                endpoint = endpoint,
+                transport = transport,
+                newAuthHeader = authHeader.takeIf { it.isNotBlank() },
+                clearAuthHeader = clearAuthHeader,
+                isEnabled = enabled,
+                allowLocalNetwork = allowLocalNetwork
+            ).fold(
+                onSuccess = { asyncState.value = asyncState.value.copy(second = "Saved MCP server '${it.name}'") },
+                onFailure = { asyncState.value = asyncState.value.copy(second = it.message ?: "Failed to save MCP server") }
+            )
+        }
+    }
+
+    fun connectMcpServer(serverId: String) {
+        viewModelScope.launch {
+            repository.mcpServerManager.connectAndDiscover(serverId).fold(
+                onSuccess = { snap ->
+                    asyncState.value = asyncState.value.copy(
+                        second = "Connected (${snap.tools.size} tool(s), ${snap.resources.size} resource(s))"
+                    )
+                },
+                onFailure = { err ->
+                    asyncState.value = asyncState.value.copy(second = err.message ?: "MCP connection failed")
+                }
+            )
+        }
+    }
+
+    fun disconnectMcpServer(serverId: String) {
+        viewModelScope.launch {
+            repository.mcpServerManager.disconnect(serverId)
+            asyncState.value = asyncState.value.copy(second = "Disconnected MCP server")
+        }
+    }
+
+    fun setMcpToolPermission(serverId: String, toolName: String, override: McpToolPermissionOverride) {
+        viewModelScope.launch {
+            repository.mcpServerManager.setToolPermissionOverride(serverId, toolName, override)
+        }
+    }
+
+    fun readMcpResource(serverId: String, uri: String) {
+        viewModelScope.launch {
+            repository.mcpServerManager.readResource(serverId, uri).fold(
+                onSuccess = { res -> phase7InspectState.value = phase7InspectState.value.copy(second = res.textContent) },
+                onFailure = { err -> phase7InspectState.value = phase7InspectState.value.copy(second = "Error: ${err.message}") }
+            )
+        }
+    }
+
+    fun previewMcpPrompt(serverId: String, promptName: String) {
+        viewModelScope.launch {
+            repository.mcpServerManager.getPrompt(serverId, promptName).fold(
+                onSuccess = { res -> phase7InspectState.value = phase7InspectState.value.copy(second = res.renderedText.ifBlank { res.description }) },
+                onFailure = { err -> phase7InspectState.value = phase7InspectState.value.copy(second = "Error: ${err.message}") }
+            )
+        }
+    }
+
+    fun clearMcpInspectOutput() {
+        phase7InspectState.value = phase7InspectState.value.copy(second = null)
+    }
+
+    fun deleteMcpServer(id: String) {
+        viewModelScope.launch { repository.deleteMcpServer(id) }
+    }
+
+    fun cancelBackgroundTask(bgTaskId: String) {
+        repository.backgroundCoordinator?.requestCancel(bgTaskId)
+    }
+
+    fun clearCompletedBackgroundTasks() {
+        viewModelScope.launch { repository.backgroundCoordinator?.clearCompleted() }
+    }
+
+    fun clearSessionHistory() {
+        viewModelScope.launch {
+            repository.clearAllSessions()
+            asyncState.value = asyncState.value.copy(second = "All session history cleared")
+        }
+    }
+
+    fun exportWorkspaceJson(): String {
+        val s = uiState.value
+        return buildString {
+            appendLine("{")
+            appendLine("  \"app\": \"ATON CODE\",")
+            appendLine("  \"themeMode\": \"${s.preferences.themeMode.name}\",")
+            appendLine("  \"defaultAgentMode\": \"${s.preferences.defaultAgentMode.name}\",")
+            appendLine("  \"providersConfigured\": ${s.providers.count { it.connectionStatus != "UNCONFIGURED" }},")
+            appendLine("  \"apiKeysConfigured\": ${s.apiKeys.size},")
+            appendLine("  \"modelsCached\": ${s.models.size},")
+            appendLine("  \"customCommandsCount\": ${s.customCommands.size},")
+            appendLine("  \"skillsCount\": ${s.skills.size},")
+            appendLine("  \"mcpServersCount\": ${s.mcpServers.size}")
+            appendLine("}")
+        }
+    }
+
+    fun clearStatusMessage() {
+        asyncState.value = asyncState.value.copy(second = null)
+    }
+
+    class Factory(
+        private val repository: AtonRepository,
+        private val preferencesRepository: UserPreferencesRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return SettingsViewModel(repository, preferencesRepository) as T
+        }
+    }
+}

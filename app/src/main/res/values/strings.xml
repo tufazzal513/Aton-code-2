@@ -1,55 +1,28 @@
 <resources>
-    <string name="app_name">AtonAI</string>
-
-    <!-- Navigation -->
-    <string name="nav_chat">Chat</string>
-    <string name="nav_code">Code</string>
-    <string name="nav_mcp">MCP</string>
+    <string name="app_name">ATON CODE</string>
+    <string name="app_tagline">Your AI. Your Code. Your Device.</string>
+    <string name="nav_sessions">Sessions</string>
+    <string name="nav_projects">Projects</string>
     <string name="nav_settings">Settings</string>
-
-    <!-- Chat -->
-    <string name="chat_title">AtonAI</string>
-    <string name="chat_input_hint">Message AtonAI…</string>
-    <string name="chat_send">Send</string>
-    <string name="chat_stop">Stop</string>
-    <string name="chat_empty_title">Start a conversation</string>
-    <string name="chat_empty_body">Ask anything. AtonAI can also read and edit files in its workspace.</string>
-    <string name="chat_model_label">Model</string>
-
-    <!-- Code -->
-    <string name="code_title">Code</string>
-    <string name="code_empty">No files yet. Create one to get started.</string>
-    <string name="code_new_file">New file</string>
-    <string name="code_file_name">File name</string>
-    <string name="code_save">Save</string>
-    <string name="code_delete">Delete</string>
-    <string name="code_create">Create</string>
-    <string name="code_cancel">Cancel</string>
-
-    <!-- MCP -->
-    <string name="mcp_title">MCP Servers</string>
-    <string name="mcp_empty">No MCP servers configured.</string>
-    <string name="mcp_add">Add server</string>
-    <string name="mcp_name">Name</string>
-    <string name="mcp_url">Endpoint URL</string>
-    <string name="mcp_token">Bearer token (optional)</string>
-    <string name="mcp_connect">Connect</string>
-    <string name="mcp_disconnect">Disconnect</string>
-    <string name="mcp_tools">Tools</string>
-
-    <!-- Settings -->
-    <string name="settings_title">Settings</string>
-    <string name="settings_provider">Provider</string>
-    <string name="settings_api_key">API key</string>
-    <string name="settings_api_key_hint">Stored securely on this device</string>
-    <string name="settings_save">Save</string>
-    <string name="settings_saved">Saved</string>
-    <string name="settings_about">About</string>
-    <string name="settings_about_body">AtonAI is an open, independently built coding agent for Android.</string>
-
-    <!-- Common -->
-    <string name="common_ok">OK</string>
-    <string name="common_loading">Loading…</string>
-    <string name="common_error">Something went wrong</string>
-    <string name="common_retry">Retry</string>
+    <string name="new_session">New Session</string>
+    <string name="search_sessions_hint">Search sessions…</string>
+    <string name="search_projects_hint">Search projects…</string>
+    <string name="onboarding_heading">What do you want to build today?</string>
+    <string name="onboarding_subtitle">Your AI coding agent is ready to help.</string>
+    <string name="mode_build">BUILD</string>
+    <string name="mode_plan">PLAN</string>
+    <string name="mode_build_desc">AI can make approved changes to project files.</string>
+    <string name="mode_plan_desc">AI analyzes the project and creates a plan without modifying files.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_start">Start</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="sessions_title">Sessions</string>
+    <string name="sessions_new_fab">New session</string>
+    <string name="sessions_add_key_banner_title">First add a provider API key</string>
+    <string name="sessions_add_key_banner_subtitle">Tap here: Anthropic, OpenAI, OpenRouter, Gemini, Groq, DeepSeek, Ollama…</string>
+    <string name="bg_work_dialog_title">Allow background work</string>
+    <string name="bg_work_dialog_intro">ATON CODE keeps working in a foreground service even when the screen is off or the phone is locked. To do that reliably it needs the permissions below.</string>
+    <string name="new_session_dialog_title">New session</string>
 </resources>

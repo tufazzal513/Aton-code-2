@@ -1,29 +1,18 @@
-# Gradle
-.gradle/
-build/
-*/build/
-!gradle/wrapper/gradle-wrapper.jar
-
-# Android / IDE
-local.properties
 *.iml
-.idea/
-.cxx/
-captures/
-
-# Keystores & secrets
-*.jks
-*.keystore
-keystore.properties
-secrets.properties
-
-# OS / misc
+.gradle
+.kotlin
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
 .DS_Store
-*.log
-
-# Reverse-engineering scratch files (never commit)
-*.apks
-*.apk
-*.dex
-*.jar
-!gradle/wrapper/gradle-wrapper.jar
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.env
+debug.keystore

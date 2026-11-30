@@ -1,0 +1,589 @@
+package com.atoncode.app.feature.projects
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.atoncode.app.core.database.ProjectEntity
+import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.data.preferences.UserPreferencesRepository
+import com.atoncode.app.data.repository.AtonRepository
+import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.FileNode
+import com.atoncode.app.domain.model.FileReadResult
+import com.atoncode.app.domain.model.FileSortOrder
+import com.atoncode.app.domain.model.FolderInspectionSummary
+import com.atoncode.app.feature.editor.EditorHistoryManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ProjectsUiState(
+    val allProjects: List<ProjectEntity> = emptyList(),
+    val recentProjects: List<ProjectEntity> = emptyList(),
+    val filteredProjects: List<ProjectEntity> = emptyList(),
+    val searchQuery: String = ""
+)
+
+class ProjectsViewModel(
+    private val repository: AtonRepository,
+    private val preferencesRepository: UserPreferencesRepository,
+    private val fileManager: ProjectFileManager
+) : ViewModel() {
+
+    private val searchQuery = MutableStateFlow("")
+
+    val uiState: StateFlow<ProjectsUiState> = combine(
+        repository.projects,
+        searchQuery
+    ) { projects, query ->
+        val filtered = if (query.isBlank()) projects else {
+            val q = query.trim().lowercase()
+            projects.filter {
+                it.name.lowercase().contains(q) ||
+                    it.displayPath.lowercase().contains(q) ||
+                    it.description.lowercase().contains(q)
+            }
+        }
+        ProjectsUiState(
+            allProjects = projects,
+            recentProjects = projects.take(5),
+            filteredProjects = filtered,
+            searchQuery = query
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ProjectsUiState()
+    )
+
+    fun updateSearchQuery(query: String) {
+        searchQuery.value = query
+    }
+
+    fun createProject(
+        treeUri: Uri,
+        name: String,
+        description: String,
+        createReadme: Boolean,
+        onCreated: (ProjectEntity) -> Unit
+    ) {
+        viewModelScope.launch {
+            val project = repository.registerSafProject(treeUri, name, description)
+            if (createReadme) {
+                val created = fileManager.createFile(treeUri, "", "README.md")
+                created.onSuccess { node ->
+                    val readmeContent = buildString {
+                        appendLine("# ${project.name}")
+                        if (description.isNotBlank()) {
+                            appendLine()
+                            appendLine(description.trim())
+                        }
+                    }
+                    fileManager.writeFileText(Uri.parse(node.uriString), readmeContent)
+                }
+            }
+            onCreated(project)
+        }
+    }
+
+    fun renameProject(projectId: String, name: String, description: String) {
+        viewModelScope.launch {
+            repository.updateProjectMetadata(projectId, name, description)
+        }
+    }
+
+    fun removeProject(projectId: String) {
+        viewModelScope.launch {
+            repository.deleteProject(projectId)
+        }
+    }
+
+    fun startSessionForProject(project: ProjectEntity, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            repository.touchProject(project.id)
+            val prefs = preferencesRepository.preferencesFlow.first()
+            val session = repository.createSession(
+                title = project.name,
+                project = project,
+                providerId = prefs.defaultProviderId,
+                modelId = prefs.defaultModelId,
+                agentMode = AgentMode.BUILD
+            )
+            onCreated(session.id)
+        }
+    }
+
+    class Factory(
+        private val repository: AtonRepository,
+        private val preferencesRepository: UserPreferencesRepository,
+        private val fileManager: ProjectFileManager
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ProjectsViewModel(repository, preferencesRepository, fileManager) as T
+        }
+    }
+}
+
+data class ImportProjectUiState(
+    val selectedUri: Uri? = null,
+    val inspection: FolderInspectionSummary? = null,
+    val name: String = "",
+    val description: String = "",
+    val isInspecting: Boolean = false,
+    val errorMessage: String? = null
+)
+
+class ImportProjectViewModel(
+    private val repository: AtonRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ImportProjectUiState())
+    val uiState: StateFlow<ImportProjectUiState> = _uiState.asStateFlow()
+
+    fun onFolderSelected(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(selectedUri = uri, isInspecting = true, errorMessage = null) }
+            repository.inspectSafFolder(uri).fold(
+                onSuccess = { summary ->
+                    _uiState.update {
+                        it.copy(
+                            inspection = summary,
+                            name = summary.folderName,
+                            description = if (summary.detectedMarkers.isNotEmpty()) {
+                                "Detected: ${summary.detectedMarkers.joinToString(", ")}"
+                            } else "",
+                            isInspecting = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isInspecting = false,
+                            errorMessage = err.message ?: "Unable to inspect selected directory"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateName(name: String) = _uiState.update { it.copy(name = name) }
+    fun updateDescription(desc: String) = _uiState.update { it.copy(description = desc) }
+
+    fun confirmImport(onImported: (String) -> Unit) {
+        val uri = _uiState.value.selectedUri ?: return
+        viewModelScope.launch {
+            val project = repository.registerSafProject(
+                treeUri = uri,
+                customName = _uiState.value.name,
+                description = _uiState.value.description
+            )
+            onImported(project.id)
+        }
+    }
+
+    class Factory(private val repository: AtonRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ImportProjectViewModel(repository) as T
+        }
+    }
+}
+
+data class ProjectInfoUiState(
+    val project: ProjectEntity? = null,
+    val hasPermission: Boolean = false
+)
+
+class ProjectInfoViewModel(
+    private val projectId: String,
+    private val repository: AtonRepository,
+    private val preferencesRepository: UserPreferencesRepository
+) : ViewModel() {
+
+    val uiState: StateFlow<ProjectInfoUiState> = repository.observeProject(projectId)
+        .combine(MutableStateFlow(0)) { project, _ ->
+            ProjectInfoUiState(
+                project = project,
+                hasPermission = project?.let { repository.hasProjectPermission(it.treeUri) } ?: false
+            )
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ProjectInfoUiState()
+        )
+
+    fun updateMetadata(name: String, description: String) {
+        viewModelScope.launch {
+            repository.updateProjectMetadata(projectId, name, description)
+        }
+    }
+
+    fun regrantAccess(newUri: Uri) {
+        viewModelScope.launch {
+            repository.regrantProjectUri(projectId, newUri)
+        }
+    }
+
+    fun deleteProject(onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            repository.deleteProject(projectId)
+            onDeleted()
+        }
+    }
+
+    fun startSession(onCreated: (String) -> Unit) {
+        val project = uiState.value.project ?: return
+        viewModelScope.launch {
+            repository.touchProject(project.id)
+            val prefs = preferencesRepository.preferencesFlow.first()
+            val session = repository.createSession(
+                title = project.name,
+                project = project,
+                providerId = prefs.defaultProviderId,
+                modelId = prefs.defaultModelId,
+                agentMode = AgentMode.BUILD
+            )
+            onCreated(session.id)
+        }
+    }
+
+    class Factory(
+        private val projectId: String,
+        private val repository: AtonRepository,
+        private val preferencesRepository: UserPreferencesRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ProjectInfoViewModel(projectId, repository, preferencesRepository) as T
+        }
+    }
+}
+
+data class ProjectBrowserUiState(
+    val activeProjectId: String = "",
+    val project: ProjectEntity? = null,
+    val allProjects: List<ProjectEntity> = emptyList(),
+    val currentPath: String = "",
+    val entries: List<FileNode> = emptyList(),
+    val searchResults: List<FileNode> = emptyList(),
+    val isSearchMode: Boolean = false,
+    val searchQuery: String = "",
+    val sortOrder: FileSortOrder = FileSortOrder.NAME_ASC,
+    val isLoading: Boolean = true,
+    val isPermissionRevoked: Boolean = false,
+    val errorMessage: String? = null,
+    val openFileReadResult: FileReadResult? = null,
+    val isEditMode: Boolean = false,
+    val editorContent: String = "",
+    val isEditingModified: Boolean = false,
+    val statusMessage: String? = null
+)
+
+class ProjectBrowserViewModel(
+    initialProjectId: String,
+    private val repository: AtonRepository,
+    private val fileManager: ProjectFileManager
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ProjectBrowserUiState(activeProjectId = initialProjectId))
+    val uiState: StateFlow<ProjectBrowserUiState> = _uiState.asStateFlow()
+
+    val historyManager = EditorHistoryManager("")
+
+    init {
+        viewModelScope.launch {
+            repository.projects.collect { list ->
+                _uiState.update { it.copy(allProjects = list) }
+            }
+        }
+        loadProjectAndDirectory(initialProjectId, "")
+    }
+
+    fun switchProject(newProjectId: String) {
+        if (newProjectId == _uiState.value.activeProjectId) return
+        _uiState.update {
+            it.copy(
+                activeProjectId = newProjectId,
+                openFileReadResult = null,
+                isEditMode = false,
+                isEditingModified = false,
+                searchQuery = "",
+                isSearchMode = false
+            )
+        }
+        loadProjectAndDirectory(newProjectId, "")
+    }
+
+    fun regrantPermission(newUri: Uri) {
+        val projectId = _uiState.value.activeProjectId
+        viewModelScope.launch {
+            repository.regrantProjectUri(projectId, newUri)
+            val refreshed = repository.getProject(projectId)
+            _uiState.update { it.copy(project = refreshed, isPermissionRevoked = false) }
+            loadProjectAndDirectory(projectId, _uiState.value.currentPath)
+        }
+    }
+
+    private fun loadProjectAndDirectory(projectId: String, relativePath: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, isPermissionRevoked = false) }
+            val project = repository.getProject(projectId)
+            if (project == null) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = "Project not found.") }
+                return@launch
+            }
+            val treeUri = Uri.parse(project.treeUri)
+            if (!fileManager.hasPersistedPermission(treeUri)) {
+                _uiState.update {
+                    it.copy(
+                        project = project,
+                        isLoading = false,
+                        isPermissionRevoked = true,
+                        errorMessage = "Storage access for '${project.name}' was revoked or the folder was moved."
+                    )
+                }
+                return@launch
+            }
+            repository.touchProject(project.id)
+            fileManager.listFiles(treeUri, relativePath, _uiState.value.sortOrder).fold(
+                onSuccess = { nodes ->
+                    _uiState.update {
+                        it.copy(
+                            project = project,
+                            currentPath = relativePath,
+                            entries = nodes,
+                            isLoading = false,
+                            errorMessage = null,
+                            isPermissionRevoked = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            project = project,
+                            isLoading = false,
+                            errorMessage = err.message ?: "Unable to read directory"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun refresh() {
+        loadProjectAndDirectory(_uiState.value.activeProjectId, _uiState.value.currentPath)
+    }
+
+    fun changeSortOrder(sortOrder: FileSortOrder) {
+        _uiState.update { it.copy(sortOrder = sortOrder) }
+        refresh()
+    }
+
+    fun navigateToDirectory(relativePath: String) {
+        _uiState.update { it.copy(isSearchMode = false, searchQuery = "") }
+        loadProjectAndDirectory(_uiState.value.activeProjectId, relativePath)
+    }
+
+    fun navigateUp(): Boolean {
+        val cur = _uiState.value.currentPath
+        if (cur.isEmpty()) return false
+        val parent = cur.substringBeforeLast('/', "")
+        loadProjectAndDirectory(_uiState.value.activeProjectId, parent)
+        return true
+    }
+
+    fun setSearchMode(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                isSearchMode = enabled,
+                searchQuery = if (enabled) it.searchQuery else "",
+                searchResults = if (enabled) it.searchResults else emptyList()
+            )
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        val project = _uiState.value.project ?: return
+        if (query.trim().length < 2) {
+            _uiState.update { it.copy(searchResults = emptyList()) }
+            return
+        }
+        viewModelScope.launch {
+            fileManager.searchFiles(Uri.parse(project.treeUri), query).onSuccess { matches ->
+                _uiState.update { it.copy(searchResults = matches) }
+            }
+        }
+    }
+
+    fun openFile(node: FileNode) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = null) }
+            fileManager.readFileByNode(node).fold(
+                onSuccess = { result ->
+                    historyManager.reset(result.content)
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            openFileReadResult = result,
+                            isEditMode = false,
+                            editorContent = result.content,
+                            isEditingModified = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = err.message ?: "Unable to read file"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun enterEditMode() {
+        val current = _uiState.value.openFileReadResult ?: return
+        if (current.isBinary || current.isTooLarge) return
+        historyManager.reset(_uiState.value.editorContent)
+        _uiState.update { it.copy(isEditMode = true) }
+    }
+
+    fun updateEditorContent(newText: String) {
+        val original = _uiState.value.openFileReadResult?.content.orEmpty()
+        _uiState.update {
+            it.copy(
+                editorContent = newText,
+                isEditingModified = newText != original
+            )
+        }
+    }
+
+    fun saveOpenFile(closeAfterSave: Boolean = false) {
+        val readResult = _uiState.value.openFileReadResult ?: return
+        val file = readResult.node
+        val rawContent = _uiState.value.editorContent
+        val contentToWrite = if (readResult.usesCrLf) rawContent.replace("\n", "\r\n") else rawContent
+
+        viewModelScope.launch {
+            fileManager.writeFileText(Uri.parse(file.uriString), contentToWrite).fold(
+                onSuccess = {
+                    val updatedResult = readResult.copy(content = rawContent)
+                    _uiState.update {
+                        it.copy(
+                            openFileReadResult = if (closeAfterSave) null else updatedResult,
+                            isEditMode = if (closeAfterSave) false else it.isEditMode,
+                            editorContent = if (closeAfterSave) "" else it.editorContent,
+                            isEditingModified = false,
+                            statusMessage = "Saved ${file.name}"
+                        )
+                    }
+                    refresh()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(statusMessage = err.message ?: "Failed to save file")
+                    }
+                }
+            )
+        }
+    }
+
+    fun closeOpenFile() {
+        _uiState.update {
+            it.copy(
+                openFileReadResult = null,
+                isEditMode = false,
+                editorContent = "",
+                isEditingModified = false
+            )
+        }
+    }
+
+    fun createFile(name: String) {
+        val project = _uiState.value.project ?: return
+        viewModelScope.launch {
+            fileManager.createFile(Uri.parse(project.treeUri), _uiState.value.currentPath, name).fold(
+                onSuccess = { created ->
+                    _uiState.update { it.copy(statusMessage = "Created ${created.name}") }
+                    refresh()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusMessage = err.message ?: "Failed to create file") }
+                }
+            )
+        }
+    }
+
+    fun createFolder(name: String) {
+        val project = _uiState.value.project ?: return
+        viewModelScope.launch {
+            fileManager.createDirectory(Uri.parse(project.treeUri), _uiState.value.currentPath, name).fold(
+                onSuccess = { created ->
+                    _uiState.update { it.copy(statusMessage = "Created folder ${created.name}") }
+                    refresh()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusMessage = err.message ?: "Failed to create folder") }
+                }
+            )
+        }
+    }
+
+    fun renameNode(node: FileNode, newName: String) {
+        viewModelScope.launch {
+            fileManager.renameEntry(Uri.parse(node.uriString), newName).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "Renamed to $newName") }
+                    refresh()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusMessage = err.message ?: "Rename failed") }
+                }
+            )
+        }
+    }
+
+    fun deleteNode(node: FileNode) {
+        viewModelScope.launch {
+            fileManager.deleteEntry(Uri.parse(node.uriString)).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "Deleted ${node.name}") }
+                    refresh()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusMessage = err.message ?: "Delete failed") }
+                }
+            )
+        }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    class Factory(
+        private val projectId: String,
+        private val repository: AtonRepository,
+        private val fileManager: ProjectFileManager
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ProjectBrowserViewModel(projectId, repository, fileManager) as T
+        }
+    }
+}

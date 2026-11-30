@@ -1,0 +1,49 @@
+package com.atoncode.app.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object SessionsRoute
+
+@Serializable
+data object ProjectsRoute
+
+@Serializable
+data object SettingsRoute
+
+@Serializable
+data class SessionDetailRoute(val sessionId: String)
+
+@Serializable
+data class ProjectBrowserRoute(val projectId: String)
+
+@Serializable
+data object ImportProjectRoute
+
+@Serializable
+data class ProjectInfoRoute(val projectId: String)
+
+@Serializable
+data object ProvidersRoute
+
+@Serializable
+data class ProviderDetailRoute(val providerId: String)
+
+@Serializable
+data class AddProviderRoute(val presetId: String? = null)
+
+@Serializable
+data class ModelsRoute(val providerId: String? = null)
+
+@Serializable
+data class TerminalRoute(
+    val projectId: String? = null,
+    val sessionId: String? = null,
+    val workingDirectory: String? = null
+)
+
+@Serializable
+data class GitHubRoute(
+    val initialSection: String? = null
+)
+

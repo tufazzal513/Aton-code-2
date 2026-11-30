@@ -1,0 +1,6 @@
+{
+  "name": "ATON CODE",
+  "description": "A native Android AI coding agent that lets developers create, manage, edit, and build software projects directly on-device using their own AI provider API keys.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

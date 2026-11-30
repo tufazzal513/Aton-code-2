@@ -1,0 +1,338 @@
+package com.atoncode.app.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.ContextStrategy
+import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ReasoningEffort
+import com.atoncode.app.domain.model.TerminalApprovalMode
+import com.atoncode.app.domain.model.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.atonDataStore: DataStore<Preferences> by preferencesDataStore(name = "aton_preferences")
+
+@Serializable
+data class FallbackModelTarget(
+    val providerId: String,
+    val providerName: String,
+    val modelId: String
+)
+
+data class UserPreferences(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val defaultAgentMode: AgentMode = AgentMode.BUILD,
+    val reasoningEffort: ReasoningEffort = ReasoningEffort.MEDIUM,
+    val maxAgentIterations: Int = 15,
+    val autoKeyFallback: Boolean = true,
+    val backgroundWorkEnabled: Boolean = true,
+    val backgroundNotificationsEnabled: Boolean = true,
+    val voiceCompletionEnabled: Boolean = false,
+    val webSearchEnabled: Boolean = false,
+    val webSearchProvider: String = "Tavily",
+    val webSearchApiUrl: String = "https://api.tavily.com/search",
+    val webSearchApiKeyPreview: String = "",
+    val webSearchMaxResults: Int = 5,
+    val defaultProviderId: String = "anthropic",
+    val defaultModelId: String = "",
+    val contextCompactionLimit: Int = 12,
+    val maxOutputTokens: Int = 1024,
+    val temperature: Float = 0.2f,
+    val contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
+    val permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME,
+    val terminalDefaultWorkingDir: String = "",
+    val terminalTimeoutSeconds: Int = 30,
+    val terminalOutputLineLimit: Int = 1000,
+    val terminalHistoryEnabled: Boolean = true,
+    val terminalApprovalMode: TerminalApprovalMode = TerminalApprovalMode.ASK_EVERY_TIME,
+    val terminalAutoScroll: Boolean = true,
+    val terminalFontSizeSp: Int = 13,
+    val githubSelectedAccountId: String = "",
+    val githubSelectedOwner: String = "",
+    val githubSelectedRepo: String = "",
+    val githubSelectedBranch: String = "",
+    val githubPermissionMode: String = "ASK_EVERY_TIME",
+    val backgroundOnboardingDismissed: Boolean = false,
+    val fallbackOrder: List<FallbackModelTarget> = emptyList()
+)
+
+class UserPreferencesRepository(private val context: Context) {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DEFAULT_AGENT_MODE = stringPreferencesKey("default_agent_mode")
+        val REASONING_EFFORT = stringPreferencesKey("reasoning_effort")
+        val MAX_ITERATIONS = intPreferencesKey("max_agent_iterations")
+        val AUTO_KEY_FALLBACK = booleanPreferencesKey("auto_key_fallback")
+        val BACKGROUND_WORK = booleanPreferencesKey("background_work_enabled")
+        val BACKGROUND_NOTIFICATIONS = booleanPreferencesKey("background_notifications")
+        val VOICE_COMPLETION_ENABLED = booleanPreferencesKey("voice_completion_enabled")
+        val WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
+        val WEB_SEARCH_PROVIDER = stringPreferencesKey("web_search_provider")
+        val WEB_SEARCH_API_URL = stringPreferencesKey("web_search_api_url")
+        val WEB_SEARCH_API_KEY_PREVIEW = stringPreferencesKey("web_search_api_key_preview")
+        val WEB_SEARCH_MAX_RESULTS = intPreferencesKey("web_search_max_results")
+        val DEFAULT_PROVIDER_ID = stringPreferencesKey("default_provider_id")
+        val DEFAULT_MODEL_ID = stringPreferencesKey("default_model_id")
+        val CONTEXT_LIMIT = intPreferencesKey("context_compaction_limit")
+        val MAX_OUTPUT_TOKENS = intPreferencesKey("max_output_tokens")
+        val TEMPERATURE = floatPreferencesKey("temperature")
+        val CONTEXT_STRATEGY = stringPreferencesKey("context_strategy")
+        val PERMISSION_MODE = stringPreferencesKey("permission_mode")
+        val TERMINAL_DEFAULT_DIR = stringPreferencesKey("terminal_default_working_dir")
+        val TERMINAL_TIMEOUT_SEC = intPreferencesKey("terminal_timeout_seconds")
+        val TERMINAL_LINE_LIMIT = intPreferencesKey("terminal_output_line_limit")
+        val TERMINAL_HISTORY_ENABLED = booleanPreferencesKey("terminal_history_enabled")
+        val TERMINAL_APPROVAL_MODE = stringPreferencesKey("terminal_approval_mode")
+        val TERMINAL_AUTO_SCROLL = booleanPreferencesKey("terminal_auto_scroll")
+        val TERMINAL_FONT_SIZE = intPreferencesKey("terminal_font_size_sp")
+        val GITHUB_ACCOUNT_ID = stringPreferencesKey("github_selected_account_id")
+        val GITHUB_SELECTED_OWNER = stringPreferencesKey("github_selected_owner")
+        val GITHUB_SELECTED_REPO = stringPreferencesKey("github_selected_repo")
+        val GITHUB_SELECTED_BRANCH = stringPreferencesKey("github_selected_branch")
+        val GITHUB_PERMISSION_MODE = stringPreferencesKey("github_permission_mode")
+        val BACKGROUND_ONBOARDING_DISMISSED = booleanPreferencesKey("background_onboarding_dismissed")
+        val FALLBACK_ORDER_JSON = stringPreferencesKey("fallback_order_json")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.atonDataStore.data.map { prefs ->
+        UserPreferences(
+            themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+            defaultAgentMode = prefs[Keys.DEFAULT_AGENT_MODE]?.let { runCatching { AgentMode.valueOf(it) }.getOrNull() } ?: AgentMode.BUILD,
+            reasoningEffort = prefs[Keys.REASONING_EFFORT]?.let { runCatching { ReasoningEffort.valueOf(it) }.getOrNull() } ?: ReasoningEffort.AUTO,
+            maxAgentIterations = prefs[Keys.MAX_ITERATIONS] ?: 15,
+            autoKeyFallback = prefs[Keys.AUTO_KEY_FALLBACK] ?: true,
+            backgroundWorkEnabled = prefs[Keys.BACKGROUND_WORK] ?: true,
+            backgroundNotificationsEnabled = prefs[Keys.BACKGROUND_NOTIFICATIONS] ?: true,
+            voiceCompletionEnabled = prefs[Keys.VOICE_COMPLETION_ENABLED] ?: false,
+            webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: false,
+            webSearchProvider = prefs[Keys.WEB_SEARCH_PROVIDER] ?: "Tavily",
+            webSearchApiUrl = prefs[Keys.WEB_SEARCH_API_URL] ?: "https://api.tavily.com/search",
+            webSearchApiKeyPreview = prefs[Keys.WEB_SEARCH_API_KEY_PREVIEW] ?: "",
+            webSearchMaxResults = (prefs[Keys.WEB_SEARCH_MAX_RESULTS] ?: 5).coerceIn(1, 10),
+            defaultProviderId = prefs[Keys.DEFAULT_PROVIDER_ID] ?: "anthropic",
+            defaultModelId = prefs[Keys.DEFAULT_MODEL_ID] ?: "",
+            contextCompactionLimit = prefs[Keys.CONTEXT_LIMIT] ?: 12,
+            maxOutputTokens = (prefs[Keys.MAX_OUTPUT_TOKENS] ?: 1024).coerceIn(0, 8192),
+            temperature = (prefs[Keys.TEMPERATURE] ?: 0.2f).coerceIn(0.0f, 1.5f),
+            contextStrategy = prefs[Keys.CONTEXT_STRATEGY]?.let { runCatching { ContextStrategy.valueOf(it) }.getOrNull() } ?: ContextStrategy.SLIDING_WINDOW,
+            permissionMode = prefs[Keys.PERMISSION_MODE]?.let { runCatching { PermissionMode.valueOf(it) }.getOrNull() } ?: PermissionMode.ASK_EVERY_TIME,
+            terminalDefaultWorkingDir = prefs[Keys.TERMINAL_DEFAULT_DIR] ?: "",
+            terminalTimeoutSeconds = (prefs[Keys.TERMINAL_TIMEOUT_SEC] ?: 30).coerceIn(5, 300),
+            terminalOutputLineLimit = (prefs[Keys.TERMINAL_LINE_LIMIT] ?: 1000).coerceIn(100, 5000),
+            terminalHistoryEnabled = prefs[Keys.TERMINAL_HISTORY_ENABLED] ?: true,
+            terminalApprovalMode = prefs[Keys.TERMINAL_APPROVAL_MODE]?.let { runCatching { TerminalApprovalMode.valueOf(it) }.getOrNull() } ?: TerminalApprovalMode.ASK_EVERY_TIME,
+            terminalAutoScroll = prefs[Keys.TERMINAL_AUTO_SCROLL] ?: true,
+            terminalFontSizeSp = (prefs[Keys.TERMINAL_FONT_SIZE] ?: 13).coerceIn(10, 22),
+            githubSelectedAccountId = prefs[Keys.GITHUB_ACCOUNT_ID] ?: "",
+            githubSelectedOwner = prefs[Keys.GITHUB_SELECTED_OWNER] ?: "",
+            githubSelectedRepo = prefs[Keys.GITHUB_SELECTED_REPO] ?: "",
+            githubSelectedBranch = prefs[Keys.GITHUB_SELECTED_BRANCH] ?: "",
+            githubPermissionMode = prefs[Keys.GITHUB_PERMISSION_MODE] ?: "ASK_EVERY_TIME",
+            backgroundOnboardingDismissed = prefs[Keys.BACKGROUND_ONBOARDING_DISMISSED] ?: false,
+            fallbackOrder = prefs[Keys.FALLBACK_ORDER_JSON]
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { json.decodeFromString<List<FallbackModelTarget>>(raw) }.getOrNull() }
+                ?: emptyList()
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.atonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDefaultAgentMode(mode: AgentMode) {
+        context.atonDataStore.edit { it[Keys.DEFAULT_AGENT_MODE] = mode.name }
+    }
+
+    suspend fun setReasoningEffort(effort: ReasoningEffort) {
+        context.atonDataStore.edit { it[Keys.REASONING_EFFORT] = effort.name }
+    }
+
+    suspend fun setMaxAgentIterations(iterations: Int) {
+        context.atonDataStore.edit { it[Keys.MAX_ITERATIONS] = iterations.coerceIn(1, 50) }
+    }
+
+    suspend fun setAutoKeyFallback(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.AUTO_KEY_FALLBACK] = enabled }
+    }
+
+    suspend fun setBackgroundWorkEnabled(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.BACKGROUND_WORK] = enabled }
+    }
+
+    suspend fun setBackgroundNotificationsEnabled(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.BACKGROUND_NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun setVoiceCompletionEnabled(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.VOICE_COMPLETION_ENABLED] = enabled }
+    }
+
+    suspend fun setWebSearchConfig(
+        enabled: Boolean,
+        provider: String,
+        apiUrl: String,
+        apiKeyPreview: String? = null,
+        maxResults: Int = 5
+    ) {
+        context.atonDataStore.edit {
+            it[Keys.WEB_SEARCH_ENABLED] = enabled
+            it[Keys.WEB_SEARCH_PROVIDER] = provider
+            it[Keys.WEB_SEARCH_API_URL] = apiUrl
+            it[Keys.WEB_SEARCH_MAX_RESULTS] = maxResults.coerceIn(1, 10)
+            if (apiKeyPreview != null) {
+                it[Keys.WEB_SEARCH_API_KEY_PREVIEW] = apiKeyPreview
+            }
+        }
+    }
+
+    suspend fun setDefaultProviderAndModel(providerId: String, modelId: String) {
+        context.atonDataStore.edit {
+            it[Keys.DEFAULT_PROVIDER_ID] = providerId
+            it[Keys.DEFAULT_MODEL_ID] = modelId
+        }
+    }
+
+    suspend fun setContextCompactionLimit(limit: Int) {
+        context.atonDataStore.edit { it[Keys.CONTEXT_LIMIT] = limit.coerceIn(4, 100) }
+    }
+
+    suspend fun setMaxOutputTokens(tokens: Int) {
+        context.atonDataStore.edit { it[Keys.MAX_OUTPUT_TOKENS] = tokens.coerceIn(0, 8192) }
+    }
+
+    suspend fun setTemperature(temperature: Float) {
+        context.atonDataStore.edit { it[Keys.TEMPERATURE] = temperature.coerceIn(0.0f, 1.5f) }
+    }
+
+    suspend fun setContextStrategy(strategy: ContextStrategy) {
+        context.atonDataStore.edit { it[Keys.CONTEXT_STRATEGY] = strategy.name }
+    }
+
+    suspend fun setPermissionMode(mode: PermissionMode) {
+        context.atonDataStore.edit { it[Keys.PERMISSION_MODE] = mode.name }
+    }
+
+    suspend fun setTerminalDefaultWorkingDir(path: String) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_DEFAULT_DIR] = path.trim() }
+    }
+
+    suspend fun setTerminalTimeoutSeconds(seconds: Int) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_TIMEOUT_SEC] = seconds.coerceIn(5, 300) }
+    }
+
+    suspend fun setTerminalOutputLineLimit(limit: Int) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_LINE_LIMIT] = limit.coerceIn(100, 5000) }
+    }
+
+    suspend fun setTerminalHistoryEnabled(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_HISTORY_ENABLED] = enabled }
+    }
+
+    suspend fun setTerminalApprovalMode(mode: TerminalApprovalMode) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_APPROVAL_MODE] = mode.name }
+    }
+
+    suspend fun setTerminalAutoScroll(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_AUTO_SCROLL] = enabled }
+    }
+
+    suspend fun setTerminalFontSizeSp(sizeSp: Int) {
+        context.atonDataStore.edit { it[Keys.TERMINAL_FONT_SIZE] = sizeSp.coerceIn(10, 22) }
+    }
+
+    suspend fun setGitHubSelection(
+        accountId: String? = null,
+        owner: String,
+        repo: String,
+        branch: String = ""
+    ) {
+        context.atonDataStore.edit {
+            if (accountId != null) it[Keys.GITHUB_ACCOUNT_ID] = accountId
+            it[Keys.GITHUB_SELECTED_OWNER] = owner
+            it[Keys.GITHUB_SELECTED_REPO] = repo
+            it[Keys.GITHUB_SELECTED_BRANCH] = branch
+        }
+    }
+
+    suspend fun clearGitHubSelection() {
+        context.atonDataStore.edit {
+            it[Keys.GITHUB_ACCOUNT_ID] = ""
+            it[Keys.GITHUB_SELECTED_OWNER] = ""
+            it[Keys.GITHUB_SELECTED_REPO] = ""
+            it[Keys.GITHUB_SELECTED_BRANCH] = ""
+        }
+    }
+
+    suspend fun setGitHubPermissionMode(modeName: String) {
+        context.atonDataStore.edit { it[Keys.GITHUB_PERMISSION_MODE] = modeName }
+    }
+
+    suspend fun setBackgroundOnboardingDismissed(dismissed: Boolean) {
+        context.atonDataStore.edit { it[Keys.BACKGROUND_ONBOARDING_DISMISSED] = dismissed }
+    }
+
+    suspend fun setFallbackOrder(order: List<FallbackModelTarget>) {
+        context.atonDataStore.edit { it[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(order) }
+    }
+
+    suspend fun addFallbackTarget(target: FallbackModelTarget) {
+        context.atonDataStore.edit { prefs ->
+            val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON])
+            if (current.none { it.providerId == target.providerId && it.modelId == target.modelId }) {
+                prefs[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(current + target)
+            }
+        }
+    }
+
+    suspend fun moveFallbackTarget(index: Int, delta: Int) {
+        context.atonDataStore.edit { prefs ->
+            val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON]).toMutableList()
+            val targetIndex = index + delta
+            if (index in current.indices && targetIndex in current.indices) {
+                val item = current.removeAt(index)
+                current.add(targetIndex, item)
+                prefs[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(current)
+            }
+        }
+    }
+
+    suspend fun removeFallbackTarget(index: Int) {
+        context.atonDataStore.edit { prefs ->
+            val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON]).toMutableList()
+            if (index in current.indices) {
+                current.removeAt(index)
+                prefs[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(current)
+            }
+        }
+    }
+
+    suspend fun removeFallbacksForProvider(providerId: String) {
+        context.atonDataStore.edit { prefs ->
+            val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON])
+            val filtered = current.filterNot { it.providerId == providerId }
+            if (filtered.size != current.size) {
+                prefs[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(filtered)
+            }
+        }
+    }
+
+    private fun decodeFallbackOrder(raw: String?): List<FallbackModelTarget> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<FallbackModelTarget>>(raw) }.getOrDefault(emptyList())
+    }
+}

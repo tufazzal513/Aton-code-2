@@ -1,0 +1,58 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.atoncode.app.AtonCodeApplication
+import com.atoncode.app.core.ui.theme.AtonCodeTheme
+import com.atoncode.app.data.preferences.UserPreferences
+import com.atoncode.app.navigation.AtonNavHost
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val appContainer = (application as AtonCodeApplication).container
+        dispatchGitHubOAuthIntent(intent, appContainer)
+
+        setContent {
+            val prefs by appContainer.preferencesRepository.preferencesFlow
+                .collectAsStateWithLifecycle(initialValue = UserPreferences())
+
+            AtonCodeTheme(themeMode = prefs.themeMode) {
+                AtonNavHost(container = appContainer)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val appContainer = (application as AtonCodeApplication).container
+        dispatchGitHubOAuthIntent(intent, appContainer)
+    }
+
+    private fun dispatchGitHubOAuthIntent(
+        intent: Intent?,
+        appContainer: com.atoncode.app.AppContainer
+    ) {
+        val data = intent?.data ?: return
+        if (data.scheme.equals("https", ignoreCase = true) &&
+            !data.host.isNullOrBlank() &&
+            (data.path ?: "").startsWith("/github/oauth/callback")
+        ) {
+            lifecycleScope.launch {
+                appContainer.repository.gitHubRepository.authManager.handleOAuthCallback(data.toString())
+            }
+        }
+    }
+}
