@@ -80,6 +80,7 @@ data class AgentExecutionContext(
     val temperature: Float? = 0.2f,
     val terminalApprovalRequester: (suspend (TerminalApprovalRequest) -> TerminalApprovalDecision)? = null,
     val activeSkills: List<ActivatedSkillPrompt> = emptyList(),
+    val resolvedCommand: ResolvedCommandContext? = null,
     val dynamicTools: List<AgentTool> = emptyList(),
     val currentExecutionId: String? = null,
     val questionAnswerer: (suspend (questionId: String, args: JsonObject) -> String)? = null
