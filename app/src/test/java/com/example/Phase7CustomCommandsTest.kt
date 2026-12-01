@@ -116,7 +116,7 @@ class Phase7CustomCommandsTest {
         assertEquals("/unknown foo bar", plain.promptText)
         assertFalse(plain.infoNotice.isNullOrBlank())
 
-        // Verify AgentPromptBuilder states no automatic terminal bypass
+        // Verify AgentPromptBuilder states no automatic bypass
         val sysPrompt = AgentPromptBuilder.buildSystemPrompt(
             context = AgentExecutionContext(
                 sessionId = "s",
@@ -134,6 +134,6 @@ class Phase7CustomCommandsTest {
             useStructuredToolFallback = false
         )
         assertTrue(sysPrompt.contains("ACTIVE CUSTOM SLASH COMMAND (/review)"))
-        assertTrue(sysPrompt.contains("no automatic terminal bypass"))
+        assertTrue(sysPrompt.contains("no automatic bypass"))
     }
 }

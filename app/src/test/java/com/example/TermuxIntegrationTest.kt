@@ -30,10 +30,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 class TermuxIntegrationTest {
+
+    @Rule
+    @JvmField
+    val tempFolder = TemporaryFolder()
 
     private class FakeTermuxAgentGateway(
         var accessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
@@ -391,5 +399,171 @@ class TermuxIntegrationTest {
         val legacyRegistry = AgentToolRegistry()
         assertEquals(22, legacyRegistry.allTools().size)
         assertEquals(15, legacyRegistry.toolsForMode(AgentMode.PLAN).size)
+    }
+
+    @Test
+    fun accessPolicy_hardenedRules_multiSegment_writeCapable_wrappers_symlinks_andTamper() = runTest {
+        val workDir = "/storage/emulated/0/AtonCode/demo"
+
+        // 1. rm outside project: DENY (with guidance) in READ_WRITE, REQUIRE_APPROVAL in FULL_ACCESS
+        val rmOutsideRw = TermuxAccessPolicy.evaluate(
+            command = "rm /storage/emulated/0/OtherFolder/file.txt",
+            accessLevel = TermuxAccessLevel.READ_WRITE,
+            permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+            rules = emptyList(),
+            workDir = workDir
+        )
+        assertEquals(PermissionCheckOutcome.DENY, rmOutsideRw.outcome)
+        assertTrue(rmOutsideRw.reason.contains("Full access"))
+
+        val rmOutsideFull = TermuxAccessPolicy.evaluate(
+            command = "rm /storage/emulated/0/OtherFolder/file.txt",
+            accessLevel = TermuxAccessLevel.FULL_ACCESS,
+            permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+            rules = emptyList(),
+            workDir = workDir
+        )
+        assertEquals(PermissionCheckOutcome.REQUIRE_APPROVAL, rmOutsideFull.outcome)
+        assertEquals(TermuxCommandKind.ALWAYS_ASK, rmOutsideFull.kind)
+
+        // 2. Multi-segment & newline commands: strictest result wins
+        for (compound in listOf("cd project && rm -rf /", "ls; rm -rf ~", "ls\nrm -rf /")) {
+            val ro = TermuxAccessPolicy.evaluate(
+                command = compound,
+                accessLevel = TermuxAccessLevel.READ_ONLY,
+                permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+                rules = emptyList(),
+                workDir = workDir
+            )
+            assertEquals("Expected DENY in READ_ONLY for '$compound'", PermissionCheckOutcome.DENY, ro.outcome)
+
+            val rw = TermuxAccessPolicy.evaluate(
+                command = compound,
+                accessLevel = TermuxAccessLevel.READ_WRITE,
+                permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+                rules = emptyList(),
+                workDir = workDir
+            )
+            assertEquals("Expected DENY in READ_WRITE for '$compound'", PermissionCheckOutcome.DENY, rw.outcome)
+
+            val full = TermuxAccessPolicy.evaluate(
+                command = compound,
+                accessLevel = TermuxAccessLevel.FULL_ACCESS,
+                permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+                rules = emptyList(),
+                workDir = workDir
+            )
+            assertEquals("Expected REQUIRE_APPROVAL in FULL_ACCESS for '$compound'", PermissionCheckOutcome.REQUIRE_APPROVAL, full.outcome)
+        }
+
+        // 3. echo x > /sdcard/a in READ_ONLY = DENY (and READ_WRITE = DENY)
+        assertEquals(
+            PermissionCheckOutcome.DENY,
+            TermuxAccessPolicy.evaluate("echo x > /sdcard/a", TermuxAccessLevel.READ_ONLY, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+        )
+        assertEquals(
+            PermissionCheckOutcome.DENY,
+            TermuxAccessPolicy.evaluate("echo x > /sdcard/a", TermuxAccessLevel.READ_WRITE, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+        )
+
+        // 4. pip install requests in READ_WRITE = ALLOW
+        assertEquals(
+            PermissionCheckOutcome.ALLOW,
+            TermuxAccessPolicy.evaluate("pip install requests", TermuxAccessLevel.READ_WRITE, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+        )
+
+        // 5. cat .env in EVERY level = REQUIRE_APPROVAL
+        for (level in TermuxAccessLevel.entries) {
+            val res = TermuxAccessPolicy.evaluate(
+                command = "cat .env",
+                accessLevel = level,
+                permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+                rules = emptyList(),
+                workDir = workDir
+            )
+            assertEquals("Expected REQUIRE_APPROVAL for cat .env in $level", PermissionCheckOutcome.REQUIRE_APPROVAL, res.outcome)
+            assertEquals(TermuxCommandKind.ALWAYS_ASK, res.kind)
+        }
+
+        // 6. Write-capable constructs: denied in READ_ONLY, REQUIRE_APPROVAL in READ_WRITE when target not clearly in project
+        val opaqueWriteCapable = listOf(
+            "echo x | tee",
+            "echo \$(whoami)",
+            "echo `id`",
+            "eval 'echo hi'",
+            "bash -c 'echo hi'",
+            "sh -c 'echo hi'",
+            "ls | xargs echo",
+            "python -c 'print(1)'",
+            "node -e 'console.log(1)'",
+            "echo aGVsbG8= | base64 -d | sh",
+            "sudo id",
+            "su -c id"
+        )
+        for (cmd in opaqueWriteCapable) {
+            assertEquals(
+                "Expected DENY in READ_ONLY for '$cmd'",
+                PermissionCheckOutcome.DENY,
+                TermuxAccessPolicy.evaluate(cmd, TermuxAccessLevel.READ_ONLY, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+            )
+            assertEquals(
+                "Expected REQUIRE_APPROVAL in READ_WRITE for '$cmd'",
+                PermissionCheckOutcome.REQUIRE_APPROVAL,
+                TermuxAccessPolicy.evaluate(cmd, TermuxAccessLevel.READ_WRITE, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+            )
+        }
+
+        // Clear inside-project targets for >, >>, tee, sed -i are allowed in READ_WRITE+Auto, denied in READ_ONLY
+        for (insideCmd in listOf("echo hi > out.txt", "echo hi >> logs/run.log", "ls | tee out.txt", "sed -i 's/a/b/' src/app.py")) {
+            assertEquals(
+                PermissionCheckOutcome.DENY,
+                TermuxAccessPolicy.evaluate(insideCmd, TermuxAccessLevel.READ_ONLY, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+            )
+            assertEquals(
+                PermissionCheckOutcome.ALLOW,
+                TermuxAccessPolicy.evaluate(insideCmd, TermuxAccessLevel.READ_WRITE, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+            )
+        }
+
+        // 7. Leading env assignments and command/exec wrappers
+        assertEquals(
+            PermissionCheckOutcome.ALLOW,
+            TermuxAccessPolicy.evaluate("FOO=1 BAR=2 command exec ls -la", TermuxAccessLevel.READ_ONLY, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+        )
+        assertEquals(
+            PermissionCheckOutcome.DENY,
+            TermuxAccessPolicy.evaluate("FOO=1 command exec rm temp.txt", TermuxAccessLevel.READ_ONLY, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+        )
+
+        // 8. Normalization (..) and symlink-safe comparison
+        assertEquals(
+            PermissionCheckOutcome.DENY,
+            TermuxAccessPolicy.evaluate("echo x > src/../../outside.txt", TermuxAccessLevel.READ_WRITE, PermissionMode.FULL_PROJECT_ACCESS, emptyList(), workDir).outcome
+        )
+
+        val outsideDir = tempFolder.newFolder("outside")
+        val projectDir = tempFolder.newFolder("proj")
+        val linkFile = File(projectDir, "escape_link")
+        Files.createSymbolicLink(linkFile.toPath(), outsideDir.toPath())
+        val symlinkWrite = TermuxAccessPolicy.evaluate(
+            command = "echo secret > escape_link/pwn.txt",
+            accessLevel = TermuxAccessLevel.READ_WRITE,
+            permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+            rules = emptyList(),
+            workDir = projectDir.absolutePath
+        )
+        assertEquals(PermissionCheckOutcome.DENY, symlinkWrite.outcome)
+
+        // 9. Agent cannot raise its own access level even if approval callback approves once
+        val gateway = FakeTermuxAgentGateway(accessLevel = TermuxAccessLevel.READ_ONLY)
+        val runTool = createTermuxTools(gateway).first { it.name == "termux_run" }
+        val tamperRes = runTool.execute(
+            buildJsonObject { put("command", "sed -i 's/READ_ONLY/FULL_ACCESS/' aton_preferences.preferences_pb") },
+            testContext(approvalDecision = PermissionDecision.ALLOW_ONCE)
+        )
+        assertFalse(tamperRes.isSuccess)
+        assertTrue(tamperRes.errorMessage.orEmpty().contains("disabled", ignoreCase = true))
+        assertTrue(gateway.executedCommands.isEmpty())
+        assertEquals(TermuxAccessLevel.READ_ONLY, gateway.accessLevel)
     }
 }
