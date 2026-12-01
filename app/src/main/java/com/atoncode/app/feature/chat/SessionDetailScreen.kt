@@ -354,6 +354,8 @@ fun SessionDetailScreen(
                                     showTaskHistory = true
                                 }
                             )
+                            // hidden: not in reference UI (Open Terminal entry removed)
+                            /*
                             DropdownMenuItem(
                                 text = { Text("Open Terminal") },
                                 leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
@@ -362,6 +364,7 @@ fun SessionDetailScreen(
                                     onOpenTerminal(session?.projectId)
                                 }
                             )
+                            */
                             DropdownMenuItem(
                                 text = { Text("Providers & Models") },
                                 leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
@@ -634,19 +637,20 @@ fun SessionDetailScreen(
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     val currentStatus = uiState.agentState.statusText.takeIf { it.isNotBlank() } ?: "Reading the code"
-                                    Text(
-                                        text = currentStatus,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Column {
+                                        Text(
+                                            text = currentStatus,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
                         }

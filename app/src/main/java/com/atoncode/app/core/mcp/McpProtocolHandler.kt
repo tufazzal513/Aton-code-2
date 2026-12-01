@@ -57,7 +57,7 @@ class McpProtocolHandler(
                 protocolVersion = protocolVersion,
                 serverName = serverName,
                 serverVersion = serverVersion,
-                supportsTools = caps?.containsKey("tools") == true || caps == null,
+                supportsTools = caps == null || caps.isEmpty() || caps.containsKey("tools"),
                 supportsResources = caps?.containsKey("resources") == true,
                 supportsPrompts = caps?.containsKey("prompts") == true
             )

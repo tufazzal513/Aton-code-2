@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Psychology
@@ -82,9 +84,9 @@ import com.atoncode.app.core.database.CustomCommandEntity
 import com.atoncode.app.core.database.McpServerEntity
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.SkillEntity
+import com.atoncode.app.core.files.ProjectConfigLoader
 import com.atoncode.app.core.mcp.McpConnectionState
 import com.atoncode.app.core.mcp.McpRuntimeSnapshot
-import com.atoncode.app.core.ui.components.SettingsCard
 import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.preferences.UserPreferences
@@ -130,31 +132,31 @@ fun <T> SegmentedPillSelector(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surface
                     )
                     .clickable { onSelect(option) }
                     .testTag("${testTagPrefix}_${labelFor(option).lowercase()}")
-                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     if (selected) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                     Text(
                         text = labelFor(option),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (selected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -162,6 +164,7 @@ fun <T> SegmentedPillSelector(
                             MaterialTheme.colorScheme.onSurface
                         },
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -170,7 +173,7 @@ fun <T> SegmentedPillSelector(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(44.dp)
+                        .height(48.dp)
                         .background(atonColors.subtleBorder)
                 )
             }
@@ -607,7 +610,7 @@ fun McpServersSectionCard(
                                         }
                                         connState == McpConnectionState.CONNECTED -> {
                                             Text(
-                                                text = "✓ $toolsCount tools",
+                                                text = "OK $toolsCount tools",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -768,6 +771,7 @@ fun PermissionRulesSectionCard(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         customRules.forEach { rule ->
+                            val isProject = ProjectConfigLoader.isProjectRule(rule)
                             val (toolLabel, patternLabel) = if (':' in rule.scope) {
                                 rule.scope.substringBefore(':') to rule.scope.substringAfter(':')
                             } else {
@@ -805,6 +809,9 @@ fun PermissionRulesSectionCard(
                                             fontWeight = FontWeight.SemiBold,
                                             color = decisionColor
                                         )
+                                        if (isProject) {
+                                            ProjectSourceBadge(testTag = "perm_rule_project_badge_${rule.id}")
+                                        }
                                     }
                                     Text(
                                         text = patternLabel,
@@ -814,18 +821,20 @@ fun PermissionRulesSectionCard(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                IconButton(
-                                    onClick = { onDeleteRule(rule.id) },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("perm_rule_delete_${rule.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete permission rule",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                if (!isProject) {
+                                    IconButton(
+                                        onClick = { onDeleteRule(rule.id) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("perm_rule_delete_${rule.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Delete permission rule",
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -877,7 +886,7 @@ fun AddPermissionRuleDialog(
 ) {
     var selectedTool by remember { mutableStateOf("shell") }
     var pattern by remember { mutableStateOf("") }
-    var selectedDecision by remember { mutableStateOf(RuleDecisionChoice.ALLOW) }
+    var selectedDecision by remember { mutableStateOf(RuleDecisionChoice.DENY) }
 
     val patternPlaceholder = when (selectedTool) {
         "shell" -> "rm * or git push*"
@@ -980,19 +989,28 @@ fun CustomCommandsSectionCard(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         commands.forEach { cmd ->
+                            val isProject = ProjectConfigLoader.isProjectCommand(cmd)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onEditCommandClick(cmd) }
+                                    .then(if (!isProject) Modifier.clickable { onEditCommandClick(cmd) } else Modifier)
                                     .testTag("custom_cmd_row_${cmd.id}"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (cmd.name.startsWith("/")) cmd.name else "/${cmd.name}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (cmd.name.startsWith("/")) cmd.name else "/${cmd.name}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isProject) {
+                                            ProjectSourceBadge(testTag = "custom_cmd_project_badge_${cmd.id}")
+                                        }
+                                    }
                                     val subtitle = cmd.description.ifBlank { cmd.promptInstructions }
                                     if (subtitle.isNotBlank()) {
                                         Text(
@@ -1004,18 +1022,20 @@ fun CustomCommandsSectionCard(
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onDeleteCommand(cmd.id) },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("custom_cmd_delete_${cmd.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete custom command",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                if (!isProject) {
+                                    IconButton(
+                                        onClick = { onDeleteCommand(cmd.id) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("custom_cmd_delete_${cmd.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Delete custom command",
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1157,19 +1177,28 @@ fun SkillsSectionCard(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         skills.forEach { skill ->
+                            val isProject = ProjectConfigLoader.isProjectSkill(skill)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onEditSkillClick(skill) }
+                                    .then(if (!isProject) Modifier.clickable { onEditSkillClick(skill) } else Modifier)
                                     .testTag("skill_row_${skill.id}"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = skill.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = skill.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isProject) {
+                                            ProjectSourceBadge(testTag = "skill_project_badge_${skill.id}")
+                                        }
+                                    }
                                     val sub = skill.description.ifBlank { skill.instructions }
                                     if (sub.isNotBlank()) {
                                         Text(
@@ -1181,18 +1210,20 @@ fun SkillsSectionCard(
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onDeleteSkill(skill.id) },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("skill_delete_${skill.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete skill",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                if (!isProject) {
+                                    IconButton(
+                                        onClick = { onDeleteSkill(skill.id) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("skill_delete_${skill.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Delete skill",
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1510,105 +1541,133 @@ fun AboutSectionCard() {
 }
 
 @Composable
+private fun ProjectSourceBadge(testTag: String) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.testTag(testTag)
+    ) {
+        Text(
+            text = "project",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
+@Composable
 fun AdvancedToolsSectionCard(
     prefs: UserPreferences,
     activeBgTasksCount: Int,
     totalBgTasksCount: Int,
     onOpenAgentSettings: () -> Unit,
     onOpenPermissionsManager: () -> Unit,
-    onOpenWebSearch: () -> Unit,
-    onOpenGitHub: () -> Unit,
-    onOpenTerminal: () -> Unit,
-    onOpenTerminalSettings: () -> Unit,
+    onOpenWebSearch: () -> Unit = {},
+    onOpenGitHub: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
+    onOpenTerminalSettings: () -> Unit = {},
     onOpenBackgroundTasks: () -> Unit,
     onExportWorkspace: () -> Unit,
     onClearHistory: () -> Unit,
-    onOpenPrivacy: () -> Unit,
-    onOpenLicenses: () -> Unit
+    onOpenPrivacy: () -> Unit = {},
+    onOpenLicenses: () -> Unit,
+    defaultModelSubtitle: String = "",
+    onOpenDefaultModel: (() -> Unit)? = null
 ) {
-    SettingsCard(title = "More Tools & Data") {
-        SettingsItemRow(
-            title = "Agent Limits & Context",
-            subtitle = "${prefs.defaultAgentMode.label} · Max ${prefs.maxAgentIterations} iterations · ${prefs.contextCompactionLimit} msgs",
-            icon = Icons.Rounded.Psychology,
-            onClick = onOpenAgentSettings,
-            testTag = "settings_agent_limits_row"
-        )
-        SettingsItemRow(
-            title = "Category Permission Defaults",
-            subtitle = prefs.permissionMode.label,
-            icon = Icons.Rounded.Security,
-            onClick = onOpenPermissionsManager,
-            testTag = "settings_perm_defaults_row"
-        )
-        SettingsItemRow(
-            title = "Web Search",
-            subtitle = if (prefs.webSearchEnabled) "${prefs.webSearchProvider} · Enabled" else "Disabled",
-            icon = Icons.Rounded.Language,
-            onClick = onOpenWebSearch,
-            testTag = "settings_web_search_row"
-        )
-        SettingsItemRow(
-            title = "GitHub Control Center",
-            subtitle = if (prefs.githubSelectedOwner.isNotBlank() && prefs.githubSelectedRepo.isNotBlank()) {
-                "Active: ${prefs.githubSelectedOwner}/${prefs.githubSelectedRepo}"
-            } else {
-                "Repositories, branches, PRs & issues"
-            },
-            icon = Icons.Rounded.Code,
-            onClick = onOpenGitHub,
-            testTag = "settings_github_row"
-        )
-        SettingsItemRow(
-            title = "Open Native Terminal",
-            subtitle = "Interactive Android POSIX shell workspace",
-            icon = Icons.Rounded.Terminal,
-            onClick = onOpenTerminal,
-            testTag = "settings_open_terminal_row"
-        )
-        SettingsItemRow(
-            title = "Terminal Configuration",
-            subtitle = "${prefs.terminalApprovalMode.label} · ${prefs.terminalTimeoutSeconds}s timeout",
-            icon = Icons.Rounded.Tune,
-            onClick = onOpenTerminalSettings,
-            testTag = "settings_terminal_config_row"
-        )
-        SettingsItemRow(
-            title = "Background Tasks",
-            subtitle = if (activeBgTasksCount > 0) "$activeBgTasksCount active · $totalBgTasksCount total" else "$totalBgTasksCount recorded",
-            icon = Icons.Rounded.Speed,
-            onClick = onOpenBackgroundTasks,
-            testTag = "settings_background_tasks_row"
-        )
-        SettingsItemRow(
-            title = "Export Workspace Summary",
-            subtitle = "Save configuration snapshot as JSON",
-            icon = Icons.Rounded.Download,
-            onClick = onExportWorkspace,
-            testTag = "settings_export_workspace_row"
-        )
-        SettingsItemRow(
-            title = "Clear Session History",
-            subtitle = "Delete all chat sessions & messages",
-            icon = Icons.Rounded.DeleteForever,
-            iconTint = MaterialTheme.colorScheme.error,
-            onClick = onClearHistory,
-            testTag = "settings_clear_history_row"
-        )
-        SettingsItemRow(
-            title = "Privacy & Security Architecture",
-            subtitle = "Direct BYOK requests · Android Keystore encryption",
-            icon = Icons.Rounded.Policy,
-            onClick = onOpenPrivacy,
-            testTag = "settings_privacy_row"
-        )
-        SettingsItemRow(
-            title = "Open-Source Licenses",
-            subtitle = "Jetpack Compose, Material 3, Room, OkHttp",
-            icon = Icons.Rounded.Info,
-            showDivider = false,
-            onClick = onOpenLicenses,
-            testTag = "settings_licenses_row"
-        )
+    val atonColors = LocalAtonColors.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, atonColors.subtleBorder)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("settings_advanced_toggle"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Advanced",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Collapse Advanced" else "Expand Advanced",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (expanded) {
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+                if (onOpenDefaultModel != null) {
+                    SettingsItemRow(
+                        title = "Default Model",
+                        subtitle = defaultModelSubtitle,
+                        icon = Icons.Rounded.AutoAwesome,
+                        onClick = onOpenDefaultModel,
+                        testTag = "settings_default_model_row"
+                    )
+                }
+                SettingsItemRow(
+                    title = "Agent Limits & Context",
+                    subtitle = "${prefs.defaultAgentMode.label} · Max ${prefs.maxAgentIterations} iterations · ${prefs.contextCompactionLimit} msgs",
+                    icon = Icons.Rounded.Psychology,
+                    onClick = onOpenAgentSettings,
+                    testTag = "settings_agent_limits_row"
+                )
+                SettingsItemRow(
+                    title = "Category Permission Defaults",
+                    subtitle = prefs.permissionMode.label,
+                    icon = Icons.Rounded.Security,
+                    onClick = onOpenPermissionsManager,
+                    testTag = "settings_perm_defaults_row"
+                )
+                // hidden: not in reference UI (Web Search entry removed)
+                // hidden: not in reference UI (GitHub Control Center entry removed)
+                // hidden: not in reference UI (Open Native Terminal entry removed)
+                // hidden: not in reference UI (Terminal Configuration entry removed)
+                SettingsItemRow(
+                    title = "Background Tasks",
+                    subtitle = if (activeBgTasksCount > 0) "$activeBgTasksCount active · $totalBgTasksCount total" else "$totalBgTasksCount recorded",
+                    icon = Icons.Rounded.Speed,
+                    onClick = onOpenBackgroundTasks,
+                    testTag = "settings_background_tasks_row"
+                )
+                SettingsItemRow(
+                    title = "Export Workspace Summary",
+                    subtitle = "Save configuration snapshot as JSON",
+                    icon = Icons.Rounded.Download,
+                    onClick = onExportWorkspace,
+                    testTag = "settings_export_workspace_row"
+                )
+                SettingsItemRow(
+                    title = "Clear Session History",
+                    subtitle = "Delete all chat sessions & messages",
+                    icon = Icons.Rounded.DeleteForever,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    onClick = onClearHistory,
+                    testTag = "settings_clear_history_row"
+                )
+                // hidden: not in reference UI (Privacy & Security Architecture entry removed)
+                SettingsItemRow(
+                    title = "Open-Source Licenses",
+                    subtitle = "Jetpack Compose, Material 3, Room, OkHttp",
+                    icon = Icons.Rounded.Info,
+                    showDivider = false,
+                    onClick = onOpenLicenses,
+                    testTag = "settings_licenses_row"
+                )
+            }
+        }
     }
 }

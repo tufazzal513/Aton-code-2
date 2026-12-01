@@ -72,9 +72,10 @@ private data class TopLevelTab(
     val testTag: String
 )
 
+// hidden: not in reference UI (bottom navigation & Projects tab removed from UI)
 private val TopLevelTabs = listOf(
     TopLevelTab(SessionsRoute, "Sessions", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_sessions"),
-    TopLevelTab(ProjectsRoute, "Projects", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_projects"),
+    // hidden: not in reference UI
     TopLevelTab(SettingsRoute, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 )
 
@@ -107,75 +108,15 @@ fun AtonNavHost(
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (isTopLevel && !useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        TopLevelTabs.forEach { tab ->
-                            val selected = when (tab.route) {
-                                is SessionsRoute -> currentDest?.hasRoute<SessionsRoute>() ?: true
-                                is ProjectsRoute -> currentDest?.hasRoute<ProjectsRoute>() == true
-                                is SettingsRoute -> currentDest?.hasRoute<SettingsRoute>() == true
-                                else -> false
-                            }
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier.testTag(tab.testTag),
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            )
-                        }
-                    }
-                }
-            }
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            // hidden: not in reference UI (bottom NavigationBar removed)
         ) { innerPadding ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (isTopLevel && useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        TopLevelTabs.forEach { tab ->
-                            val selected = when (tab.route) {
-                                is SessionsRoute -> currentDest?.hasRoute<SessionsRoute>() ?: true
-                                is ProjectsRoute -> currentDest?.hasRoute<ProjectsRoute>() == true
-                                is SettingsRoute -> currentDest?.hasRoute<SettingsRoute>() == true
-                                else -> false
-                            }
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
-                }
+                // hidden: not in reference UI (NavigationRail removed)
 
                 NavHost(
                     navController = navController,
@@ -311,7 +252,7 @@ fun AtonNavHost(
                         SessionDetailScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
-                            onOpenProviders = { navController.navigate(ProvidersRoute) },
+                            onOpenProviders = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
                             onOpenTerminal = { projectId ->
                                 navController.navigate(TerminalRoute(projectId = projectId))

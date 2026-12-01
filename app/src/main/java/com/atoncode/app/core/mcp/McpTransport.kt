@@ -49,23 +49,38 @@ interface McpTransport {
 }
 
 internal object McpHeaderParser {
-    fun parseAuthHeader(rawAuthHeader: String): Pair<String, String>? {
-        val trimmed = rawAuthHeader.trim()
-        if (trimmed.isEmpty()) return null
-        val colon = trimmed.indexOf(':')
-        return if (colon > 0) {
-            val k = trimmed.substring(0, colon).trim()
-            val v = trimmed.substring(colon + 1).trim()
-            if (k.isEmpty() || v.isEmpty()) null else k to v
-        } else {
+    fun parseHeaders(rawAuthHeader: String): List<Pair<String, String>> {
+        val lines = rawAuthHeader.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return emptyList()
+
+        if (lines.size == 1 && !lines[0].contains(':')) {
+            val trimmed = lines[0]
             val value = if (trimmed.startsWith("Bearer ", ignoreCase = true) || trimmed.startsWith("Basic ", ignoreCase = true)) {
                 trimmed
             } else {
                 "Bearer $trimmed"
             }
-            "Authorization" to value
+            return listOf("Authorization" to value)
         }
+
+        val headers = mutableListOf<Pair<String, String>>()
+        for (line in lines) {
+            val colon = line.indexOf(':')
+            if (colon > 0) {
+                val k = line.substring(0, colon).trim().replace("\r", "").replace("\n", "")
+                val v = line.substring(colon + 1).trim().replace("\r", "").replace("\n", "")
+                if (k.isNotEmpty() && v.isNotEmpty() && !k.any { it.isWhitespace() }) {
+                    headers.add(k to v)
+                }
+            }
+        }
+        return headers
     }
+
+    fun parseAuthHeader(rawAuthHeader: String): Pair<String, String>? =
+        parseHeaders(rawAuthHeader).firstOrNull()
 }
 
 internal object McpJsonRpcHelper {
@@ -157,7 +172,7 @@ class StreamableHttpMcpTransport(
             .post(payload.toRequestBody(McpJsonRpcHelper.JSON_MEDIA))
             .header("Accept", "application/json, text/event-stream")
             .header("Content-Type", "application/json")
-        McpHeaderParser.parseAuthHeader(rawAuthHeader)?.let { (k, v) -> reqBuilder.header(k, v) }
+        McpHeaderParser.parseHeaders(rawAuthHeader).forEach { (k, v) -> reqBuilder.header(k, v) }
         sessionId?.let { reqBuilder.header("Mcp-Session-Id", it) }
 
         try {
@@ -188,7 +203,7 @@ class StreamableHttpMcpTransport(
             .post(payload.toRequestBody(McpJsonRpcHelper.JSON_MEDIA))
             .header("Accept", "application/json, text/event-stream")
             .header("Content-Type", "application/json")
-        McpHeaderParser.parseAuthHeader(rawAuthHeader)?.let { (k, v) -> reqBuilder.header(k, v) }
+        McpHeaderParser.parseHeaders(rawAuthHeader).forEach { (k, v) -> reqBuilder.header(k, v) }
         sessionId?.let { reqBuilder.header("Mcp-Session-Id", it) }
 
         runCatching {
@@ -280,7 +295,7 @@ class HttpSseMcpTransport(
             .get()
             .header("Accept", "text/event-stream")
             .header("Cache-Control", "no-cache")
-        McpHeaderParser.parseAuthHeader(rawAuthHeader)?.let { (k, v) -> reqBuilder.header(k, v) }
+        McpHeaderParser.parseHeaders(rawAuthHeader).forEach { (k, v) -> reqBuilder.header(k, v) }
 
         val call = okHttpClient.newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -407,7 +422,7 @@ class HttpSseMcpTransport(
             .post(payload.toRequestBody(McpJsonRpcHelper.JSON_MEDIA))
             .header("Content-Type", "application/json")
             .header("Accept", "application/json, text/event-stream")
-        McpHeaderParser.parseAuthHeader(rawAuthHeader)?.let { (k, v) -> reqBuilder.header(k, v) }
+        McpHeaderParser.parseHeaders(rawAuthHeader).forEach { (k, v) -> reqBuilder.header(k, v) }
 
         try {
             okHttpClient.newCall(reqBuilder.build()).execute().use { res ->
@@ -435,7 +450,7 @@ class HttpSseMcpTransport(
             .url(target)
             .post(payload.toRequestBody(McpJsonRpcHelper.JSON_MEDIA))
             .header("Content-Type", "application/json")
-        McpHeaderParser.parseAuthHeader(rawAuthHeader)?.let { (k, v) -> reqBuilder.header(k, v) }
+        McpHeaderParser.parseHeaders(rawAuthHeader).forEach { (k, v) -> reqBuilder.header(k, v) }
 
         runCatching {
             okHttpClient.newCall(reqBuilder.build()).execute().use { res ->

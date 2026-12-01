@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Supports StrongBox with seamless TEE fallback, hardware-backing verification via KeyInfo,
  * and dual-tier authentication policies for interactive vs background service execution.
  */
-class SecureKeyStore(context: Context? = null) {
+open class SecureKeyStore(context: Context? = null) {
 
     private val appContext = context?.applicationContext
 
@@ -260,7 +260,7 @@ class SecureKeyStore(context: Context? = null) {
         }
     }
 
-    fun storeSecret(
+    open fun storeSecret(
         keyId: String,
         rawSecret: String,
         tier: AuthenticationTier = AuthenticationTier.BACKGROUND_SERVICE
@@ -305,7 +305,7 @@ class SecureKeyStore(context: Context? = null) {
         }
     }
 
-    fun retrieveSecret(
+    open fun retrieveSecret(
         keyId: String,
         tier: AuthenticationTier = AuthenticationTier.BACKGROUND_SERVICE
     ): String {
@@ -350,11 +350,11 @@ class SecureKeyStore(context: Context? = null) {
         }
     }
 
-    fun deleteSecret(keyId: String) {
+    open fun deleteSecret(keyId: String) {
         vaultPrefs?.edit()?.remove("$KEY_PREFIX$keyId")?.apply()
     }
 
-    fun maskKey(rawKey: String): String {
+    open fun maskKey(rawKey: String): String {
         val trimmed = rawKey.trim()
         if (trimmed.length <= 8) return "••••••••"
         val prefix = trimmed.take(4)

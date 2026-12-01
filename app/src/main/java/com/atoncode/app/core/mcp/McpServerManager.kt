@@ -91,7 +91,20 @@ class McpServerManager(
         }
 
         val caps = client.capabilities
-        val tools = if (caps.supportsTools) client.discoverTools().getOrDefault(emptyList()) else emptyList()
+        val tools = client.discoverTools().getOrElse { err ->
+            connectionManager.disconnect(serverId)
+            val msg = err.message ?: "MCP tools/list failed."
+            repository.upsertRaw(
+                server.copy(
+                    isConnected = false,
+                    lastError = msg
+                )
+            )
+            val snap = McpRuntimeSnapshot(serverId, state = McpConnectionState.ERROR, lastError = msg)
+            _runtimeSnapshots.update { it + (serverId to snap) }
+            refreshToolIndex()
+            return Result.failure(err)
+        }
         val resources = if (caps.supportsResources) client.discoverResources().getOrDefault(emptyList()) else emptyList()
         val prompts = if (caps.supportsPrompts) client.discoverPrompts().getOrDefault(emptyList()) else emptyList()
         val now = System.currentTimeMillis()

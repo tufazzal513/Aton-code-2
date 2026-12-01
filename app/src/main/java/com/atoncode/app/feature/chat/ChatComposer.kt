@@ -133,7 +133,7 @@ fun ChatComposer(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${pendingAttachments.size} image${if (pendingAttachments.size > 1) "s" else ""}",
+                            text = "${pendingAttachments.size}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface

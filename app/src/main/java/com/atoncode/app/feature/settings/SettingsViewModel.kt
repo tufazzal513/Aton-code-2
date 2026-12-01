@@ -14,6 +14,7 @@ import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SkillEntity
+import com.atoncode.app.core.files.ProjectLoadedConfig
 import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.core.mcp.McpToolRegistry
@@ -51,6 +52,9 @@ data class SettingsUiState(
     val mcpSnapshots: Map<String, McpRuntimeSnapshot> = emptyMap(),
     val backgroundTasks: List<BackgroundTaskEntity> = emptyList(),
     val projects: List<ProjectEntity> = emptyList(),
+    val projectPermissionRules: List<PermissionRuleEntity> = emptyList(),
+    val projectCustomCommands: List<CustomCommandEntity> = emptyList(),
+    val projectSkills: List<SkillEntity> = emptyList(),
     val isTestingConnection: Boolean = false,
     val fetchingModelsProviderId: String? = null,
     val statusMessage: String? = null,
@@ -66,6 +70,23 @@ class SettingsViewModel(
     private val asyncState = MutableStateFlow(Pair<Boolean, String?>(false, null))
     private val fetchingModelsState = MutableStateFlow<String?>(null)
     private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
+    private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
+
+    init {
+        viewModelScope.launch {
+            combine(
+                repository.activeProjectId,
+                repository.sessions,
+                repository.projects
+            ) { activePid, sessions, projects ->
+                activePid
+                    ?: sessions.firstOrNull { !it.projectId.isNullOrBlank() }?.projectId
+                    ?: projects.maxByOrNull { it.lastOpenedAt }?.id
+            }.collect { targetProjectId ->
+                projectConfigState.value = repository.loadProjectConfig(targetProjectId)
+            }
+        }
+    }
 
     private val configFlows = combine(
         preferencesRepository.preferencesFlow,
@@ -97,7 +118,12 @@ class SettingsViewModel(
         Phase7RuntimeBundle(snaps, bgTasks, projects, inspectPair.first, inspectPair.second, fetchingId)
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(configFlows, toolFlows, phase7RuntimeFlows) { cfg, tools, p7 ->
+    val uiState: StateFlow<SettingsUiState> = combine(
+        configFlows,
+        toolFlows,
+        phase7RuntimeFlows,
+        projectConfigState
+    ) { cfg, tools, p7, projCfg ->
         SettingsUiState(
             preferences = cfg.prefs,
             providers = cfg.providers,
@@ -111,6 +137,9 @@ class SettingsViewModel(
             mcpSnapshots = p7.mcpSnapshots,
             backgroundTasks = p7.backgroundTasks,
             projects = p7.projects,
+            projectPermissionRules = projCfg.permissionRules,
+            projectCustomCommands = projCfg.commands,
+            projectSkills = projCfg.skills,
             isTestingConnection = tools.isTesting,
             fetchingModelsProviderId = p7.fetchingModelsProviderId,
             statusMessage = tools.statusMessage,
@@ -402,8 +431,11 @@ class SettingsViewModel(
         }
     }
 
-    suspend fun buildProvidersBackupJson(): String {
-        return repository.buildProvidersBackupJson(uiState.value.preferences.fallbackOrder)
+    suspend fun buildProvidersBackupJson(includeKeys: Boolean = false): String {
+        return repository.buildProvidersBackupJson(
+            fallbackOrder = uiState.value.preferences.fallbackOrder,
+            includeKeys = includeKeys
+        )
     }
 
     fun importProvidersBackupJson(rawJson: String) {

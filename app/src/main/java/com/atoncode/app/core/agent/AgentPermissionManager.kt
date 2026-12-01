@@ -169,7 +169,7 @@ class AgentPermissionManager(
     ): PermissionEvaluation {
         val kind = tool.operationKind
         val category = kind.defaultCategory
-        val combinedRules = rulesProvider() + projectRulesProvider(projectId)
+        val combinedRules = projectRulesProvider(projectId) + rulesProvider()
 
         // 1. Shell command execution rules & legacy Phase 5 command lock
         if (kind == ToolOperationKind.COMMAND || category == PermissionCategory.EXECUTE_COMMANDS) {

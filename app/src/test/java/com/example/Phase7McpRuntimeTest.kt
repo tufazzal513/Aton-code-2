@@ -307,4 +307,110 @@ class Phase7McpRuntimeTest {
         )
         assertEquals(PermissionCheckOutcome.DENY, deniedEval.outcome)
     }
+
+    private class InMemoryMcpServerDao : com.atoncode.app.core.database.McpServerDao {
+        private val map = java.util.concurrent.ConcurrentHashMap<String, McpServerEntity>()
+        private val flow = kotlinx.coroutines.flow.MutableStateFlow<List<McpServerEntity>>(emptyList())
+        private fun refresh() { flow.value = map.values.sortedBy { it.name } }
+        override fun observeAll(): kotlinx.coroutines.flow.Flow<List<McpServerEntity>> = flow
+        override suspend fun getAll(): List<McpServerEntity> = map.values.sortedBy { it.name }
+        override suspend fun getById(id: String): McpServerEntity? = map[id]
+        override suspend fun upsert(server: McpServerEntity) { map[server.id] = server; refresh() }
+        override suspend fun deleteById(id: String) { map.remove(id); refresh() }
+    }
+
+    private class InMemoryMcpKeyStore : com.atoncode.app.core.security.SecureKeyStore(null) {
+        private val secrets = java.util.concurrent.ConcurrentHashMap<String, String>()
+        override fun storeSecret(keyId: String, rawSecret: String, tier: AuthenticationTier): Boolean {
+            secrets[keyId] = rawSecret
+            return true
+        }
+        override fun retrieveSecret(keyId: String, tier: AuthenticationTier): String = secrets[keyId].orEmpty()
+        override fun deleteSecret(keyId: String) { secrets.remove(keyId) }
+    }
+
+    @Test
+    fun `mcp test sends initialize then tools list with saved multi-line headers and reports count or exact error without leaking headers`() = runBlocking {
+        val methodsObserved = CopyOnWriteArrayList<String>()
+        val authHeadersObserved = CopyOnWriteArrayList<String>()
+        val customHeadersObserved = CopyOnWriteArrayList<String>()
+        var failToolsList = false
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        activeServer = server
+        server.createContext("/mcp") { exchange ->
+            authHeadersObserved.add(exchange.requestHeaders.getFirst("Authorization").orEmpty())
+            customHeadersObserved.add(exchange.requestHeaders.getFirst("X-Tenant-Key").orEmpty())
+
+            val reqText = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
+            val reqObj = json.parseToJsonElement(reqText).jsonObject
+            val id = (reqObj["id"] as? JsonPrimitive)?.longOrNull
+            val method = reqObj["method"]?.jsonPrimitive?.content.orEmpty()
+            methodsObserved.add(method)
+
+            if (method == "notifications/initialized") {
+                exchange.sendResponseHeaders(202, -1)
+                exchange.close()
+                return@createContext
+            }
+
+            if (method == "tools/list" && failToolsList) {
+                val errBody = """{"jsonrpc":"2.0","id":$id,"error":{"code":-32001,"message":"Unauthorized workspace token"}}""".toByteArray(Charsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, errBody.size.toLong())
+                exchange.responseBody.use { it.write(errBody) }
+                return@createContext
+            }
+
+            val resultJson = when (method) {
+                // Intentionally omit `tools` from capabilities to ensure tools/list is still executed
+                "initialize" -> """{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"HeaderTestMCP","version":"1.0"}}"""
+                "tools/list" -> """{"tools":[{"name":"search_docs","description":"Search docs"},{"name":"get_doc","description":"Fetch doc"}]}"""
+                else -> """{}"""
+            }
+            val body = """{"jsonrpc":"2.0","id":$id,"result":$resultJson}""".toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+
+        val dao = InMemoryMcpServerDao()
+        val keyStore = InMemoryMcpKeyStore()
+        val repo = com.atoncode.app.core.mcp.McpServerRepository(dao, keyStore)
+        val manager = com.atoncode.app.core.mcp.McpServerManager(repo)
+
+        val secretAuth = "Bearer super-secret-mcp-9999"
+        val secretTenant = "tenant-secret-4242"
+        val saved = manager.saveServer(
+            id = null,
+            name = "context7",
+            endpoint = "http://127.0.0.1:${server.address.port}/mcp",
+            transport = com.atoncode.app.core.mcp.McpTransportType.STREAMABLE_HTTP,
+            newAuthHeader = "Authorization: $secretAuth\nX-Tenant-Key: $secretTenant",
+            isEnabled = true,
+            allowLocalNetwork = true
+        ).getOrThrow()
+
+        // Ensure masked preview never leaks raw header values
+        assertFalse(saved.authHeaderPreview.contains(secretAuth))
+        assertFalse(saved.authHeaderPreview.contains(secretTenant))
+
+        // 1. Success path: initialize -> notifications/initialized -> tools/list
+        val snap = manager.connectAndDiscover(saved.id).getOrThrow()
+        assertEquals(McpConnectionState.CONNECTED, snap.state)
+        assertEquals(2, snap.tools.size)
+        assertEquals(listOf("initialize", "notifications/initialized", "tools/list"), methodsObserved.take(3))
+        assertTrue(authHeadersObserved.all { it == secretAuth })
+        assertTrue(customHeadersObserved.all { it == secretTenant })
+
+        // 2. Failure path on tools/list sets ERROR state with exact error message
+        manager.disconnect(saved.id)
+        failToolsList = true
+        val errRes = manager.connectAndDiscover(saved.id)
+        assertTrue(errRes.isFailure)
+        val failedSnap = manager.runtimeSnapshots.value[saved.id]
+        assertEquals(McpConnectionState.ERROR, failedSnap?.state)
+        assertTrue(failedSnap?.lastError?.contains("Unauthorized workspace token") == true)
+    }
 }

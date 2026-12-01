@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -107,6 +109,7 @@ class SessionDetailViewModel(
 ) : ViewModel() {
 
     private val runtimeState = MutableStateFlow(StreamingRuntimeState())
+    private val projectCommands = MutableStateFlow<List<CustomCommandEntity>>(emptyList())
     private var activeStreamJob: Job? = null
 
     private val sessionBundle = combine(
@@ -149,6 +152,19 @@ class SessionDetailViewModel(
     }
 
     init {
+        viewModelScope.launch {
+            repository.observeSession(sessionId)
+                .map { it?.projectId }
+                .distinctUntilChanged()
+                .collect { projectId ->
+                    repository.markSessionProjectOpened(projectId)
+                    projectCommands.value = if (projectId.isNullOrBlank()) {
+                        emptyList()
+                    } else {
+                        repository.loadProjectConfig(projectId).commands
+                    }
+                }
+        }
         viewModelScope.launch {
             var wasAgentRunning = false
             combine(agentRuntimeBundle, repository.observeMessages(sessionId)) { agentPair, messages ->
@@ -208,8 +224,9 @@ class SessionDetailViewModel(
         sessionBundle,
         configBundle,
         runtimeState,
-        agentRuntimeBundle
-    ) { sess, cfg, stream, agentPair ->
+        agentRuntimeBundle,
+        projectCommands
+    ) { sess, cfg, stream, agentPair, projCommands ->
         val session = sess.session
         val agentState = agentPair.first
         val agentStreamPreview = agentPair.second
@@ -234,6 +251,7 @@ class SessionDetailViewModel(
         val effectiveStreamingText = if (stream.isStreaming) stream.streamingText else agentStreamPreview?.second.orEmpty()
         val effectiveStartedAtMs = if (stream.isStreaming) stream.streamingStartedAtMs else stream.agentStartedAtMs
         val effectiveFirstTokenAtMs = if (stream.isStreaming) stream.firstTokenAtMs else stream.agentFirstTokenAtMs
+        val mergedCommands = (cfg.commands + projCommands).distinctBy { it.name.lowercase() }
 
         SessionDetailUiState(
             session = session,
@@ -246,7 +264,7 @@ class SessionDetailViewModel(
             providers = cfg.providers,
             apiKeys = cfg.keys,
             models = cfg.models,
-            commands = cfg.commands,
+            commands = mergedCommands,
             isStreaming = effectiveStreaming,
             streamingMessageId = effectiveStreamingMsgId,
             streamingText = effectiveStreamingText,
@@ -319,9 +337,15 @@ class SessionDetailViewModel(
         }.getOrDefault("Build")
 
         viewModelScope.launch {
+            val allDbCommands = repository.customCommands.first()
+            val projCmds = projectCommands.value.ifEmpty {
+                activeSession?.projectId?.let { repository.loadProjectConfig(it).commands }.orEmpty()
+            }
+            val mergedAllCommands = (allDbCommands + projCmds).distinctBy { it.name.lowercase() }
             when (
-                val dispatch = repository.customCommandExecutor.prepareDispatch(
+                val dispatch = repository.customCommandExecutor.prepareDispatchFromList(
                     rawInput = effectiveRawPrompt,
+                    commands = mergedAllCommands,
                     projectName = activeSession?.projectName,
                     agentModeLabel = modeLabel
                 )

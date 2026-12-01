@@ -19,15 +19,17 @@ class McpServerRepository(
         fun keyIdForServer(serverId: String): String = "mcp_auth_$serverId"
 
         fun maskAuthHeader(rawAuth: String): String {
-            val trimmed = rawAuth.trim()
-            if (trimmed.isEmpty()) return ""
-            val colon = trimmed.indexOf(':')
-            return if (colon > 0) {
-                val hName = trimmed.substring(0, colon).trim()
-                val hVal = trimmed.substring(colon + 1).trim()
-                "$hName: ${maskToken(hVal)}"
-            } else {
-                maskToken(trimmed)
+            val lines = rawAuth.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isEmpty()) return ""
+            return lines.joinToString(", ") { line ->
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    val hName = line.substring(0, colon).trim()
+                    val hVal = line.substring(colon + 1).trim()
+                    "$hName: ${maskToken(hVal)}"
+                } else {
+                    maskToken(line)
+                }
             }
         }
 

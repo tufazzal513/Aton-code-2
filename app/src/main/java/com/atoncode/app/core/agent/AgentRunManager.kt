@@ -10,6 +10,8 @@ import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.BackgroundTaskStatus
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
+import com.atoncode.app.core.database.PermissionRuleEntity
+import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.mcp.McpServerManager
 import com.atoncode.app.core.search.WebSearchRepository
@@ -51,6 +53,8 @@ class AgentRunManager(
     private val backgroundCoordinator: BackgroundExecutionCoordinator? = null,
     private val backgroundPrefsProvider: suspend () -> Pair<Boolean, Boolean> = { true to true },
     private val gitHubRepository: com.atoncode.app.core.github.GitHubRepository? = null,
+    private val projectRulesProvider: suspend (String?) -> List<PermissionRuleEntity> = { emptyList() },
+    private val projectSkillsProvider: suspend (String?) -> List<SkillEntity> = { emptyList() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     val toolRegistry = AgentToolRegistry(terminalEngine = terminalEngine)
@@ -60,7 +64,8 @@ class AgentRunManager(
         gitHubPermissionManager = gitHubRepository?.permissionManager,
         gitHubPermissionModeProvider = {
             gitHubRepository?.currentPermissionMode() ?: com.atoncode.app.core.github.GitHubPermissionMode.ASK_EVERY_TIME
-        }
+        },
+        projectRulesProvider = projectRulesProvider
     )
     val undoManager = AgentUndoManager(store)
     val toolExecutor = AgentToolExecutor(
@@ -284,13 +289,25 @@ class AgentRunManager(
         val storage = session.projectId?.let { storageResolver(it) }
         val taskId = UUID.randomUUID().toString()
 
+        val projectSkills = runCatching {
+            projectSkillsProvider(project?.id ?: session.projectId)
+        }.getOrDefault(emptyList())
+        val skillCtx = SkillExecutionContext(
+            userPrompt = prompt,
+            projectName = project?.name ?: session.projectName,
+            projectDescription = project?.description
+        )
         val activeSkills = skillRepository?.resolveActiveSkills(
-            SkillExecutionContext(
-                userPrompt = prompt,
-                projectName = project?.name ?: session.projectName,
-                projectDescription = project?.description
-            )
-        )?.activeSkills.orEmpty()
+            context = skillCtx,
+            extraSkills = projectSkills
+        )?.activeSkills
+            ?: if (projectSkills.isNotEmpty()) {
+                com.atoncode.app.core.skills.SkillActivationManager()
+                    .selectActiveFromEntities(projectSkills, skillCtx)
+                    .activeSkills
+            } else {
+                emptyList()
+            }
 
         val dynamicTools = buildList<AgentTool> {
             val searchCfg = webSearchRepository?.currentConfig()

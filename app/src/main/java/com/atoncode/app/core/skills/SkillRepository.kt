@@ -59,8 +59,12 @@ class SkillRepository(
 
     suspend fun deleteSkill(id: String) = skillDao.deleteById(id)
 
-    suspend fun resolveActiveSkills(context: SkillExecutionContext): SkillActivationPlan {
-        val all = skillDao.getAll()
-        return activationManager.selectActiveFromEntities(all, context)
+    suspend fun resolveActiveSkills(
+        context: SkillExecutionContext,
+        extraSkills: List<SkillEntity> = emptyList()
+    ): SkillActivationPlan {
+        val dbSkills = skillDao.getAll()
+        val combined = (dbSkills + extraSkills).distinctBy { it.name.trim().lowercase() }
+        return activationManager.selectActiveFromEntities(combined, context)
     }
 }
