@@ -71,7 +71,8 @@ data class UserPreferences(
     val termuxLastError: String = "",
     val termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
     val termuxAgentEnabled: Boolean = true,
-    val appLanguage: String = "system"
+    val appLanguage: String = "system",
+    val lastModelPerProvider: Map<String, String> = emptyMap()
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -119,6 +120,7 @@ class UserPreferencesRepository(private val context: Context) {
         val TERMUX_ACCESS_LEVEL = stringPreferencesKey("termux_access_level")
         val TERMUX_AGENT_ENABLED = booleanPreferencesKey("termux_agent_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val LAST_MODEL_PER_PROVIDER_JSON = stringPreferencesKey("last_model_per_provider_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.atonDataStore.data.map { prefs ->
@@ -167,7 +169,8 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.let { runCatching { TermuxAccessLevel.valueOf(it) }.getOrNull() }
                 ?: TermuxAccessLevel.READ_WRITE,
             termuxAgentEnabled = prefs[Keys.TERMUX_AGENT_ENABLED] ?: true,
-            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system"
+            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
+            lastModelPerProvider = decodeLastModelPerProvider(prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON])
         )
     }
 
@@ -383,8 +386,24 @@ class UserPreferencesRepository(private val context: Context) {
         context.atonDataStore.edit { it[Keys.APP_LANGUAGE] = normalized }
     }
 
+    suspend fun setLastModelForProvider(providerId: String, modelId: String) {
+        val cleanProvider = providerId.trim()
+        val cleanModel = modelId.trim()
+        if (cleanProvider.isEmpty() || cleanModel.isEmpty()) return
+        context.atonDataStore.edit { prefs ->
+            val updated = decodeLastModelPerProvider(prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON]).toMutableMap()
+            updated[cleanProvider] = cleanModel
+            prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON] = json.encodeToString(updated)
+        }
+    }
+
     private fun decodeFallbackOrder(raw: String?): List<FallbackModelTarget> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<FallbackModelTarget>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun decodeLastModelPerProvider(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
     }
 }

@@ -227,7 +227,11 @@ fun ProviderModelPickerDialog(
     onApply: (providerId: String, modelId: String, preferredApiKeyId: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedProviderId by remember { mutableStateOf(initialProviderId) }
+    val safeInitialProvider = remember(providers, initialProviderId) {
+        providers.firstOrNull { it.id == initialProviderId }?.id
+            ?: providers.firstOrNull()?.id.orEmpty()
+    }
+    var selectedProviderId by remember(safeInitialProvider) { mutableStateOf(safeInitialProvider) }
     var customModelInput by remember { mutableStateOf(initialModelId) }
     var selectedKeyId by remember { mutableStateOf(initialPreferredKeyId) }
 
@@ -243,106 +247,116 @@ fun ProviderModelPickerDialog(
         title = { Text("Provider, Key & Model") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(170.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(providers, key = { it.id }) { p ->
-                        val isSelected = p.id == selectedProviderId
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedProviderId = p.id
-                                    selectedKeyId = null
-                                    val fallbackModel = p.customModelId.ifBlank { p.defaultModelId }
-                                    if (fallbackModel.isNotBlank()) {
-                                        customModelInput = fallbackModel
-                                    }
-                                },
-                            shape = MaterialTheme.shapes.small,
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Row(
+                if (providers.isEmpty()) {
+                    Text(
+                        text = "No enabled providers configured. Add and enable a provider in Settings first.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(providers, key = { it.id }) { p ->
+                            val isSelected = p.id == selectedProviderId
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .clickable {
+                                        selectedProviderId = p.id
+                                        selectedKeyId = null
+                                        val fallbackModel = p.customModelId.ifBlank { p.defaultModelId }
+                                        if (fallbackModel.isNotBlank()) {
+                                            customModelInput = fallbackModel
+                                        }
+                                    },
+                                shape = MaterialTheme.shapes.small,
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
                             ) {
-                                Text(p.name, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    p.connectionStatus,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(p.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        p.connectionStatus,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (providerKeys.isNotEmpty()) {
+                        Text("API Key Selection", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedKeyId == null,
+                                onClick = { selectedKeyId = null },
+                                label = { Text("Auto / Default") }
+                            )
+                            providerKeys.forEach { k ->
+                                FilterChip(
+                                    selected = selectedKeyId == k.id,
+                                    onClick = { selectedKeyId = k.id },
+                                    label = { Text("${k.label} (${k.maskedPreview})") }
                                 )
                             }
                         }
                     }
-                }
 
-                if (providerKeys.isNotEmpty()) {
-                    Text("API Key Selection", style = MaterialTheme.typography.titleSmall)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedKeyId == null,
-                            onClick = { selectedKeyId = null },
-                            label = { Text("Auto / Default") }
-                        )
-                        providerKeys.forEach { k ->
-                            FilterChip(
-                                selected = selectedKeyId == k.id,
-                                onClick = { selectedKeyId = k.id },
-                                label = { Text("${k.label} (${k.maskedPreview})") }
-                            )
+                    if (providerModels.isNotEmpty()) {
+                        Text("Available Models", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            providerModels.take(12).forEach { m ->
+                                FilterChip(
+                                    selected = customModelInput == m.modelId,
+                                    onClick = { customModelInput = m.modelId },
+                                    label = { Text(m.modelId) }
+                                )
+                            }
                         }
                     }
-                }
 
-                if (providerModels.isNotEmpty()) {
-                    Text("Available Models", style = MaterialTheme.typography.titleSmall)
-                    Row(
+                    OutlinedTextField(
+                        value = customModelInput,
+                        onValueChange = { customModelInput = it },
+                        label = { Text("Model ID") },
+                        placeholder = { Text("Enter exact provider model ID") },
+                        singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        providerModels.take(12).forEach { m ->
-                            FilterChip(
-                                selected = customModelInput == m.modelId,
-                                onClick = { customModelInput = m.modelId },
-                                label = { Text(m.modelId) }
-                            )
-                        }
-                    }
+                            .testTag("session_model_input")
+                    )
                 }
-
-                OutlinedTextField(
-                    value = customModelInput,
-                    onValueChange = { customModelInput = it },
-                    label = { Text("Model ID") },
-                    placeholder = { Text("Enter exact provider model ID") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("session_model_input")
-                )
             }
         },
         dismissButton = {
             Row {
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenModels(selectedProviderId)
-                    }
-                ) { Text("Discover") }
+                if (selectedProviderId.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenModels(selectedProviderId)
+                        }
+                    ) { Text("Discover") }
+                }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
@@ -352,6 +366,7 @@ fun ProviderModelPickerDialog(
                     onApply(selectedProviderId, customModelInput.trim(), selectedKeyId)
                     onDismiss()
                 },
+                enabled = selectedProviderId.isNotBlank() && customModelInput.isNotBlank(),
                 modifier = Modifier.testTag("apply_session_model_button")
             ) { Text("Apply") }
         }

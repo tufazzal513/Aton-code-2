@@ -40,16 +40,20 @@ import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 data class SessionDetailUiState(
     val session: SessionEntity? = null,
@@ -134,7 +138,10 @@ class SessionDetailViewModel(
     private val projectCommands = MutableStateFlow<List<CustomCommandEntity>>(emptyList())
     private val projectFiles = MutableStateFlow<List<String>>(emptyList())
     private val termuxChatUiState = MutableStateFlow(TermuxChatUiBundle())
+    private val _searchQuery = MutableStateFlow("")
+    private val _isRefreshingModels = MutableStateFlow(false)
     private var activeStreamJob: Job? = null
+    private var modelRefreshJob: Job? = null
 
     val termuxBridge: TermuxBridge?
         get() = repository.termuxBridge
@@ -206,6 +213,47 @@ class SessionDetailViewModel(
     ) { states, previews ->
         (states[sessionId] ?: AgentState()) to previews[sessionId]
     }
+
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+    val isRefreshingModels: StateFlow<Boolean> = _isRefreshingModels.asStateFlow()
+
+    val enabledProviders: StateFlow<List<ProviderEntity>> = combine(
+        repository.providers,
+        repository.allApiKeys
+    ) { providers, keys ->
+        ModelSelectionHelper.filterEnabledProviders(providers, keys)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val allModels: StateFlow<List<ModelEntry>> = combine(
+        enabledProviders,
+        repository.allModels
+    ) { enabled, models ->
+        ModelSelectionHelper.buildCombinedModels(enabled, models)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val selectedProviderId: StateFlow<String> = repository.observeSession(sessionId)
+        .map { it?.providerId.orEmpty() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ""
+        )
+
+    val selectedModelId: StateFlow<String> = repository.observeSession(sessionId)
+        .map { it?.modelId.orEmpty() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ""
+        )
 
     init {
         viewModelScope.launch {
@@ -923,15 +971,111 @@ class SessionDetailViewModel(
         }
     }
 
+    fun updateModelSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun refreshModelsForEnabledProviders() {
+        modelRefreshJob?.cancel()
+        modelRefreshJob = viewModelScope.launch {
+            val targets = ModelSelectionHelper.filterEnabledProviders(
+                providers = repository.providers.first(),
+                apiKeys = repository.allApiKeys.first()
+            ).filter { it.supportsModelDiscovery }
+            if (targets.isEmpty()) return@launch
+            _isRefreshingModels.value = true
+            try {
+                supervisorScope {
+                    targets.map { provider ->
+                        async {
+                            runCatching { repository.discoverModels(provider.id) }
+                        }
+                    }.awaitAll()
+                }
+            } finally {
+                _isRefreshingModels.value = false
+            }
+        }
+    }
+
+    fun selectProviderFromChip(providerId: String, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            val provider = enabledProviders.value.firstOrNull { it.id == providerId }
+                ?: ModelSelectionHelper.filterEnabledProviders(
+                    repository.providers.first(),
+                    repository.allApiKeys.first()
+                ).firstOrNull { it.id == providerId }
+                ?: return@launch
+
+            val prefs = preferencesRepository.preferencesFlow.first()
+            val currentModels = allModels.value.ifEmpty {
+                ModelSelectionHelper.buildCombinedModels(listOf(provider), repository.allModels.first())
+            }
+            var targetModel = ModelSelectionHelper.resolveModelForProviderChip(
+                provider = provider,
+                allModels = currentModels,
+                lastModelPerProvider = prefs.lastModelPerProvider
+            )
+
+            if (targetModel.isBlank() && provider.supportsModelDiscovery) {
+                val discovered = runCatching { repository.discoverModels(provider.id).getOrNull() }.getOrNull().orEmpty()
+                targetModel = discovered.firstOrNull()?.modelId?.trim().orEmpty()
+            }
+
+            if (targetModel.isBlank()) {
+                postFeedback("No models available for ${provider.name}. Tap Manage to enter a model ID.")
+                return@launch
+            }
+
+            val currentSession = uiState.value.session
+            val allKeys = repository.allApiKeys.first()
+            val resolvedKeyId = ModelSelectionHelper.resolveApiKeyIdForProvider(
+                providerId = provider.id,
+                currentSessionProviderId = currentSession?.providerId,
+                currentPreferredKeyId = currentSession?.preferredApiKeyId,
+                apiKeys = allKeys
+            )
+            applyProviderAndModel(provider.id, provider.name, targetModel, resolvedKeyId)
+            onComplete()
+        }
+    }
+
+    fun selectModelEntry(entry: ModelEntry, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            val currentSession = uiState.value.session
+            val allKeys = repository.allApiKeys.first()
+            val resolvedKeyId = ModelSelectionHelper.resolveApiKeyIdForProvider(
+                providerId = entry.providerId,
+                currentSessionProviderId = currentSession?.providerId,
+                currentPreferredKeyId = currentSession?.preferredApiKeyId,
+                apiKeys = allKeys
+            )
+            applyProviderAndModel(entry.providerId, entry.providerName, entry.modelId, resolvedKeyId)
+            onComplete()
+        }
+    }
+
     fun setProviderAndModel(providerId: String, modelId: String, preferredApiKeyId: String? = null) {
         viewModelScope.launch {
-            repository.updateSessionProviderModel(sessionId, providerId, modelId, preferredApiKeyId)
-            preferencesRepository.setDefaultProviderAndModel(providerId, modelId)
-            runtimeState.value = runtimeState.value.copy(
-                attachmentWarning = null,
-                snackbarEvent = "Switched to $providerId ($modelId)"
-            )
+            val providerName = uiState.value.providers.firstOrNull { it.id == providerId }?.name ?: providerId
+            applyProviderAndModel(providerId, providerName, modelId, preferredApiKeyId)
         }
+    }
+
+    private suspend fun applyProviderAndModel(
+        providerId: String,
+        providerName: String,
+        modelId: String,
+        preferredApiKeyId: String?
+    ) {
+        val cleanModel = modelId.trim()
+        repository.updateSessionProviderModel(sessionId, providerId, cleanModel, preferredApiKeyId)
+        preferencesRepository.setDefaultProviderAndModel(providerId, cleanModel)
+        preferencesRepository.setLastModelForProvider(providerId, cleanModel)
+        runtimeState.value = runtimeState.value.copy(
+            attachmentWarning = null,
+            snackbarEvent = "Switched to $providerName ($cleanModel)"
+        )
     }
 
     fun setContextStrategy(strategy: ContextStrategy) {

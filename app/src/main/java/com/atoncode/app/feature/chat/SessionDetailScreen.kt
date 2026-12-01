@@ -130,10 +130,17 @@ fun SessionDetailScreen(
     onOpenSession: (String) -> Unit = {},
     onOpenProviders: () -> Unit,
     onOpenModels: (String) -> Unit,
+    onOpenSettings: () -> Unit = onOpenProviders,
     onOpenInTermux: (command: String, workingDirectory: String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val enabledProviders by viewModel.enabledProviders.collectAsStateWithLifecycle()
+    val allModels by viewModel.allModels.collectAsStateWithLifecycle()
+    val modelSearchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedProviderId by viewModel.selectedProviderId.collectAsStateWithLifecycle()
+    val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle()
+    val isRefreshingModels by viewModel.isRefreshingModels.collectAsStateWithLifecycle()
     val session = uiState.session
     val context = LocalContext.current
     val atonColors = LocalAtonColors.current
@@ -143,6 +150,7 @@ fun SessionDetailScreen(
 
     var inputText by remember { mutableStateOf("") }
     var showModelPicker by remember { mutableStateOf(false) }
+    var showAdvancedModelDialog by remember { mutableStateOf(false) }
     var showTermuxAccessMenu by remember { mutableStateOf(false) }
     var showContextDialog by remember { mutableStateOf(false) }
     var showTaskHistory by remember { mutableStateOf(false) }
@@ -155,6 +163,13 @@ fun SessionDetailScreen(
     var promptedNotifPermission by remember { mutableStateOf(false) }
     var taskHeaderExpanded by rememberSaveable(session?.id) { mutableStateOf(true) }
     var hasAutoCollapsedHeader by rememberSaveable(session?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(showModelPicker) {
+        if (showModelPicker) {
+            viewModel.updateModelSearchQuery("")
+            viewModel.refreshModelsForEnabledProviders()
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1009,18 +1024,47 @@ fun SessionDetailScreen(
         )
     }
 
-    // Model Picker Dialog (Screenshots 6, 44, 45, 47)
+    // Choose Model Modal Bottom Sheet
     if (showModelPicker) {
+        ChooseModelBottomSheet(
+            enabledProviders = enabledProviders,
+            allModels = allModels,
+            searchQuery = modelSearchQuery,
+            selectedProviderId = selectedProviderId,
+            selectedModelId = selectedModelId,
+            isRefreshingModels = isRefreshingModels,
+            onSearchQueryChange = viewModel::updateModelSearchQuery,
+            onSelectProviderChip = { providerId ->
+                viewModel.selectProviderFromChip(providerId) {
+                    showModelPicker = false
+                }
+            },
+            onSelectModel = { entry ->
+                viewModel.selectModelEntry(entry) {
+                    showModelPicker = false
+                }
+            },
+            onManageAdvanced = {
+                showModelPicker = false
+                showAdvancedModelDialog = true
+            },
+            onOpenSettings = onOpenSettings,
+            onDismiss = { showModelPicker = false }
+        )
+    }
+
+    // Legacy Advanced Provider, Key & Model Dialog (accessible via Manage in Choose model sheet)
+    if (showAdvancedModelDialog) {
         ProviderModelPickerDialog(
-            providers = uiState.providers,
+            providers = enabledProviders,
             apiKeys = uiState.apiKeys,
             models = uiState.models,
-            initialProviderId = session?.providerId ?: "anthropic",
+            initialProviderId = session?.providerId ?: enabledProviders.firstOrNull()?.id.orEmpty(),
             initialModelId = session?.modelId.orEmpty(),
             initialPreferredKeyId = session?.preferredApiKeyId,
             onOpenModels = onOpenModels,
             onApply = { pid, mid, kid -> viewModel.setProviderAndModel(pid, mid, kid) },
-            onDismiss = { showModelPicker = false }
+            onDismiss = { showAdvancedModelDialog = false }
         )
     }
 

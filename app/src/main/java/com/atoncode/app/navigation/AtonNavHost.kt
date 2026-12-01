@@ -383,6 +383,7 @@ fun AtonNavHost(
                             },
                             onOpenProviders = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
+                            onOpenSettings = { navigateTopLevel(SettingsRoute) },
                             onOpenInTermux = { cmd, cwd ->
                                 openInTermux(command = cmd, workingDirectory = cwd)
                             }
