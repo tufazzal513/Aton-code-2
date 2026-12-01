@@ -39,7 +39,8 @@ data class ModelsRoute(val providerId: String? = null)
 data class TerminalRoute(
     val projectId: String? = null,
     val sessionId: String? = null,
-    val workingDirectory: String? = null
+    val workingDirectory: String? = null,
+    val initialCommand: String? = null
 )
 
 @Serializable

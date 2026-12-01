@@ -237,6 +237,9 @@ interface AgentTaskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: AgentTaskEntity)
 
+    @Query("DELETE FROM agent_tasks WHERE sessionId = :sessionId AND startedAt > :afterTimestamp")
+    suspend fun deleteAfterTimestamp(sessionId: String, afterTimestamp: Long)
+
     @Query("DELETE FROM agent_tasks WHERE sessionId = :sessionId")
     suspend fun deleteForSession(sessionId: String)
 
@@ -254,6 +257,9 @@ interface ToolExecutionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(execution: ToolExecutionEntity)
+
+    @Query("DELETE FROM tool_executions WHERE sessionId = :sessionId AND createdAt > :afterTimestamp")
+    suspend fun deleteAfterTimestamp(sessionId: String, afterTimestamp: Long)
 
     @Query("DELETE FROM tool_executions WHERE sessionId = :sessionId")
     suspend fun deleteForSession(sessionId: String)
@@ -284,6 +290,9 @@ interface FileChangeDao {
 
     @Query("UPDATE file_changes SET isUndone = :undone WHERE id = :id")
     suspend fun setUndone(id: String, undone: Boolean = true)
+
+    @Query("DELETE FROM file_changes WHERE sessionId = :sessionId AND createdAt > :afterTimestamp")
+    suspend fun deleteAfterTimestamp(sessionId: String, afterTimestamp: Long)
 
     @Query("DELETE FROM file_changes WHERE sessionId = :sessionId")
     suspend fun deleteForSession(sessionId: String)

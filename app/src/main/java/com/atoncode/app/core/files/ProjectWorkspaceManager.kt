@@ -123,7 +123,28 @@ object ProjectWorkspaceManager {
 
             val store = LocalDirectoryFileStore(projectDir)
             scaffoldTemplate(store, name.trim(), description.trim(), template, createReadme)
+            ensureAtonMetadataStructure(store, name.trim(), template)
             projectDir
+        }
+    }
+
+    suspend fun ensureAtonMetadataStructure(
+        storage: ProjectStorageOperations,
+        projectName: String,
+        template: ProjectTemplate = ProjectTemplate.EMPTY
+    ) {
+        runCatching {
+            storage.createDirectory(".aton/commands")
+            storage.createDirectory(".aton/skills")
+            val escapedName = projectName.replace("\"", "\\\"")
+            val atonJson = """
+                {
+                  "project": "$escapedName",
+                  "template": "${template.name}",
+                  "permission": {}
+                }
+            """.trimIndent() + "\n"
+            storage.createFile(".aton/aton.json", atonJson)
         }
     }
 

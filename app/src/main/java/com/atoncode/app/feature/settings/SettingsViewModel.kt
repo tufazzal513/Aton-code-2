@@ -449,9 +449,12 @@ class SettingsViewModel(
     }
 
     suspend fun buildProvidersBackupJson(includeKeys: Boolean = false): String {
+        val prefs = uiState.value.preferences
         return repository.buildProvidersBackupJson(
-            fallbackOrder = uiState.value.preferences.fallbackOrder,
-            includeKeys = includeKeys
+            fallbackOrder = prefs.fallbackOrder,
+            includeKeys = includeKeys,
+            activeProviderId = prefs.defaultProviderId,
+            autoSwitch = prefs.autoKeyFallback
         )
     }
 

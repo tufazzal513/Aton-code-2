@@ -39,7 +39,9 @@ import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Refresh
+import android.content.Intent
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
@@ -113,12 +115,8 @@ fun ProjectBrowserScreen(
             if (out != null) {
                 viewModel.exportProjectZip(out) { res ->
                     res.fold(
-                        onSuccess = { count ->
-                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).run {
-                                // show status
-                            }
-                        },
-                        onFailure = {}
+                        onSuccess = { count -> viewModel.reportStatus("Exported $count files to ZIP ✓") },
+                        onFailure = { err -> viewModel.reportStatus(err.message ?: "ZIP export failed") }
                     )
                 }
             }
@@ -365,12 +363,25 @@ fun ProjectBrowserScreen(
                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            text = "Showing first 5,000 files · Large workspace",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Showing first ${uiState.indexLimit} files · Large workspace",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            TextButton(
+                                                onClick = viewModel::loadMoreFiles,
+                                                modifier = Modifier.testTag("explorer_show_more_files")
+                                            ) {
+                                                Text("Show more")
+                                            }
+                                        }
                                     }
                                 }
 
@@ -486,6 +497,13 @@ fun ProjectBrowserScreen(
                                                         if (node.isDirectory) viewModel.navigateToDirectory(node.relativePath)
                                                         else viewModel.openFile(node)
                                                     },
+                                                    onShare = if (!node.isDirectory) {
+                                                        {
+                                                            viewModel.prepareShareFile(node) { shareIntent ->
+                                                                context.startActivity(Intent.createChooser(shareIntent, "Share ${node.name}"))
+                                                            }
+                                                        }
+                                                    } else null,
                                                     onRename = { renameTarget = node },
                                                     onDelete = { deleteTarget = node }
                                                 )
@@ -805,6 +823,7 @@ private fun FileEntryRow(
     node: FileNode,
     showRelativePath: Boolean,
     onClick: () -> Unit,
+    onShare: (() -> Unit)?,
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -873,6 +892,16 @@ private fun FileEntryRow(
                     Icon(Icons.Rounded.MoreVert, contentDescription = "File options", modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onShare != null) {
+                        DropdownMenuItem(
+                            text = { Text("Share") },
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onShare()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Rename") },
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },

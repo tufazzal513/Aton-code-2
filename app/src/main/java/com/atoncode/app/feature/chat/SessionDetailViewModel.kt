@@ -19,6 +19,7 @@ import com.atoncode.app.core.database.CustomCommandEntity
 import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.ModelEntity
+import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
@@ -53,6 +54,8 @@ data class SessionDetailUiState(
     val apiKeys: List<ApiKeyMetadataEntity> = emptyList(),
     val models: List<ModelEntity> = emptyList(),
     val commands: List<CustomCommandEntity> = emptyList(),
+    val projectFiles: List<String> = emptyList(),
+    val permissionRules: List<PermissionRuleEntity> = emptyList(),
     val isStreaming: Boolean = false,
     val streamingMessageId: String? = null,
     val streamingText: String = "",
@@ -110,6 +113,7 @@ class SessionDetailViewModel(
 
     private val runtimeState = MutableStateFlow(StreamingRuntimeState())
     private val projectCommands = MutableStateFlow<List<CustomCommandEntity>>(emptyList())
+    private val projectFiles = MutableStateFlow<List<String>>(emptyList())
     private var activeStreamJob: Job? = null
 
     private val sessionBundle = combine(
@@ -122,18 +126,26 @@ class SessionDetailViewModel(
         SessionBundle(session, messages, tools, tasks, changes)
     }
 
-    private val configBundle = combine(
+    private val catalogConfigBundle = combine(
         repository.providers,
         repository.allApiKeys,
         repository.allModels,
         repository.customCommands,
+        repository.permissionRules
+    ) { providers, keys, models, commands, rules ->
+        CatalogBundle(providers, keys, models, commands.filter { it.isEnabled }, rules)
+    }
+
+    private val configBundle = combine(
+        catalogConfigBundle,
         preferencesRepository.preferencesFlow
-    ) { providers, keys, models, commands, prefs ->
+    ) { catalog, prefs ->
         ConfigBundle(
-            providers = providers,
-            keys = keys,
-            models = models,
-            commands = commands.filter { it.isEnabled },
+            providers = catalog.providers,
+            keys = catalog.keys,
+            models = catalog.models,
+            commands = catalog.commands,
+            permissionRules = catalog.permissionRules,
             contextStrategy = prefs.contextStrategy,
             contextLimit = prefs.contextCompactionLimit,
             maxOutputTokens = prefs.maxOutputTokens,
@@ -142,6 +154,10 @@ class SessionDetailViewModel(
             backgroundWorkEnabled = prefs.backgroundWorkEnabled,
             backgroundNotificationsEnabled = prefs.backgroundNotificationsEnabled
         )
+    }
+
+    private val projectExtrasBundle = combine(projectCommands, projectFiles) { cmds, files ->
+        cmds to files
     }
 
     private val agentRuntimeBundle = combine(
@@ -153,15 +169,18 @@ class SessionDetailViewModel(
 
     init {
         viewModelScope.launch {
-            repository.observeSession(sessionId)
-                .map { it?.projectId }
-                .distinctUntilChanged()
+            combine(
+                repository.observeSession(sessionId).map { it?.projectId }.distinctUntilChanged(),
+                repository.observeFileChanges(sessionId).map { it.size }.distinctUntilChanged()
+            ) { projectId, _ -> projectId }
                 .collect { projectId ->
                     repository.markSessionProjectOpened(projectId)
-                    projectCommands.value = if (projectId.isNullOrBlank()) {
-                        emptyList()
+                    if (projectId.isNullOrBlank()) {
+                        projectCommands.value = emptyList()
+                        projectFiles.value = emptyList()
                     } else {
-                        repository.loadProjectConfig(projectId).commands
+                        projectCommands.value = repository.loadProjectConfig(projectId).commands
+                        projectFiles.value = repository.listProjectRelativePaths(projectId)
                     }
                 }
         }
@@ -225,8 +244,10 @@ class SessionDetailViewModel(
         configBundle,
         runtimeState,
         agentRuntimeBundle,
-        projectCommands
-    ) { sess, cfg, stream, agentPair, projCommands ->
+        projectExtrasBundle
+    ) { sess, cfg, stream, agentPair, projExtras ->
+        val projCommands = projExtras.first
+        val projFiles = projExtras.second
         val session = sess.session
         val agentState = agentPair.first
         val agentStreamPreview = agentPair.second
@@ -265,6 +286,8 @@ class SessionDetailViewModel(
             apiKeys = cfg.keys,
             models = cfg.models,
             commands = mergedCommands,
+            projectFiles = projFiles,
+            permissionRules = cfg.permissionRules,
             isStreaming = effectiveStreaming,
             streamingMessageId = effectiveStreamingMsgId,
             streamingText = effectiveStreamingText,
@@ -304,11 +327,20 @@ class SessionDetailViewModel(
         val fileChanges: List<FileChangeEntity>
     )
 
+    private data class CatalogBundle(
+        val providers: List<ProviderEntity>,
+        val keys: List<ApiKeyMetadataEntity>,
+        val models: List<ModelEntity>,
+        val commands: List<CustomCommandEntity>,
+        val permissionRules: List<PermissionRuleEntity>
+    )
+
     private data class ConfigBundle(
         val providers: List<ProviderEntity>,
         val keys: List<ApiKeyMetadataEntity>,
         val models: List<ModelEntity>,
         val commands: List<CustomCommandEntity>,
+        val permissionRules: List<PermissionRuleEntity>,
         val contextStrategy: ContextStrategy,
         val contextLimit: Int,
         val maxOutputTokens: Int,
@@ -477,6 +509,69 @@ class SessionDetailViewModel(
                     postFeedback(err.message ?: "Rollback failed.")
                 }
             )
+        }
+    }
+
+    fun restoreCheckpoint(
+        changeIdsDescending: List<String>,
+        clearSessionAfterTimestamp: Long? = null
+    ) {
+        if (uiState.value.isStreaming || changeIdsDescending.isEmpty()) return
+        viewModelScope.launch {
+            repository.restoreCheckpoint(
+                sessionId = sessionId,
+                changeIdsDescending = changeIdsDescending,
+                clearSessionAfterTimestamp = clearSessionAfterTimestamp
+            ).fold(
+                onSuccess = { report ->
+                    val summary = when {
+                        report.isFullyReverted && clearSessionAfterTimestamp != null ->
+                            "Restored ${report.succeededCount} file(s) and rewound task."
+                        report.isFullyReverted ->
+                            "Restored ${report.succeededCount} file(s) to checkpoint."
+                        else ->
+                            "Restore finished: ${report.succeededCount} reverted, ${report.conflictCount} conflict(s), ${report.failedCount} failed."
+                    }
+                    postFeedback(summary)
+                },
+                onFailure = { err ->
+                    postFeedback(err.message ?: "Checkpoint restore failed.")
+                }
+            )
+        }
+    }
+
+    fun toggleAutoApprove(option: AutoApproveOption, enabled: Boolean) {
+        viewModelScope.launch {
+            option.categories.forEach { category ->
+                if (enabled) {
+                    repository.agentRunManager.permissionManager.persistRuleDecision(
+                        category = category,
+                        scope = "GLOBAL",
+                        decision = PermissionDecision.ALWAYS_ALLOW
+                    )
+                } else {
+                    repository.deletePermissionRule("global_${category.name.lowercase()}")
+                }
+            }
+            postFeedback("${option.label} auto-approve ${if (enabled) "enabled" else "disabled"}")
+        }
+    }
+
+    fun startNewTaskSession(onCreated: (String) -> Unit) {
+        val current = uiState.value.session ?: return
+        viewModelScope.launch {
+            val project = current.projectId?.let { repository.getProject(it) }
+            val mode = runCatching { AgentMode.valueOf(current.agentMode) }.getOrDefault(AgentMode.BUILD)
+            val created = repository.createSession(
+                title = current.projectName?.let { "$it · New task" } ?: "New task",
+                project = project,
+                providerId = current.providerId,
+                modelId = current.modelId,
+                agentMode = mode,
+                preferredApiKeyId = current.preferredApiKeyId
+            )
+            onCreated(created.id)
         }
     }
 

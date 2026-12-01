@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -59,10 +60,10 @@ fun TerminalOutputView(
     isTruncated: Boolean,
     truncationNotice: String?,
     onQuickCommand: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val atonColors = LocalAtonColors.current
-    val listState = rememberLazyListState()
 
     LaunchedEffect(lines.size, autoScroll) {
         if (autoScroll && lines.isNotEmpty()) {
@@ -126,14 +127,16 @@ fun TerminalOutputView(
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Android POSIX Terminal Ready",
-                        style = MaterialTheme.typography.titleMedium
+                        text = "Welcome to ATON Terminal",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Commands execute in the app's sandboxed POSIX workspace using real Android shell utilities.",
+                        text = "Interactive POSIX workspace using real Android shell utilities. Package managers (pkg / apt) are not bundled — install Termux for a full Linux package ecosystem.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     FlowRow(

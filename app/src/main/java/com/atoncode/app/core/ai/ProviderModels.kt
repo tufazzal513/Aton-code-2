@@ -76,7 +76,8 @@ data class TokenUsage(
     val outputTokens: Int,
     val totalTokens: Int,
     val modelId: String,
-    val providerId: String
+    val providerId: String,
+    val costUsd: Double? = null
 )
 
 data class ProviderToolDefinition(

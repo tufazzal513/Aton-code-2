@@ -216,7 +216,6 @@ fun ModelsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val provider = uiState.selectedProvider
-    var showAddManualDialog by remember { mutableStateOf(false) }
     var editingContextModel by remember { mutableStateOf<ModelEntity?>(null) }
 
     Scaffold(
@@ -234,22 +233,12 @@ fun ModelsScreen(
                 },
                 title = {
                     Column {
-                        Text("Models", style = MaterialTheme.typography.titleLarge)
+                        Text("Model Context Windows", style = MaterialTheme.typography.titleLarge)
                         Text(
                             text = provider?.name ?: "Select Provider",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = { showAddManualDialog = true },
-                        modifier = Modifier.testTag("add_manual_model_button")
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Manual")
                     }
                 }
             )
@@ -260,52 +249,17 @@ fun ModelsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Row(
+            OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = viewModel::updateSearchQuery,
+                placeholder = { Text("Filter models…") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                uiState.providers.forEach { p ->
-                    FilterChip(
-                        selected = p.id == provider?.id,
-                        onClick = { viewModel.selectProvider(p.id) },
-                        label = { Text(p.name) },
-                        modifier = Modifier.testTag("models_provider_chip_${p.id}")
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = viewModel::updateSearchQuery,
-                    placeholder = { Text("Filter models…") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("models_search_input")
-                )
-                SecondaryButton(
-                    text = if (uiState.isDiscovering) "Loading…" else "Discover",
-                    enabled = !uiState.isDiscovering && provider != null,
-                    onClick = viewModel::discoverModels,
-                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    testTag = "discover_models_button"
-                )
-            }
-
-            if (uiState.isDiscovering) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .testTag("models_search_input")
+            )
 
             uiState.statusMessage?.let { msg ->
                 val isOk = uiState.statusSuccess == true
@@ -336,31 +290,12 @@ fun ModelsScreen(
                 }
             }
 
-            if (provider != null && !provider.supportsModelDiscovery) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "${provider.name} does not expose a live model discovery endpoint. Tap '+ Manual' to enter an exact model ID.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            }
-
             if (uiState.models.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState(
                         icon = Icons.Rounded.AutoAwesome,
                         title = "No models cached for ${provider?.name ?: "provider"}",
-                        subtitle = "Tap Discover to fetch live models from the provider API, or tap Manual to enter a model ID.",
-                        actionLabel = "Add Model ID",
-                        onAction = { showAddManualDialog = true }
+                        subtitle = "Use \"Fetch models\" on the provider card in Settings first, then tap a model here to configure its context window."
                     )
                 }
             } else {
@@ -370,14 +305,10 @@ fun ModelsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(uiState.models, key = { it.id }) { model ->
-                        val isDefault = model.isDefault || model.modelId == provider?.defaultModelId
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDefault) MaterialTheme.colorScheme.primary else LocalAtonColors.current.subtleBorder
-                            ),
+                            border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
@@ -406,7 +337,7 @@ fun ModelsScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    IconButton(
+                                    TextButton(
                                         onClick = { editingContextModel = model },
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
@@ -415,29 +346,13 @@ fun ModelsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Edit,
                                             contentDescription = "Edit context window",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                    }
-                                    if (isDefault) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.extraSmall,
-                                            color = MaterialTheme.colorScheme.primaryContainer
-                                        ) {
-                                            Text(
-                                                text = "Default",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    } else {
-                                        TextButton(
-                                            onClick = { viewModel.setDefaultModel(model.modelId) },
-                                            modifier = Modifier.testTag("set_default_model_${model.modelId}")
-                                        ) {
-                                            Text("Set Default")
-                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        val ctxLabel = model.contextWindow?.takeIf { it > 0 }?.let { ctx ->
+                                            if (ctx >= 1000 && ctx % 1000 == 0) "${ctx / 1000}K" else "$ctx"
+                                        } ?: "Set ctx"
+                                        Text(ctxLabel)
                                     }
                                 }
 
@@ -450,7 +365,6 @@ fun ModelsScreen(
                                     model.contextWindow?.takeIf { it > 0 }?.let { ctx ->
                                         add(if (ctx >= 1000 && ctx % 1000 == 0) "${ctx / 1000}K ctx" else "$ctx ctx")
                                     }
-                                    if (model.isCustom) add("Manual")
                                 }
                                 if (badges.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -479,52 +393,6 @@ fun ModelsScreen(
                 }
             }
         }
-    }
-
-    if (showAddManualDialog) {
-        var modelIdInput by remember { mutableStateOf("") }
-        var makeDefault by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { showAddManualDialog = false },
-            title = { Text("Add Model ID") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = modelIdInput,
-                        onValueChange = { modelIdInput = it },
-                        label = { Text("Model identifier") },
-                        placeholder = { Text("e.g. gpt-4o, claude-sonnet-4-20250514") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("manual_model_id_input")
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Set as default model", style = MaterialTheme.typography.bodyMedium)
-                        androidx.compose.material3.Switch(
-                            checked = makeDefault,
-                            onCheckedChange = { makeDefault = it }
-                        )
-                    }
-                }
-            },
-            dismissButton = { TextButton(onClick = { showAddManualDialog = false }) { Text("Cancel") } },
-            confirmButton = {
-                PrimaryButton(
-                    text = "Save",
-                    enabled = modelIdInput.isNotBlank(),
-                    testTag = "confirm_manual_model_button",
-                    onClick = {
-                        viewModel.addManualModel(modelIdInput, makeDefault)
-                        showAddManualDialog = false
-                    }
-                )
-            }
-        )
     }
 
     editingContextModel?.let { target ->

@@ -46,7 +46,8 @@ class TerminalViewModel(
     private val initialSessionId: String?,
     private val initialWorkingDirectory: String?,
     private val repository: AtonRepository,
-    private val preferencesRepository: UserPreferencesRepository
+    private val preferencesRepository: UserPreferencesRepository,
+    private val initialCommand: String? = null
 ) : ViewModel() {
 
     private val engine: TerminalEngine = repository.terminalEngine
@@ -101,9 +102,16 @@ class TerminalViewModel(
         initialValue = TerminalUiState()
     )
 
+    private var initialCommandConsumed = false
+
     init {
         viewModelScope.launch {
             initializeSession()
+            val pendingCmd = initialCommand?.trim().orEmpty()
+            if (pendingCmd.isNotEmpty() && !initialCommandConsumed) {
+                initialCommandConsumed = true
+                runCommand(pendingCmd)
+            }
         }
     }
 
@@ -240,6 +248,42 @@ class TerminalViewModel(
         }
     }
 
+    fun renameSession(sessionId: String, newTitle: String) {
+        if (!engine.renameSession(sessionId, newTitle)) {
+            localState.update { it.copy(snackbarMessage = "Enter a valid session name.") }
+        }
+    }
+
+    fun sendControlKey(keyChar: Char) {
+        val activeId = engine.activeSessionId.value ?: return
+        val session = engine.sessionManager.getSession(activeId) ?: return
+        when (keyChar.uppercaseChar()) {
+            'C' -> {
+                if (engine.processManager.isRunning(activeId)) {
+                    session.appendLine(com.atoncode.app.core.terminal.TerminalOutputType.SYSTEM, "^C")
+                    engine.stopProcess(activeId)
+                } else {
+                    if (localState.value.commandInput.isNotEmpty()) {
+                        session.appendLine(
+                            com.atoncode.app.core.terminal.TerminalOutputType.COMMAND_INPUT,
+                            "${localState.value.commandInput}^C"
+                        )
+                        localState.update { it.copy(commandInput = "", historyCursor = -1) }
+                    }
+                }
+            }
+            'D' -> {
+                if (engine.processManager.isRunning(activeId)) {
+                    session.appendLine(com.atoncode.app.core.terminal.TerminalOutputType.SYSTEM, "^D (EOF)")
+                    engine.sendInput(activeId, "\u0004")
+                } else if (localState.value.commandInput.isEmpty() && engine.sessionManager.listSessionSnapshots().size > 1) {
+                    closeSession(activeId)
+                }
+            }
+            'L' -> clearActiveOutput()
+        }
+    }
+
     fun closeSession(sessionId: String) {
         engine.closeSession(sessionId)
         if (engine.sessionManager.listSessionSnapshots().isEmpty()) {
@@ -325,7 +369,8 @@ class TerminalViewModel(
         private val initialSessionId: String?,
         private val initialWorkingDirectory: String?,
         private val repository: AtonRepository,
-        private val preferencesRepository: UserPreferencesRepository
+        private val preferencesRepository: UserPreferencesRepository,
+        private val initialCommand: String? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -334,7 +379,8 @@ class TerminalViewModel(
                 initialSessionId = initialSessionId,
                 initialWorkingDirectory = initialWorkingDirectory,
                 repository = repository,
-                preferencesRepository = preferencesRepository
+                preferencesRepository = preferencesRepository,
+                initialCommand = initialCommand
             ) as T
         }
     }

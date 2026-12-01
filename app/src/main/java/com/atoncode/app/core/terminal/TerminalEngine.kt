@@ -255,6 +255,15 @@ class TerminalEngine(
 
     fun selectSession(sessionId: String): TerminalSession? = sessionManager.selectSession(sessionId)
 
+    fun renameSession(sessionId: String, newTitle: String): Boolean {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return false
+        val session = sessionManager.getSession(sessionId) ?: return false
+        session.updateTitle(trimmed)
+        sessionManager.publishSessions()
+        return true
+    }
+
     fun closeSession(sessionId: String): Boolean = sessionManager.closeSession(sessionId, processManager)
 
     suspend fun detectEnvironment(sessionId: String? = null): TerminalEnvironmentInfo {
@@ -429,6 +438,26 @@ class TerminalEngine(
             )
         }
 
+        // Built-in `export` / `unset` persistence across commands
+        if (parsed.parseError == null &&
+            parsed.segments.size == 1 &&
+            !parsed.hasChainingOrPipe &&
+            !parsed.hasRedirection &&
+            !parsed.hasCommandSubstitution &&
+            (parsed.segments[0].executable == "export" || parsed.segments[0].executable == "unset")
+        ) {
+            return handleBuiltinEnvMutation(
+                rawCommand = rawCommand,
+                executable = parsed.segments[0].executable,
+                args = parsed.segments[0].arguments,
+                session = session,
+                currentDir = validatedDir,
+                initiatedByAgent = initiatedByAgent,
+                agentMode = agentMode,
+                agentPermissionMode = agentPermissionMode
+            )
+        }
+
         val commandId = UUID.randomUUID().toString()
         val command = TerminalCommand(
             id = commandId,
@@ -440,7 +469,8 @@ class TerminalEngine(
             maxOutputLines = cfg.outputLineLimit,
             initiatedByAgent = initiatedByAgent,
             agentSessionId = agentSessionId,
-            agentTaskId = agentTaskId
+            agentTaskId = agentTaskId,
+            environmentOverrides = session.snapshotEnvVars()
         )
 
         val evaluation = permissionManager.evaluate(
@@ -875,6 +905,100 @@ class TerminalEngine(
             approvalDecision = PermissionDecision.ALLOW_ONCE.name,
             historyEnabled = historyEnabled
         )
+        return res
+    }
+
+    private fun handleBuiltinEnvMutation(
+        rawCommand: String,
+        executable: String,
+        args: List<String>,
+        session: TerminalSession,
+        currentDir: File,
+        initiatedByAgent: Boolean,
+        agentMode: AgentMode?,
+        agentPermissionMode: PermissionMode?
+    ): TerminalResult {
+        val cmdId = UUID.randomUUID().toString()
+        val safeCmd = TerminalSecretRedactor.redact(rawCommand.trim())
+        session.recordCommandInput(rawCommand)
+
+        if (initiatedByAgent && (agentMode == AgentMode.PLAN || agentPermissionMode == PermissionMode.ALLOW_READ_ONLY)) {
+            val msg = "Plan/Read-Only mode blocks environment variable mutation."
+            session.appendLine(TerminalOutputType.STDERR, msg)
+            val res = TerminalResult(
+                commandId = cmdId,
+                terminalSessionId = session.id,
+                commandText = safeCmd,
+                workingDirectory = currentDir.absolutePath,
+                status = TerminalExecutionStatus.DENIED,
+                errorMessage = msg,
+                riskLevel = CommandRiskLevel.LOW_RISK,
+                commandCategory = TerminalCommandCategory.READ_ONLY
+            )
+            session.markCommandFinished(res)
+            return res
+        }
+
+        if (args.isEmpty() && executable == "export") {
+            val listing = session.snapshotEnvVars().entries.joinToString("\n") { (k, v) ->
+                "export $k=$v"
+            }.ifBlank { "(no custom session variables exported)" }
+            session.appendLine(TerminalOutputType.STDOUT, listing)
+            val res = TerminalResult(
+                commandId = cmdId,
+                terminalSessionId = session.id,
+                commandText = safeCmd,
+                workingDirectory = currentDir.absolutePath,
+                status = TerminalExecutionStatus.COMPLETED,
+                exitCode = 0,
+                stdout = listing,
+                combinedOutput = listing,
+                riskLevel = CommandRiskLevel.SAFE,
+                commandCategory = TerminalCommandCategory.READ_ONLY
+            )
+            session.markCommandFinished(res)
+            return res
+        }
+
+        val updatedKeys = mutableListOf<String>()
+        for (arg in args) {
+            if (executable == "export") {
+                val eq = arg.indexOf('=')
+                if (eq > 0) {
+                    val key = arg.substring(0, eq).trim()
+                    val value = arg.substring(eq + 1)
+                    if (key.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
+                        session.setEnvVar(key, value)
+                        updatedKeys.add(key)
+                    }
+                }
+            } else if (executable == "unset") {
+                val key = arg.trim()
+                if (key.isNotEmpty()) {
+                    session.removeEnvVar(key)
+                    updatedKeys.add(key)
+                }
+            }
+        }
+        val summary = if (updatedKeys.isEmpty()) {
+            "No valid environment variables updated."
+        } else {
+            "${if (executable == "export") "Exported" else "Unset"}: ${updatedKeys.joinToString(", ")}"
+        }
+        session.appendLine(TerminalOutputType.STATUS, summary)
+        val res = TerminalResult(
+            commandId = cmdId,
+            terminalSessionId = session.id,
+            commandText = safeCmd,
+            workingDirectory = currentDir.absolutePath,
+            status = TerminalExecutionStatus.COMPLETED,
+            exitCode = 0,
+            stdout = summary,
+            combinedOutput = summary,
+            riskLevel = CommandRiskLevel.SAFE,
+            commandCategory = TerminalCommandCategory.READ_ONLY
+        )
+        session.markCommandFinished(res)
         return res
     }
 

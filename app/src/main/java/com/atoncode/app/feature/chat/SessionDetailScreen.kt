@@ -34,15 +34,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -50,6 +54,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -68,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.ui.components.AtonLogoBadge
@@ -88,6 +95,7 @@ import com.atoncode.app.core.ui.components.AtonLogoMark
 import com.atoncode.app.core.ui.components.ToolExecutionCard
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.PermissionDecision
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -111,9 +119,11 @@ private fun formatTokenCount(tokens: Int): String {
 fun SessionDetailScreen(
     viewModel: SessionDetailViewModel,
     onBack: () -> Unit,
+    onOpenSession: (String) -> Unit = {},
     onOpenProviders: () -> Unit,
     onOpenModels: (String) -> Unit,
     onOpenTerminal: (projectId: String?) -> Unit = {},
+    onRunInTerminal: (projectId: String?, command: String, workingDirectory: String?) -> Unit = { pid, _, _ -> onOpenTerminal(pid) },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -125,16 +135,18 @@ fun SessionDetailScreen(
     val listState = rememberLazyListState()
 
     var inputText by remember { mutableStateOf("") }
-    var showAgentSheet by remember { mutableStateOf(false) }
     var showModelPicker by remember { mutableStateOf(false) }
     var showContextDialog by remember { mutableStateOf(false) }
     var showTaskHistory by remember { mutableStateOf(false) }
     var showPermissionModePicker by remember { mutableStateOf(false) }
     var showCopyFromProjectDialog by remember { mutableStateOf(false) }
     var showSettingsMenu by remember { mutableStateOf(false) }
+    var showAutoApproveMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var promptedNotifPermission by remember { mutableStateOf(false) }
+    var taskHeaderExpanded by rememberSaveable(session?.id) { mutableStateOf(true) }
+    var hasAutoCollapsedHeader by rememberSaveable(session?.id) { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -178,9 +190,30 @@ fun SessionDetailScreen(
         }
     }
 
+    val hasCompletedAssistant = remember(uiState.messages) {
+        uiState.messages.any {
+            it.role == "assistant" &&
+                !it.isError &&
+                it.status == MessageStatus.COMPLETED &&
+                it.content.isNotBlank()
+        }
+    }
+    LaunchedEffect(hasCompletedAssistant) {
+        if (hasCompletedAssistant && !hasAutoCollapsedHeader) {
+            taskHeaderExpanded = false
+            hasAutoCollapsedHeader = true
+        }
+    }
+
     val totalRenderableCount = uiState.messages.size + uiState.toolExecutions.size
-    LaunchedEffect(uiState.messages.size, uiState.streamingText.length) {
-        if (totalRenderableCount > 0 && isNearBottom) {
+    LaunchedEffect(
+        uiState.messages.size,
+        uiState.streamingText.length,
+        uiState.agentState.pendingApproval?.approvalId
+    ) {
+        if ((totalRenderableCount > 0 || uiState.agentState.pendingApproval != null) &&
+            (isNearBottom || uiState.agentState.pendingApproval != null)
+        ) {
             val lastIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
             if (uiState.isStreaming) {
                 listState.scrollToItem(lastIdx)
@@ -192,6 +225,16 @@ fun SessionDetailScreen(
 
     val lastAssistantId = remember(uiState.messages) {
         uiState.messages.lastOrNull { it.role == "assistant" }?.id
+    }
+
+    val enabledAutoApproveOptions = remember(uiState.permissionRules) {
+        val globalAllowCategories = uiState.permissionRules
+            .filter { it.scope.equals("GLOBAL", ignoreCase = true) && it.decision == PermissionDecision.ALWAYS_ALLOW.name }
+            .map { it.category }
+            .toSet()
+        AutoApproveOption.entries.filter { opt ->
+            opt.categories.all { cat -> cat.name in globalAllowCategories }
+        }.toSet()
     }
 
     val modelPillLabel = remember(session?.providerId, session?.modelId) {
@@ -271,49 +314,47 @@ fun SessionDetailScreen(
                                 }
                             }
 
-                            // Agent mode dropdown pill (Screenshots 6, 44, 45, 47, 48, 56)
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showAgentSheet = true }
-                                    .testTag("agent_mode_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = currentMode.name.lowercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            // Token count chip (Screenshot 56)
-                            if (session != null && session.totalTokensUsed > 0) {
-                                Text(
-                                    text = "${formatTokenCount(session.totalTokensUsed)} tok",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 2.dp)
-                                )
-                            }
+                            // Plan | Act 2-segment switch
+                            PlanActSegmentedSwitch(
+                                currentMode = currentMode,
+                                enabled = !uiState.isStreaming,
+                                onSelectMode = viewModel::setAgentMode
+                            )
                         }
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { viewModel.startNewTaskSession(onOpenSession) },
+                        enabled = !uiState.isStreaming,
+                        modifier = Modifier.testTag("new_task_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddComment,
+                            contentDescription = "New task",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Box {
+                        IconButton(
+                            onClick = { showAutoApproveMenu = true },
+                            modifier = Modifier.testTag("top_auto_approve_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Auto-approve options",
+                                tint = if (enabledAutoApproveOptions.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        AutoApproveDropdownMenu(
+                            expanded = showAutoApproveMenu,
+                            enabledOptions = enabledAutoApproveOptions,
+                            onToggleOption = viewModel::toggleAutoApprove,
+                            onDismiss = { showAutoApproveMenu = false }
+                        )
+                    }
+
                     Box {
                         IconButton(
                             onClick = { showSettingsMenu = true },
@@ -330,6 +371,15 @@ fun SessionDetailScreen(
                             expanded = showSettingsMenu,
                             onDismissRequest = { showSettingsMenu = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("New task") },
+                                leadingIcon = { Icon(Icons.Rounded.AddComment, contentDescription = null) },
+                                enabled = !uiState.isStreaming,
+                                onClick = {
+                                    showSettingsMenu = false
+                                    viewModel.startNewTaskSession(onOpenSession)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Conversation Context") },
                                 leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
@@ -354,17 +404,6 @@ fun SessionDetailScreen(
                                     showTaskHistory = true
                                 }
                             )
-                            // hidden: not in reference UI (Open Terminal entry removed)
-                            /*
-                            DropdownMenuItem(
-                                text = { Text("Open Terminal") },
-                                leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
-                                onClick = {
-                                    showSettingsMenu = false
-                                    onOpenTerminal(session?.projectId)
-                                }
-                            )
-                            */
                             DropdownMenuItem(
                                 text = { Text("Providers & Models") },
                                 leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
@@ -418,6 +457,7 @@ fun SessionDetailScreen(
                 attachmentWarning = uiState.attachmentWarning,
                 fallbackNotice = uiState.fallbackNotice,
                 commands = uiState.commands,
+                projectFiles = uiState.projectFiles,
                 onPickImage = {
                     if (uiState.imageSupport.isSupported) {
                         photoPickerLauncher.launch(
@@ -461,6 +501,24 @@ fun SessionDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            // Collapsible Cline-style Task Header with tokens, context bar, and optional cost
+            if (uiState.messages.isNotEmpty()) {
+                val firstUserPrompt = remember(uiState.messages) {
+                    uiState.messages.firstOrNull { it.role == "user" }?.content.orEmpty()
+                }
+                TaskHeaderCard(
+                    prompt = firstUserPrompt.ifBlank { session?.title ?: "Active task" },
+                    inputTokens = uiState.liveUsage?.inputTokens ?: session?.lastInputTokens ?: 0,
+                    outputTokens = uiState.liveUsage?.outputTokens ?: session?.lastOutputTokens ?: 0,
+                    totalTokens = session?.totalTokensUsed ?: 0,
+                    contextWindow = uiState.knownContextWindow,
+                    costUsd = uiState.liveUsage?.costUsd,
+                    expanded = taskHeaderExpanded,
+                    onToggleExpanded = { taskHeaderExpanded = !taskHeaderExpanded },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
             // Execution panel for plan approval / diffs
             if (uiState.agentState.isRunning || latestPlanTask != null || activeChangesCount > 0) {
                 AgentExecutionPanel(
@@ -474,7 +532,7 @@ fun SessionDetailScreen(
                     onOpenTaskHistory = { showTaskHistory = true },
                     onOpenPermissionModePicker = { showPermissionModePicker = true },
                     onApprovePlanAndBuild = viewModel::approvePlanAndExecute,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
 
@@ -546,6 +604,34 @@ fun SessionDetailScreen(
                     val orphanedTools = remember(uiState.toolExecutions, messageIds) {
                         uiState.toolExecutions.filter { it.messageId !in messageIds }
                     }
+                    val activeChangesAsc = remember(uiState.fileChanges) {
+                        uiState.fileChanges.filter { !it.isUndone }.sortedBy { it.createdAt }
+                    }
+                    val checkpointByAnchorMessageId = remember(activeChangesAsc, uiState.toolExecutions, uiState.messages) {
+                        buildCheckpointMap(
+                            messages = uiState.messages,
+                            toolExecutions = uiState.toolExecutions,
+                            activeChangesAsc = activeChangesAsc
+                        )
+                    }
+                    val trailingCheckpoint = remember(checkpointByAnchorMessageId, activeChangesAsc) {
+                        val anchoredTaskIds = checkpointByAnchorMessageId.values.map { it.taskId }.toSet()
+                        val unanchored = activeChangesAsc.filter { it.taskId !in anchoredTaskIds }
+                        if (unanchored.isEmpty()) null else {
+                            val firstChangeAt = unanchored.first().createdAt
+                            val taskId = unanchored.last().taskId ?: "task_${unanchored.last().id}"
+                            val allLaterChangesDesc = activeChangesAsc
+                                .filter { it.createdAt >= firstChangeAt }
+                                .sortedByDescending { it.createdAt }
+                                .map { it.id }
+                            CheckpointGroup(
+                                taskId = taskId,
+                                changedFileNames = unanchored.map { it.filePath }.distinct(),
+                                restoreChangeIdsDesc = allLaterChangesDesc,
+                                clearAfterTimestamp = firstChangeAt - 1L
+                            )
+                        }
+                    }
 
                     LazyColumn(
                         state = listState,
@@ -582,84 +668,172 @@ fun SessionDetailScreen(
                                 !(msg.isError && msg.content == msg.errorMessage) &&
                                 !(msg.status == MessageStatus.STOPPED && msg.content == "Generation stopped.")
 
-                            ChatMessageItem(
-                                message = msg,
-                                providerDisplayName = msgProviderName ?: providerName,
-                                isLatestAssistant = msg.id == lastAssistantId,
-                                isStreamingActive = uiState.isStreaming,
-                                liveStreamingText = if (isLiveRow) uiState.streamingText else msg.content,
-                                liveReasoningText = if (isLiveRow) uiState.streamingReasoning else "",
-                                streamingStartedAtMs = if (isLiveRow) uiState.streamingStartedAtMs else null,
-                                firstTokenAtMs = if (isLiveRow) uiState.firstTokenAtMs else null,
-                                streamingPrefixChars = if (isLiveRow) uiState.streamingPrefixLength else 0,
-                                providerBaseUrl = msgProvider?.baseUrl ?: activeProvider?.baseUrl,
-                                errorElapsedSeconds = uiState.failedMessageDurationsSec[msg.id],
-                                associatedTools = toolsByMessageId[msg.id].orEmpty(),
-                                fallbackNotices = if (msg.id == lastAssistantId) uiState.fallbackNotices else emptyList(),
-                                onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
-                                onCopied = { feedback -> viewModel.postFeedback(feedback) },
-                                onRetry = if (msg.isError) {
-                                    { viewModel.retryMessage(msg.id) }
-                                } else null,
-                                onContinue = if (canContinueMsg) {
-                                    { viewModel.continueMessage(msg.id) }
-                                } else null,
-                                onRegenerate = if (msg.id == lastAssistantId && !uiState.isStreaming) {
-                                    { viewModel.regenerateLastResponse() }
-                                } else null,
-                                onDelete = { viewModel.deleteMessage(msg.id) },
-                                onOpenProviders = onOpenProviders
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChatMessageItem(
+                                    message = msg,
+                                    providerDisplayName = msgProviderName ?: providerName,
+                                    isLatestAssistant = msg.id == lastAssistantId,
+                                    isStreamingActive = uiState.isStreaming,
+                                    liveStreamingText = if (isLiveRow) uiState.streamingText else msg.content,
+                                    liveReasoningText = if (isLiveRow) uiState.streamingReasoning else "",
+                                    streamingStartedAtMs = if (isLiveRow) uiState.streamingStartedAtMs else null,
+                                    firstTokenAtMs = if (isLiveRow) uiState.firstTokenAtMs else null,
+                                    streamingPrefixChars = if (isLiveRow) uiState.streamingPrefixLength else 0,
+                                    providerBaseUrl = msgProvider?.baseUrl ?: activeProvider?.baseUrl,
+                                    errorElapsedSeconds = uiState.failedMessageDurationsSec[msg.id],
+                                    associatedTools = toolsByMessageId[msg.id].orEmpty(),
+                                    associatedFileChanges = uiState.fileChanges,
+                                    fallbackNotices = if (msg.id == lastAssistantId) uiState.fallbackNotices else emptyList(),
+                                    onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
+                                    onRunInTerminal = { cmd, cwd -> onRunInTerminal(session?.projectId, cmd, cwd) },
+                                    onCopied = { feedback -> viewModel.postFeedback(feedback) },
+                                    onRetry = if (msg.isError) {
+                                        { viewModel.retryMessage(msg.id) }
+                                    } else null,
+                                    onContinue = if (canContinueMsg) {
+                                        { viewModel.continueMessage(msg.id) }
+                                    } else null,
+                                    onRegenerate = if (msg.id == lastAssistantId && !uiState.isStreaming) {
+                                        { viewModel.regenerateLastResponse() }
+                                    } else null,
+                                    onDelete = { viewModel.deleteMessage(msg.id) },
+                                    onOpenProviders = onOpenProviders
+                                )
+
+                                checkpointByAnchorMessageId[msg.id]?.let { checkpoint ->
+                                    CheckpointBar(
+                                        checkpoint = checkpoint,
+                                        enabled = !uiState.isStreaming,
+                                        onRestoreFiles = {
+                                            viewModel.restoreCheckpoint(
+                                                changeIdsDescending = checkpoint.restoreChangeIdsDesc,
+                                                clearSessionAfterTimestamp = null
+                                            )
+                                        },
+                                        onRestoreFilesAndTask = {
+                                            viewModel.restoreCheckpoint(
+                                                changeIdsDescending = checkpoint.restoreChangeIdsDesc,
+                                                clearSessionAfterTimestamp = checkpoint.clearAfterTimestamp
+                                            )
+                                        }
+                                    )
+                                }
+                            }
                         }
 
-                        // Agent working / reading step indicator (Screenshot 48)
-                        if (uiState.isStreaming && uiState.messages.none { it.id == uiState.streamingMessageId }) {
+                        // Thinking / working indicator with Cancel button
+                        if (uiState.isStreaming &&
+                            uiState.agentState.pendingApproval == null &&
+                            uiState.messages.none { it.id == uiState.streamingMessageId }
+                        ) {
                             item(key = "agent_working_indicator") {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 8.dp)
                                         .testTag("agent_working_indicator")
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            .border(
-                                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                                                CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        AtonLogoMark(size = 20.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                .border(
+                                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                                    CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            AtonLogoMark(size = 20.dp)
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        val currentStatus = uiState.agentState.statusText.takeIf { it.isNotBlank() } ?: "Thinking…"
+                                        Column {
+                                            Text(
+                                                text = "Thinking…",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            if (currentStatus != "Thinking…") {
+                                                Text(
+                                                    text = currentStatus,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    val currentStatus = uiState.agentState.statusText.takeIf { it.isNotBlank() } ?: "Reading the code"
-                                    Column {
-                                        Text(
-                                            text = currentStatus,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary
+
+                                    TextButton(
+                                        onClick = viewModel::stopStreaming,
+                                        modifier = Modifier.testTag("thinking_cancel_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Cancel",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                        Text(
-                                            text = "...",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Cancel", color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
                         }
 
                         items(orphanedTools, key = { it.id }) { exec ->
+                            val matchingChange = uiState.fileChanges.firstOrNull { ch ->
+                                ch.taskId == exec.taskId &&
+                                    !exec.targetPath.isNullOrBlank() &&
+                                    ch.filePath == exec.targetPath
+                            }
                             ToolExecutionCard(
                                 execution = exec,
-                                onAnswerQuestion = { answer -> viewModel.answerQuestion(exec.id, answer) }
+                                associatedFileChange = matchingChange,
+                                onAnswerQuestion = { answer -> viewModel.answerQuestion(exec.id, answer) },
+                                onRunInTerminal = { cmd, cwd -> onRunInTerminal(session?.projectId, cmd, cwd) }
                             )
+                        }
+
+                        trailingCheckpoint?.let { checkpoint ->
+                            item(key = "trailing_checkpoint_${checkpoint.taskId}") {
+                                CheckpointBar(
+                                    checkpoint = checkpoint,
+                                    enabled = !uiState.isStreaming,
+                                    onRestoreFiles = {
+                                        viewModel.restoreCheckpoint(
+                                            changeIdsDescending = checkpoint.restoreChangeIdsDesc,
+                                            clearSessionAfterTimestamp = null
+                                        )
+                                    },
+                                    onRestoreFilesAndTask = {
+                                        viewModel.restoreCheckpoint(
+                                            changeIdsDescending = checkpoint.restoreChangeIdsDesc,
+                                            clearSessionAfterTimestamp = checkpoint.clearAfterTimestamp
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        uiState.agentState.pendingApproval?.let { req ->
+                            item(key = "inline_approval_${req.approvalId}") {
+                                InlineApprovalCard(
+                                    request = req,
+                                    enabledAutoApproveOptions = enabledAutoApproveOptions,
+                                    onToggleAutoApprove = viewModel::toggleAutoApprove,
+                                    onDecision = { decision -> viewModel.resolveApproval(req.approvalId, decision) }
+                                )
+                            }
                         }
                     }
                 }
@@ -694,14 +868,6 @@ fun SessionDetailScreen(
         }
     }
 
-    // Agent Approval Dialog
-    uiState.agentState.pendingApproval?.let { req ->
-        ApprovalDiffDialog(
-            request = req,
-            onDecision = { decision -> viewModel.resolveApproval(req.approvalId, decision) }
-        )
-    }
-
     // Task History Dialog
     if (showTaskHistory) {
         AgentTaskHistoryDialog(
@@ -719,15 +885,6 @@ fun SessionDetailScreen(
             currentMode = uiState.permissionMode,
             onSelectMode = viewModel::setPermissionMode,
             onDismiss = { showPermissionModePicker = false }
-        )
-    }
-
-    // Choose Agent Mode Bottom Sheet (Screenshot 7)
-    if (showAgentSheet) {
-        AgentModePickerDialog(
-            currentMode = currentMode,
-            onSelectMode = viewModel::setAgentMode,
-            onDismiss = { showAgentSheet = false }
         )
     }
 
@@ -824,5 +981,317 @@ fun SessionDetailScreen(
                 TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun PlanActSegmentedSwitch(
+    currentMode: AgentMode,
+    enabled: Boolean,
+    onSelectMode: (AgentMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        border = BorderStroke(1.dp, atonColors.subtleBorder),
+        modifier = modifier.testTag("plan_act_switch")
+    ) {
+        Row(
+            modifier = Modifier.padding(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val isPlan = currentMode == AgentMode.PLAN
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isPlan) atonColors.planAccent else Color.Transparent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = enabled) { onSelectMode(AgentMode.PLAN) }
+                    .testTag("mode_plan_segment")
+            ) {
+                Text(
+                    text = "Plan",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isPlan) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isPlan) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (!isPlan) MaterialTheme.colorScheme.primary else Color.Transparent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = enabled) { onSelectMode(AgentMode.BUILD) }
+                    .testTag("mode_act_segment")
+            ) {
+                Text(
+                    text = "Act",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (!isPlan) FontWeight.Bold else FontWeight.Medium,
+                    color = if (!isPlan) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskHeaderCard(
+    prompt: String,
+    inputTokens: Int,
+    outputTokens: Int,
+    totalTokens: Int,
+    contextWindow: Int?,
+    costUsd: Double?,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    val effectiveContextTokens = if (inputTokens + outputTokens > 0) inputTokens + outputTokens else totalTokens
+    val contextFraction = if (contextWindow != null && contextWindow > 0) {
+        (effectiveContextTokens.toFloat() / contextWindow.toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, atonColors.subtleBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("task_header_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .clickable(onClick = onToggleExpanded)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = prompt,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (expanded) 3 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (totalTokens > 0 || effectiveContextTokens > 0) {
+                        Text(
+                            text = "${formatTokenCount(effectiveContextTokens.coerceAtLeast(totalTokens))} tok",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (costUsd != null && costUsd > 0.0) {
+                        Text(
+                            text = String.format(Locale.US, "$%.4f", costUsd),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = atonColors.success
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Collapse task header" else "Expand task header",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            if (expanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = buildString {
+                            append("In: ${formatTokenCount(inputTokens)} · Out: ${formatTokenCount(outputTokens)}")
+                            if (totalTokens > 0) append(" · Total: ${formatTokenCount(totalTokens)}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (contextWindow != null && contextWindow > 0) {
+                        Text(
+                            text = "${formatTokenCount(effectiveContextTokens)} / ${formatTokenCount(contextWindow)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (contextFraction != null) {
+                    LinearProgressIndicator(
+                        progress = { contextFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class CheckpointGroup(
+    val taskId: String,
+    val changedFileNames: List<String>,
+    val restoreChangeIdsDesc: List<String>,
+    val clearAfterTimestamp: Long
+)
+
+private fun buildCheckpointMap(
+    messages: List<MessageEntity>,
+    toolExecutions: List<com.atoncode.app.core.database.ToolExecutionEntity>,
+    activeChangesAsc: List<FileChangeEntity>
+): Map<String, CheckpointGroup> {
+    if (activeChangesAsc.isEmpty() || messages.isEmpty()) return emptyMap()
+    val byTask = activeChangesAsc.groupBy { it.taskId }
+    val result = linkedMapOf<String, CheckpointGroup>()
+    for ((taskId, changes) in byTask) {
+        val resolvedTaskId = taskId ?: "task_${changes.last().id}"
+        val taskToolMsgIds = if (taskId != null) {
+            toolExecutions.filter { it.taskId == taskId }.map { it.messageId }.toSet()
+        } else {
+            emptySet()
+        }
+        val firstChangeAt = changes.first().createdAt
+        val lastChangeAt = changes.last().createdAt
+
+        val anchorMsg = messages.lastOrNull { it.id in taskToolMsgIds }
+            ?: messages.lastOrNull { it.role == "assistant" && it.createdAt >= firstChangeAt && it.createdAt >= lastChangeAt - 5_000L }
+            ?: messages.lastOrNull { it.role == "assistant" && it.createdAt >= firstChangeAt }
+            ?: continue
+
+        val restoreIds = activeChangesAsc
+            .filter { it.createdAt >= firstChangeAt }
+            .sortedByDescending { it.createdAt }
+            .map { it.id }
+
+        val clearAfter = if (anchorMsg.id == messages.lastOrNull()?.id) {
+            firstChangeAt - 1L
+        } else {
+            anchorMsg.createdAt
+        }
+
+        val existing = result[anchorMsg.id]
+        if (existing == null) {
+            result[anchorMsg.id] = CheckpointGroup(
+                taskId = resolvedTaskId,
+                changedFileNames = changes.map { it.filePath }.distinct(),
+                restoreChangeIdsDesc = restoreIds,
+                clearAfterTimestamp = clearAfter
+            )
+        } else {
+            result[anchorMsg.id] = existing.copy(
+                changedFileNames = (existing.changedFileNames + changes.map { it.filePath }).distinct(),
+                restoreChangeIdsDesc = (existing.restoreChangeIdsDesc + restoreIds).distinct()
+            )
+        }
+    }
+    return result
+}
+
+@Composable
+private fun CheckpointBar(
+    checkpoint: CheckpointGroup,
+    enabled: Boolean,
+    onRestoreFiles: () -> Unit,
+    onRestoreFilesAndTask: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    var showMenu by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, atonColors.subtleBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("checkpoint_bar_${checkpoint.taskId}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Checkpoint · ${checkpoint.changedFileNames.size} file${if (checkpoint.changedFileNames.size == 1) "" else "s"} changed",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box {
+                TextButton(
+                    onClick = { showMenu = true },
+                    enabled = enabled,
+                    modifier = Modifier.testTag("checkpoint_restore_${checkpoint.taskId}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Restore,
+                        contentDescription = "Restore checkpoint",
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Restore", style = MaterialTheme.typography.labelMedium)
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Restore files") },
+                        onClick = {
+                            showMenu = false
+                            onRestoreFiles()
+                        },
+                        modifier = Modifier.testTag("checkpoint_restore_files_${checkpoint.taskId}")
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Restore files and task") },
+                        onClick = {
+                            showMenu = false
+                            onRestoreFilesAndTask()
+                        },
+                        modifier = Modifier.testTag("checkpoint_restore_files_and_task_${checkpoint.taskId}")
+                    )
+                }
+            }
+        }
     }
 }

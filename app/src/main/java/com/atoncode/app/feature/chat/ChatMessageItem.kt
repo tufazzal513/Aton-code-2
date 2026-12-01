@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ToolExecutionEntity
@@ -109,8 +110,10 @@ fun ChatMessageItem(
     providerBaseUrl: String? = null,
     errorElapsedSeconds: Long? = null,
     associatedTools: List<ToolExecutionEntity> = emptyList(),
+    associatedFileChanges: List<FileChangeEntity> = emptyList(),
     fallbackNotices: List<String> = emptyList(),
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
+    onRunInTerminal: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onCopied: (String) -> Unit,
     onRetry: (() -> Unit)? = null,
     onContinue: (() -> Unit)? = null,
@@ -462,9 +465,16 @@ fun ChatMessageItem(
 
                     // 3) Associated tool executions (Screenshots 50, 52, 57, 58, 60, 61)
                     associatedTools.forEach { toolExec ->
+                        val matchingChange = associatedFileChanges.firstOrNull { ch ->
+                            ch.taskId == toolExec.taskId &&
+                                !toolExec.targetPath.isNullOrBlank() &&
+                                ch.filePath == toolExec.targetPath
+                        }
                         ToolExecutionCard(
                             execution = toolExec,
-                            onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) }
+                            associatedFileChange = matchingChange,
+                            onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
+                            onRunInTerminal = onRunInTerminal
                         )
                     }
 

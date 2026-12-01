@@ -283,7 +283,7 @@ fun SessionsScreen(
         NewSessionDialog(
             projects = uiState.projects,
             onDismiss = { showNewSessionDialog = false },
-            onStart = { folderPath, folderUri, projectName, copySourceFolder, copyWhat ->
+            onStart = { folderPath, folderUri, projectName, copySourceFolder, copyWhat, createReadme ->
                 showNewSessionDialog = false
                 viewModel.startQuickSession(
                     projectFolderPath = folderPath,
@@ -291,6 +291,7 @@ fun SessionsScreen(
                     projectName = projectName,
                     copySourceFolder = copySourceFolder,
                     copyWhat = copyWhat,
+                    createReadme = createReadme,
                     onCreated = onOpenSession
                 )
             }

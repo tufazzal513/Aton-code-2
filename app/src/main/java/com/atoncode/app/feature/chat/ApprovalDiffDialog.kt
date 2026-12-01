@@ -3,6 +3,7 @@ package com.atoncode.app.feature.chat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,29 +13,45 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.agent.FileDiffSummary
 import com.atoncode.app.core.agent.PendingApprovalRequest
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 
 @Composable
@@ -144,6 +161,239 @@ fun ApprovalDiffDialog(
             }
         }
     )
+}
+
+enum class AutoApproveOption(
+    val label: String,
+    val categories: List<PermissionCategory>
+) {
+    READ_FILES(
+        label = "Read files",
+        categories = listOf(PermissionCategory.READ_FILES, PermissionCategory.SEARCH_FILES)
+    ),
+    EDIT_FILES(
+        label = "Edit files",
+        categories = listOf(
+            PermissionCategory.EDIT_FILES,
+            PermissionCategory.CREATE_FILES,
+            PermissionCategory.WRITE_FILES,
+            PermissionCategory.RENAME_FILES
+        )
+    ),
+    EXECUTE_COMMANDS(
+        label = "Execute commands",
+        categories = listOf(PermissionCategory.EXECUTE_COMMANDS)
+    ),
+    MCP_TOOLS(
+        label = "MCP tools",
+        categories = listOf(PermissionCategory.MCP_TOOLS)
+    )
+}
+
+@Composable
+fun InlineApprovalCard(
+    request: PendingApprovalRequest,
+    enabledAutoApproveOptions: Set<AutoApproveOption>,
+    onToggleAutoApprove: (AutoApproveOption, Boolean) -> Unit,
+    onDecision: (PermissionDecision) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    var showAutoApproveMenu by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("inline_approval_card"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.5.dp,
+            if (request.isSensitivePath) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = when {
+                            request.isSensitivePath || request.isBulkOperation -> Icons.Rounded.WarningAmber
+                            request.category == PermissionCategory.EXECUTE_COMMANDS -> Icons.Rounded.Terminal
+                            else -> Icons.Rounded.Security
+                        },
+                        contentDescription = null,
+                        tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else atonColors.warning,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Approve ${request.category.label}?",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Tool: ${request.toolName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Box {
+                    TextButton(
+                        onClick = { showAutoApproveMenu = true },
+                        modifier = Modifier.testTag("auto_approve_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Auto-approve settings",
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Auto-approve", style = MaterialTheme.typography.labelMedium)
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    AutoApproveDropdownMenu(
+                        expanded = showAutoApproveMenu,
+                        enabledOptions = enabledAutoApproveOptions,
+                        onToggleOption = onToggleAutoApprove,
+                        onDismiss = { showAutoApproveMenu = false }
+                    )
+                }
+            }
+
+            Text(
+                text = request.actionSummary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            if (request.isSensitivePath) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Protected or sensitive path detected (.env, keystore, credentials, or .git). Explicit confirmation required.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            if (request.isBulkOperation) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = atonColors.warningContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Multi-file / bulk change inside this task. Review carefully before approving.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = atonColors.warning,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            if (request.targetPaths.isNotEmpty()) {
+                Text(
+                    text = "Targets: ${request.targetPaths.joinToString(", ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            request.diffPreview?.let { diff ->
+                UnifiedDiffBox(
+                    diff = diff,
+                    modifier = Modifier.heightIn(max = 260.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { onDecision(PermissionDecision.DENY) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("approval_deny_button")
+                ) {
+                    Text("Reject")
+                }
+                if (request.allowAlwaysOption) {
+                    TextButton(
+                        onClick = { onDecision(PermissionDecision.ALWAYS_ALLOW) },
+                        modifier = Modifier.testTag("approval_always_allow_button")
+                    ) {
+                        Text("Always")
+                    }
+                }
+                Button(
+                    onClick = { onDecision(PermissionDecision.ALLOW_ONCE) },
+                    modifier = Modifier.testTag("approval_allow_once_button")
+                ) {
+                    Text("Approve")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AutoApproveDropdownMenu(
+    expanded: Boolean,
+    enabledOptions: Set<AutoApproveOption>,
+    onToggleOption: (AutoApproveOption, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss
+    ) {
+        AutoApproveOption.entries.forEach { option ->
+            val enabled = option in enabledOptions
+            DropdownMenuItem(
+                text = { Text(option.label) },
+                leadingIcon = {
+                    if (enabled) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Enabled",
+                            tint = LocalAtonColors.current.success,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.size(18.dp))
+                    }
+                },
+                onClick = {
+                    onToggleOption(option, !enabled)
+                },
+                modifier = Modifier.testTag("auto_approve_option_${option.name.lowercase()}")
+            )
+        }
+    }
 }
 
 @Composable

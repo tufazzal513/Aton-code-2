@@ -155,6 +155,7 @@ class SessionsViewModel(
         projectName: String,
         copySourceFolder: String = "",
         copyWhat: String = "",
+        createReadme: Boolean = true,
         onCreated: (String) -> Unit
     ) {
         viewModelScope.launch {
@@ -171,7 +172,7 @@ class SessionsViewModel(
             val resolvedProject = when {
                 projectFolderUri != null -> repository.registerSafProject(projectFolderUri, projectName)
                 projectFolderPath.isNotBlank() || projectName.isNotBlank() ->
-                    repository.registerNamedProject(projectFolderPath, projectName)
+                    repository.registerNamedProject(projectFolderPath, projectName, createReadme)
                 else -> null
             }
 

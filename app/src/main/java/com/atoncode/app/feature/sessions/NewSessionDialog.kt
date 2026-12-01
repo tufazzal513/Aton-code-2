@@ -4,6 +4,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,16 +20,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.atoncode.app.core.database.ProjectEntity
+import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.example.R
 
 private fun formatPickedTreePath(uri: Uri): String {
@@ -66,6 +80,7 @@ private fun extractFolderName(pathOrUri: String): String {
         .trim()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewSessionDialog(
     projects: List<ProjectEntity>,
@@ -75,12 +90,18 @@ fun NewSessionDialog(
         projectFolderUri: Uri?,
         projectName: String,
         copySourceFolder: String,
-        copyWhat: String
+        copyWhat: String,
+        createReadme: Boolean
     ) -> Unit
 ) {
+    var selectedExisting by remember { mutableStateOf<ProjectEntity?>(null) }
+    var projectDropdownExpanded by remember { mutableStateOf(false) }
+    var showCreateInline by remember { mutableStateOf(projects.isEmpty()) }
+
     var pickedUri by remember { mutableStateOf<Uri?>(null) }
     var projectFolder by remember { mutableStateOf("") }
     var projectName by remember { mutableStateOf("") }
+    var createReadme by remember { mutableStateOf(true) }
 
     var showCopyDialog by remember { mutableStateOf(false) }
     var copySourceFolder by remember { mutableStateOf("") }
@@ -90,6 +111,8 @@ fun NewSessionDialog(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            selectedExisting = null
+            showCreateInline = true
             pickedUri = uri
             val formatted = formatPickedTreePath(uri)
             projectFolder = formatted
@@ -112,8 +135,10 @@ fun NewSessionDialog(
             tonalElevation = 6.dp
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = stringResource(R.string.new_session_dialog_title),
@@ -121,78 +146,220 @@ fun NewSessionDialog(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                if (projects.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "EXISTING PROJECTS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                // "Choose existing project" dropdown
+                ExposedDropdownMenuBox(
+                    expanded = projectDropdownExpanded,
+                    onExpandedChange = { projectDropdownExpanded = !projectDropdownExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val dropdownLabel = when {
+                        selectedExisting != null -> selectedExisting!!.name
+                        showCreateInline -> "Create new project"
+                        else -> "No project selected"
+                    }
+                    OutlinedTextField(
+                        value = dropdownLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Choose existing project") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Folder, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = projectDropdownExpanded)
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("choose_existing_project_dropdown")
+                    )
+                    ExposedDropdownMenu(
+                        expanded = projectDropdownExpanded,
+                        onDismissRequest = { projectDropdownExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("General session (no project)") },
+                            onClick = {
+                                selectedExisting = null
+                                projectName = ""
+                                projectFolder = ""
+                                pickedUri = null
+                                showCreateInline = false
+                                projectDropdownExpanded = false
+                            }
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            projects.forEach { proj ->
-                                val isSelected = projectName == proj.name
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = {
-                                        projectName = proj.name
-                                        projectFolder = proj.displayPath
-                                        pickedUri = if (proj.treeUri.isNotBlank()) Uri.parse(proj.treeUri) else null
-                                    },
-                                    label = { Text(proj.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        projects.forEach { proj ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(proj.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            proj.displayPath,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
+                                onClick = {
+                                    selectedExisting = proj
+                                    projectName = proj.name
+                                    projectFolder = proj.displayPath
+                                    pickedUri = if (proj.treeUri.isNotBlank()) Uri.parse(proj.treeUri) else null
+                                    showCreateInline = false
+                                    projectDropdownExpanded = false
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "+ Create project",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
                                 )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            onClick = {
+                                selectedExisting = null
+                                projectName = ""
+                                projectFolder = ""
+                                pickedUri = null
+                                showCreateInline = true
+                                projectDropdownExpanded = false
+                            }
+                        )
+                    }
+                }
+
+                // Inline "Create project" toggle & section
+                if (!showCreateInline) {
+                    OutlinedButton(
+                        onClick = {
+                            selectedExisting = null
+                            projectName = ""
+                            projectFolder = ""
+                            pickedUri = null
+                            showCreateInline = true
+                        },
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("inline_create_project_toggle")
+                    ) {
+                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Create project")
+                    }
+                }
+
+                AnimatedVisibility(visible = showCreateInline) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Create project",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (projects.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = {
+                                            showCreateInline = false
+                                            projectName = ""
+                                            projectFolder = ""
+                                            pickedUri = null
+                                        }
+                                    ) {
+                                        Text("Hide")
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = projectName,
+                                onValueChange = {
+                                    selectedExisting = null
+                                    projectName = it
+                                },
+                                label = { Text("Project name") },
+                                placeholder = { Text("e.g. MyApp") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("new_session_project_name_input")
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (pickedUri == null && projectFolder.isBlank()) {
+                                        "Location: App workspace"
+                                    } else {
+                                        projectFolder.ifBlank { "Custom SAF folder selected" }
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { folderPicker.launch(null) },
+                                    modifier = Modifier.testTag("select_project_directory_button")
+                                ) {
+                                    Text("Choose folder")
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = projectFolder,
+                                onValueChange = {
+                                    selectedExisting = null
+                                    projectFolder = it
+                                    if (pickedUri != null && it != formatPickedTreePath(pickedUri!!)) {
+                                        pickedUri = null
+                                    }
+                                },
+                                label = { Text("Project folder (optional)") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("new_session_folder_input")
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Create starter README.md", style = MaterialTheme.typography.bodySmall)
+                                Switch(checked = createReadme, onCheckedChange = { createReadme = it })
                             }
                         }
                     }
                 }
-
-                FilledTonalButton(
-                    onClick = { folderPicker.launch(null) },
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("select_project_directory_button")
-                ) {
-                    Text(
-                        text = if (pickedUri == null && projectFolder.isBlank()) "Choose project folder (SAF)" else "Change project folder",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                OutlinedTextField(
-                    value = projectFolder,
-                    onValueChange = {
-                        projectFolder = it
-                        if (pickedUri != null && it != formatPickedTreePath(pickedUri!!)) {
-                            pickedUri = null
-                        }
-                    },
-                    label = { Text("Project folder (optional)") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("new_session_folder_input")
-                )
-
-                OutlinedTextField(
-                    value = projectName,
-                    onValueChange = { projectName = it },
-                    label = { Text("Project name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("new_session_project_name_input")
-                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -267,7 +434,8 @@ fun NewSessionDialog(
                                 pickedUri,
                                 projectName.trim(),
                                 copySourceFolder.trim(),
-                                copyWhat.trim()
+                                copyWhat.trim(),
+                                createReadme
                             )
                         },
                         modifier = Modifier.testTag("new_session_start")

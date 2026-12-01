@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.PrimaryButton
@@ -93,6 +94,7 @@ fun ProjectsScreen(
     var deleteWithFiles by remember { mutableStateOf(false) }
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val zipPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -108,6 +110,9 @@ fun ProjectsScreen(
                 },
                 onError = { err ->
                     zipExtractionProgress = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(err)
+                    }
                 }
             )
         }
@@ -287,6 +292,7 @@ fun ProjectsScreen(
                             ) {
                                 ProjectCard(
                                     project = project,
+                                    sessionCount = uiState.sessionCountsByProjectId[project.id] ?: 0,
                                     onClick = { onOpenProjectBrowser(project.id) },
                                     onStartSession = {
                                         viewModel.startSessionForProject(project, onOpenSession)
@@ -575,20 +581,12 @@ private fun CreateProjectDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Project name") },
+                    label = { Text("Name") },
                     placeholder = { Text("e.g. MyMobileApp") },
                     singleLine = true,
                     isError = nameError != null,
-                    supportingText = {
-                        if (nameError != null) {
-                            Text(nameError, color = MaterialTheme.colorScheme.error)
-                        } else {
-                            Text(
-                                text = if (pickedUri != null) "Folder: SAF custom folder selected" else "Path: $defaultPath",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    supportingText = nameError?.let { err ->
+                        { Text(err, color = MaterialTheme.colorScheme.error) }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -621,15 +619,41 @@ private fun CreateProjectDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                SecondaryButton(
-                    text = if (pickedUri == null) "Use Custom Folder (SAF optional)" else "Custom SAF Folder Selected ✓",
-                    onClick = { folderPicker.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "create_project_pick_folder",
-                    leadingIcon = {
-                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Location",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (pickedUri != null) "Custom folder selected (SAF)" else defaultPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(
+                            onClick = { folderPicker.launch(null) },
+                            modifier = Modifier.testTag("create_project_pick_folder")
+                        ) {
+                            Text(if (pickedUri == null) "Choose another folder" else "Change")
+                        }
                     }
-                )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

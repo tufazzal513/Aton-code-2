@@ -44,8 +44,13 @@ class AndroidShellBackend(
         override fun writeStdin(input: String): Boolean {
             if (!process.isAlive) return false
             return try {
+                if (input == "\u0004") {
+                    writer.close()
+                    return true
+                }
                 writer.write(input)
-                if (!input.endsWith("\n")) {
+                val isControlOnly = input.length == 1 && input[0].code < 32 && input != "\n" && input != "\r"
+                if (!isControlOnly && !input.endsWith("\n")) {
                     writer.newLine()
                 }
                 writer.flush()
@@ -189,7 +194,7 @@ class AndroidShellBackend(
         val pb = ProcessBuilder(shellFile.absolutePath, "-c", command.rawCommand)
         pb.directory(validatedWorkingDir)
         pb.redirectErrorStream(false)
-        sanitizeEnvironment(pb.environment(), validatedWorkingDir)
+        sanitizeEnvironment(pb.environment(), validatedWorkingDir, command.environmentOverrides)
 
         val startedAt = System.currentTimeMillis()
         val process: Process = try {
@@ -392,7 +397,11 @@ class AndroidShellBackend(
         }.getOrNull()
     }
 
-    private fun sanitizeEnvironment(env: MutableMap<String, String>, workingDir: File) {
+    private fun sanitizeEnvironment(
+        env: MutableMap<String, String>,
+        workingDir: File,
+        sessionOverrides: Map<String, String> = emptyMap()
+    ) {
         val sensitiveKeyNeedles = listOf("KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD", "AUTH", "CREDENTIAL", "GEMINI", "OPENAI", "ANTHROPIC")
         val keysToRemove = env.keys.filter { key ->
             val upper = key.uppercase()
@@ -406,6 +415,12 @@ class AndroidShellBackend(
         if (!tmp.exists()) runCatching { tmp.mkdirs() }
         if (tmp.exists() && tmp.isDirectory) {
             env["TMPDIR"] = tmp.absolutePath
+        }
+        sessionOverrides.forEach { (k, v) ->
+            val upper = k.uppercase()
+            if (sensitiveKeyNeedles.none { upper.contains(it) }) {
+                env[k] = v
+            }
         }
     }
 }

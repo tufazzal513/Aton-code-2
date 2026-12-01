@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -690,7 +691,8 @@ class OpenAiCompatibleAdapter(
         val input = obj["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: obj["input_tokens"]?.jsonPrimitive?.intOrNull ?: return null
         val output = obj["completion_tokens"]?.jsonPrimitive?.intOrNull ?: obj["output_tokens"]?.jsonPrimitive?.intOrNull ?: 0
         val total = obj["total_tokens"]?.jsonPrimitive?.intOrNull ?: (input + output)
-        return TokenUsage(input, output, total, modelId, providerId)
+        val cost = obj["cost"]?.jsonPrimitive?.doubleOrNull ?: obj["total_cost"]?.jsonPrimitive?.doubleOrNull
+        return TokenUsage(input, output, total, modelId, providerId, costUsd = cost)
     }
 
     private data class MutableToolCall(

@@ -17,11 +17,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Stop
@@ -62,6 +66,7 @@ fun ChatComposer(
     attachmentWarning: String?,
     fallbackNotice: String?,
     commands: List<CustomCommandEntity>,
+    projectFiles: List<String> = emptyList(),
     onPickImage: () -> Unit,
     onOpenCopyFromProject: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -226,6 +231,74 @@ fun ChatComposer(
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // @ file mention searchable popup
+            val activeMention = remember(inputText) { extractActiveAtMention(inputText) }
+            if (activeMention != null && projectFiles.isNotEmpty()) {
+                val q = activeMention.second
+                val matchedFiles = remember(projectFiles, q) {
+                    if (q.isBlank()) {
+                        projectFiles.take(10)
+                    } else {
+                        val lower = q.lowercase()
+                        projectFiles
+                            .filter { it.lowercase().contains(lower) }
+                            .sortedWith(
+                                compareByDescending<String> {
+                                    it.substringAfterLast('/').lowercase().startsWith(lower)
+                                }.thenBy { it.length }.thenBy { it }
+                            )
+                            .take(10)
+                    }
+                }
+                if (matchedFiles.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                            .testTag("at_mention_popup"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, atonColors.subtleBorder)
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                        ) {
+                            itemsIndexed(matchedFiles) { index, path ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            val prefix = inputText.substring(0, activeMention.first)
+                                            onInputChange("$prefix@$path ")
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                        .testTag("at_mention_option_$index"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = path,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -418,4 +491,13 @@ private fun NoticeBanner(
             }
         }
     }
+}
+
+private fun extractActiveAtMention(input: String): Pair<Int, String>? {
+    val atIdx = input.lastIndexOf('@')
+    if (atIdx < 0) return null
+    if (atIdx > 0 && !input[atIdx - 1].isWhitespace()) return null
+    val token = input.substring(atIdx + 1)
+    if (token.any { it.isWhitespace() }) return null
+    return atIdx to token
 }

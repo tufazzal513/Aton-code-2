@@ -391,6 +391,7 @@ fun ProviderCard(
 fun ProjectCard(
     project: ProjectEntity,
     onClick: () -> Unit,
+    sessionCount: Int = 0,
     onStartSession: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -469,6 +470,10 @@ fun ProjectCard(
                 )
                 val metaText = buildString {
                     if (project.fileCount > 0) append("${project.fileCount} files")
+                    if (sessionCount > 0) {
+                        if (isNotEmpty()) append(" • ")
+                        append(if (sessionCount == 1) "1 session" else "$sessionCount sessions")
+                    }
                     if (relativeTime.isNotBlank()) {
                         if (isNotEmpty()) append(" • ")
                         append(relativeTime)

@@ -159,18 +159,15 @@ object ProjectConfigLoader {
     suspend fun loadPermissionRules(storage: ProjectStorageOperations?): List<PermissionRuleEntity> {
         if (storage == null) return emptyList()
         return runCatching {
-            val atonRules = storage.readFile("aton.json").getOrNull()
-                ?.takeIf { !it.isBinary && !it.isTooLarge }
-                ?.content
-                ?.let { parsePermissionRulesJson(it) }
-                .orEmpty()
-            if (atonRules.isNotEmpty()) return@runCatching atonRules
-
-            storage.readFile("opencode.json").getOrNull()
-                ?.takeIf { !it.isBinary && !it.isTooLarge }
-                ?.content
-                ?.let { parsePermissionRulesJson(it) }
-                .orEmpty()
+            for (candidate in listOf("aton.json", ".aton/aton.json", "opencode.json")) {
+                val rules = storage.readFile(candidate).getOrNull()
+                    ?.takeIf { !it.isBinary && !it.isTooLarge }
+                    ?.content
+                    ?.let { parsePermissionRulesJson(it) }
+                    .orEmpty()
+                if (rules.isNotEmpty()) return@runCatching rules
+            }
+            emptyList()
         }.getOrDefault(emptyList())
     }
 

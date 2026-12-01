@@ -355,12 +355,18 @@ class AgentLoopController(
                         currentKey?.let { k -> store.upsertApiKeyMetadata(keySelectionManager.applySuccessMetadata(k)) }
                         store.upsertProvider(activeProvider.copy(connectionStatus = ConnectionStatus.CONNECTED.name, lastTestedAt = System.currentTimeMillis()))
                         turnUsage?.let { u ->
+                            val combinedCost = when {
+                                totalUsage.costUsd != null || u.costUsd != null ->
+                                    (totalUsage.costUsd ?: 0.0) + (u.costUsd ?: 0.0)
+                                else -> null
+                            }
                             totalUsage = TokenUsage(
                                 inputTokens = totalUsage.inputTokens + u.inputTokens,
                                 outputTokens = totalUsage.outputTokens + u.outputTokens,
                                 totalTokens = totalUsage.totalTokens + u.totalTokens,
                                 modelId = u.modelId,
-                                providerId = u.providerId
+                                providerId = u.providerId,
+                                costUsd = combinedCost
                             )
                             store.recordSessionTokenUsage(context.sessionId, u.inputTokens, u.outputTokens, u.totalTokens)
                         }

@@ -9,9 +9,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -19,15 +23,19 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -72,12 +80,23 @@ private data class TopLevelTab(
     val testTag: String
 )
 
-// hidden: not in reference UI (bottom navigation & Projects tab removed from UI)
 private val TopLevelTabs = listOf(
     TopLevelTab(SessionsRoute, "Sessions", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_sessions"),
-    // hidden: not in reference UI
+    TopLevelTab(ProjectsRoute, "Projects", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_projects"),
+    TopLevelTab(TerminalRoute(), "Terminal", Icons.Rounded.Terminal, Icons.Outlined.Terminal, "nav_terminal"),
     TopLevelTab(SettingsRoute, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 )
+
+private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
+    if (destination == null) return route == SessionsRoute
+    return when (route) {
+        SessionsRoute -> destination.hasRoute<SessionsRoute>()
+        ProjectsRoute -> destination.hasRoute<ProjectsRoute>()
+        is TerminalRoute -> destination.hasRoute<TerminalRoute>()
+        SettingsRoute -> destination.hasRoute<SettingsRoute>()
+        else -> false
+    }
+}
 
 @Composable
 fun AtonNavHost(
@@ -88,9 +107,21 @@ fun AtonNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
 
+    val agentStates by container.repository.agentRunManager.agentStates.collectAsStateWithLifecycle()
+    val activeBackgroundTasks by container.repository.activeBackgroundTasks
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val runningAgentCount = remember(agentStates, activeBackgroundTasks) {
+        val activeSessions = agentStates.filterValues { it.isRunning }.keys +
+            activeBackgroundTasks
+                .filter { it.status == com.atoncode.app.core.database.BackgroundTaskStatus.RUNNING && it.sessionId.isNotBlank() }
+                .map { it.sessionId }
+        activeSessions.size
+    }
+
     val isTopLevel = currentDest == null ||
         currentDest.hasRoute<SessionsRoute>() ||
         currentDest.hasRoute<ProjectsRoute>() ||
+        currentDest.hasRoute<TerminalRoute>() ||
         currentDest.hasRoute<SettingsRoute>()
 
     fun navigateTopLevel(route: Any) {
@@ -108,15 +139,88 @@ fun AtonNavHost(
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
-            // hidden: not in reference UI (bottom NavigationBar removed)
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (isTopLevel && !useRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 2.dp
+                    ) {
+                        TopLevelTabs.forEach { tab ->
+                            val selected = isTabSelected(currentDest, tab.route)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(tab.route) },
+                                icon = {
+                                    val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                    if (tab.route == SessionsRoute && runningAgentCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
+                                                    Text(runningAgentCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Icon(iconVector, contentDescription = tab.label)
+                                        }
+                                    } else {
+                                        Icon(iconVector, contentDescription = tab.label)
+                                    }
+                                },
+                                label = { Text(tab.label, maxLines = 1) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                ),
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+            }
         ) { innerPadding ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                // hidden: not in reference UI (NavigationRail removed)
+                if (isTopLevel && useRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        TopLevelTabs.forEach { tab ->
+                            val selected = isTabSelected(currentDest, tab.route)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(tab.route) },
+                                icon = {
+                                    val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                    if (tab.route == SessionsRoute && runningAgentCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
+                                                    Text(runningAgentCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Icon(iconVector, contentDescription = tab.label)
+                                        }
+                                    } else {
+                                        Icon(iconVector, contentDescription = tab.label)
+                                    }
+                                },
+                                label = { Text(tab.label, maxLines = 1) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                ),
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
 
                 NavHost(
                     navController = navController,
@@ -252,10 +356,24 @@ fun AtonNavHost(
                         SessionDetailScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
+                            onOpenSession = { newSessionId ->
+                                navController.navigate(SessionDetailRoute(newSessionId)) {
+                                    popUpTo(SessionDetailRoute(route.sessionId)) { inclusive = true }
+                                }
+                            },
                             onOpenProviders = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
                             onOpenTerminal = { projectId ->
                                 navController.navigate(TerminalRoute(projectId = projectId))
+                            },
+                            onRunInTerminal = { projectId, cmd, cwd ->
+                                navController.navigate(
+                                    TerminalRoute(
+                                        projectId = projectId,
+                                        workingDirectory = cwd,
+                                        initialCommand = cmd
+                                    )
+                                )
                             }
                         )
                     }
@@ -266,7 +384,8 @@ fun AtonNavHost(
                             factory = ProjectBrowserViewModel.Factory(
                                 route.projectId,
                                 container.repository,
-                                container.projectFileManager
+                                container.projectFileManager,
+                                container.preferencesRepository
                             )
                         )
                         ProjectBrowserScreen(
@@ -274,6 +393,9 @@ fun AtonNavHost(
                             onBack = { navController.popBackStack() },
                             onOpenProjectInfo = { projectId ->
                                 navController.navigate(ProjectInfoRoute(projectId))
+                            },
+                            onOpenSession = { sessionId ->
+                                navController.navigate(SessionDetailRoute(sessionId))
                             },
                             onOpenTerminal = { projectId ->
                                 navController.navigate(TerminalRoute(projectId = projectId))
@@ -289,12 +411,20 @@ fun AtonNavHost(
                                 initialSessionId = route.sessionId,
                                 initialWorkingDirectory = route.workingDirectory,
                                 repository = container.repository,
-                                preferencesRepository = container.preferencesRepository
+                                preferencesRepository = container.preferencesRepository,
+                                initialCommand = route.initialCommand
                             )
                         )
                         TerminalScreen(
                             viewModel = vm,
-                            onBack = { navController.popBackStack() }
+                            showBackButton = route.projectId != null ||
+                                route.workingDirectory != null ||
+                                route.initialCommand != null,
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navigateTopLevel(SessionsRoute)
+                                }
+                            }
                         )
                     }
 

@@ -28,6 +28,7 @@ data class ProjectsUiState(
     val allProjects: List<ProjectEntity> = emptyList(),
     val recentProjects: List<ProjectEntity> = emptyList(),
     val filteredProjects: List<ProjectEntity> = emptyList(),
+    val sessionCountsByProjectId: Map<String, Int> = emptyMap(),
     val searchQuery: String = ""
 )
 
@@ -41,8 +42,13 @@ class ProjectsViewModel(
 
     val uiState: StateFlow<ProjectsUiState> = combine(
         repository.projects,
+        repository.sessions,
         searchQuery
-    ) { projects, query ->
+    ) { projects, sessions, query ->
+        val sessionCounts = sessions
+            .mapNotNull { it.projectId }
+            .groupingBy { it }
+            .eachCount()
         val filtered = if (query.isBlank()) projects else {
             val q = query.trim().lowercase()
             projects.filter {
@@ -56,6 +62,7 @@ class ProjectsViewModel(
             allProjects = projects,
             recentProjects = projects.take(5),
             filteredProjects = filtered,
+            sessionCountsByProjectId = sessionCounts,
             searchQuery = query
         )
     }.stateIn(
@@ -99,6 +106,11 @@ class ProjectsViewModel(
                             description = description,
                             template = template,
                             createReadme = createReadme
+                        )
+                        com.atoncode.app.core.files.ProjectWorkspaceManager.ensureAtonMetadataStructure(
+                            storage = storage,
+                            projectName = proj.name,
+                            template = template
                         )
                     }
                 }
@@ -344,6 +356,7 @@ data class ProjectBrowserUiState(
     val totalSizeBytes: Long = 0L,
     val gitBranch: String? = null,
     val hasMoreFiles: Boolean = false,
+    val indexLimit: Int = com.atoncode.app.core.files.ProjectWorkspaceManager.DEFAULT_INDEX_LIMIT,
     val selectedTab: Int = 0
 )
 
@@ -400,20 +413,29 @@ class ProjectBrowserViewModel(
         indexProject(newProjectId)
     }
 
-    private fun indexProject(projectId: String) {
+    private fun indexProject(
+        projectId: String,
+        limit: Int = _uiState.value.indexLimit
+    ) {
         viewModelScope.launch {
-            val summary = repository.indexProjectStats(projectId)
+            val summary = repository.indexProjectStats(projectId, limit = limit)
             if (summary != null) {
                 _uiState.update {
                     it.copy(
                         totalIndexedCount = summary.totalIndexedCount,
                         totalSizeBytes = summary.totalSizeBytes,
                         gitBranch = summary.gitBranch,
-                        hasMoreFiles = summary.hasMore
+                        hasMoreFiles = summary.hasMore,
+                        indexLimit = limit
                     )
                 }
             }
         }
+    }
+
+    fun loadMoreFiles() {
+        val nextLimit = _uiState.value.indexLimit + com.atoncode.app.core.files.ProjectWorkspaceManager.DEFAULT_INDEX_LIMIT
+        indexProject(_uiState.value.activeProjectId, limit = nextLimit)
     }
 
     fun regrantPermission(newUri: Uri) {
@@ -731,6 +753,50 @@ class ProjectBrowserViewModel(
             repository.deleteProject(_uiState.value.activeProjectId, deleteFiles)
             onDeleted()
         }
+    }
+
+    fun prepareShareFile(node: FileNode, onReady: (android.content.Intent) -> Unit) {
+        if (node.isDirectory) return
+        val proj = _uiState.value.project ?: return
+        viewModelScope.launch {
+            runCatching {
+                val safeSegments = com.atoncode.app.core.files.PathSanitizer.sanitizeRelativePath(node.relativePath)
+                    ?: error("Invalid file path")
+                val localRoot = proj.displayPath.takeIf { it.isNotBlank() && proj.treeUri.isBlank() }
+                val shareUri = if (localRoot != null) {
+                    val file = java.io.File(localRoot, safeSegments.joinToString("/"))
+                    require(file.exists() && file.isFile) { "File not found on disk" }
+                    fileManager.getShareableUriForLocalFile(file)
+                } else {
+                    val uri = runCatching { android.net.Uri.parse(node.uriString) }.getOrNull()
+                    if (uri != null && uri.scheme == "content") {
+                        uri
+                    } else {
+                        val storage = repository.resolveProjectStorage(proj.id) ?: error("Storage unavailable")
+                        val read = storage.readFile(node.relativePath).getOrThrow()
+                        val cacheDir = java.io.File(fileManager.getAppCacheDir(), "shared_files").apply { mkdirs() }
+                        val tempFile = java.io.File(cacheDir, node.name.ifBlank { "shared.txt" })
+                        tempFile.writeText(read.content)
+                        fileManager.getShareableUriForLocalFile(tempFile)
+                    }
+                }
+                val mime = java.net.URLConnection.guessContentTypeFromName(node.name) ?: "text/plain"
+                android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(android.content.Intent.EXTRA_STREAM, shareUri)
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, node.name)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }.onSuccess { intent ->
+                onReady(intent)
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusMessage = err.message ?: "Unable to share file") }
+            }
+        }
+    }
+
+    fun reportStatus(message: String) {
+        _uiState.update { it.copy(statusMessage = message) }
     }
 
     fun clearStatusMessage() {

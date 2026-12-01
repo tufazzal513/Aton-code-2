@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 
 private enum class ActiveSettingsDialog {
-    AGENT, DEFAULT_MODEL, DIAGNOSTICS, WEB_SEARCH, MCP, PERMISSIONS, TERMINAL,
+    AGENT, WEB_SEARCH, MCP, PERMISSIONS, TERMINAL,
     BACKGROUND_TASKS, CLEAR_HISTORY, PRIVACY, LICENSES
 }
 
@@ -818,36 +818,6 @@ fun SettingsScreen(
                 viewModel.setMaxIterations(iters)
                 viewModel.setContextCompactionLimit(ctx)
             }
-        )
-        ActiveSettingsDialog.DEFAULT_MODEL -> DefaultModelDialog(
-            providers = uiState.providers,
-            currentProviderId = prefs.defaultProviderId,
-            currentModelId = prefs.defaultModelId,
-            onDismiss = { activeDialog = null },
-            onSave = viewModel::setDefaultProviderAndModel
-        )
-        ActiveSettingsDialog.DIAGNOSTICS -> AlertDialog(
-            onDismissRequest = { activeDialog = null },
-            title = { Text("Provider Diagnostics") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (uiState.providerConnections.isEmpty()) {
-                        Text(
-                            "No connection tests have been run yet. Tap Test Connection in Settings or inside a provider detail screen.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    } else {
-                        uiState.providerConnections.forEach { conn ->
-                            val name = uiState.providers.firstOrNull { it.id == conn.providerId }?.name ?: conn.providerId
-                            Text(
-                                text = "$name (${conn.status}${conn.latencyMs?.let { ", ${it}ms" } ?: ""}): ${conn.diagnosticMessage}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close") } }
         )
         ActiveSettingsDialog.WEB_SEARCH -> WebSearchConfigDialog(
             prefs = prefs,

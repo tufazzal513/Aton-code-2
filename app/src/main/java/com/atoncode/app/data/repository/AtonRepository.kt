@@ -334,6 +334,53 @@ class AtonRepository(
         chatRepository.deleteMessage(sessionId, messageId)
     }
 
+    suspend fun restoreCheckpoint(
+        sessionId: String,
+        changeIdsDescending: List<String>,
+        clearSessionAfterTimestamp: Long? = null
+    ): Result<com.atoncode.app.core.agent.RollbackReport> = withContext(Dispatchers.IO) {
+        runCatching {
+            val session = db.sessionDao().getById(sessionId) ?: error("Session not found.")
+            val projectId = session.projectId ?: error("No project attached to this session.")
+            val storage = resolveProjectStorage(projectId) ?: error("Project folder permission is unavailable.")
+
+            val results = mutableListOf<com.atoncode.app.core.agent.UndoResult>()
+            var succeeded = 0
+            var conflicts = 0
+            var failed = 0
+            for (changeId in changeIdsDescending) {
+                when (val res = agentRunManager.undoManager.undoChange(changeId, storage)) {
+                    is com.atoncode.app.core.agent.UndoResult.Success -> {
+                        succeeded++
+                        results.add(res)
+                    }
+                    is com.atoncode.app.core.agent.UndoResult.Conflict -> {
+                        conflicts++
+                        results.add(res)
+                    }
+                    is com.atoncode.app.core.agent.UndoResult.Failure -> {
+                        failed++
+                        results.add(res)
+                    }
+                }
+            }
+            if (clearSessionAfterTimestamp != null && conflicts == 0 && failed == 0) {
+                db.messageDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
+                db.toolExecutionDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
+                db.agentTaskDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
+                db.fileChangeDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
+            }
+            com.atoncode.app.core.agent.RollbackReport(
+                taskId = "checkpoint",
+                totalAttempted = changeIdsDescending.size,
+                succeededCount = succeeded,
+                conflictCount = conflicts,
+                failedCount = failed,
+                results = results
+            )
+        }
+    }
+
     suspend fun summarizeOlderContext(
         sessionId: String,
         keepRecentCount: Int = 6,
@@ -386,7 +433,8 @@ class AtonRepository(
 
     suspend fun registerNamedProject(
         displayPath: String,
-        customName: String
+        customName: String,
+        createReadme: Boolean = true
     ): ProjectEntity? {
         val cleanPath = displayPath.trim()
         val cleanName = customName.trim().ifBlank {
@@ -410,8 +458,12 @@ class AtonRepository(
             return updated
         }
 
+        if (cleanPath.isBlank()) {
+            return createLocalWorkspaceProject(name = cleanName, createReadme = createReadme)
+        }
+
         val resolvedName = cleanName.ifBlank { "Project" }
-        val resolvedPath = cleanPath.ifBlank { "~/$resolvedName" }
+        val resolvedPath = cleanPath
         val entity = ProjectEntity(
             id = UUID.randomUUID().toString(),
             name = resolvedName,
@@ -572,12 +624,29 @@ class AtonRepository(
         com.atoncode.app.core.files.ProjectWorkspaceManager.exportWorkspaceToZip(storage, outputStream)
     }
 
-    suspend fun indexProjectStats(projectId: String): com.atoncode.app.core.files.IndexedProjectSummary? = withContext(Dispatchers.IO) {
+    suspend fun indexProjectStats(
+        projectId: String,
+        limit: Int = com.atoncode.app.core.files.ProjectWorkspaceManager.DEFAULT_INDEX_LIMIT
+    ): com.atoncode.app.core.files.IndexedProjectSummary? = withContext(Dispatchers.IO) {
         val storage = resolveProjectStorage(projectId) ?: return@withContext null
-        val summary = com.atoncode.app.core.files.ProjectWorkspaceManager.indexProject(storage)
+        val summary = com.atoncode.app.core.files.ProjectWorkspaceManager.indexProject(storage, limit = limit)
         val now = System.currentTimeMillis()
         db.projectDao().updateProjectStats(projectId, summary.totalIndexedCount, now)
         summary
+    }
+
+    suspend fun listProjectRelativePaths(
+        projectId: String?,
+        limit: Int = 400
+    ): List<String> = withContext(Dispatchers.IO) {
+        if (projectId.isNullOrBlank()) return@withContext emptyList()
+        val storage = resolveProjectStorage(projectId) ?: return@withContext emptyList()
+        com.atoncode.app.core.files.ProjectWorkspaceManager.indexProject(storage, limit = limit)
+            .previewFiles
+            .asSequence()
+            .filterNot { it.isDirectory }
+            .map { it.relativePath }
+            .toList()
     }
 
     suspend fun getProject(projectId: String): ProjectEntity? = db.projectDao().getById(projectId)
@@ -1228,12 +1297,35 @@ class AtonRepository(
     )
 
     @Serializable
+    data class ClozedCustomProviderEntry(
+        val id: String,
+        val name: String,
+        val kind: String,
+        val api: String,
+        val models: List<String> = emptyList()
+    )
+
+    @Serializable
+    data class ClozedChainEntry(
+        val p: String,
+        val m: String
+    )
+
+    @Serializable
     data class ProvidersBackupPayload(
         val app: String = "ATON CODE",
+        val format: String = "clozed-providers",
         val version: Int = 1,
         val exportedAtMs: Long = System.currentTimeMillis(),
+        val active: String = "",
         val providers: List<ProviderBackupEntry> = emptyList(),
-        val fallbackOrder: List<FallbackModelTarget> = emptyList()
+        val fallbackOrder: List<FallbackModelTarget> = emptyList(),
+        val custom: List<ClozedCustomProviderEntry> = emptyList(),
+        val keys: Map<String, String> = emptyMap(),
+        val allKeys: Map<String, List<String>> = emptyMap(),
+        val enabled: Map<String, Boolean> = emptyMap(),
+        val chain: List<ClozedChainEntry> = emptyList(),
+        val autoSwitch: Boolean = true
     )
 
     data class ProviderImportResult(
@@ -1285,7 +1377,9 @@ class AtonRepository(
 
     suspend fun buildProvidersBackupJson(
         fallbackOrder: List<FallbackModelTarget>,
-        includeKeys: Boolean = false
+        includeKeys: Boolean = false,
+        activeProviderId: String = "",
+        autoSwitch: Boolean = true
     ): String = withContext(Dispatchers.IO) {
         buildBackupJsonInternal(
             allProviders = db.providerDao().observeAll().first(),
@@ -1293,7 +1387,9 @@ class AtonRepository(
             allModels = db.modelDao().observeAll().first(),
             keyStore = keyStore,
             fallbackOrder = fallbackOrder,
-            includeKeys = includeKeys
+            includeKeys = includeKeys,
+            activeProviderId = activeProviderId,
+            autoSwitch = autoSwitch
         )
     }
 
@@ -1451,13 +1547,14 @@ class AtonRepository(
             require(root is JsonObject) { "Backup JSON must be an object." }
 
             val declaredFormat = root["format"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            val hasProvidersArray = root["providers"] is JsonArray
+            val providersArr = root["providers"] as? JsonArray
+            val hasNonEmptyProvidersArray = providersArr != null && providersArr.isNotEmpty()
             val hasCustomArray = root["custom"] is JsonArray
 
             val detectedFormat = when {
-                declaredFormat.equals("clozed-providers", ignoreCase = true) ||
-                    (!hasProvidersArray && hasCustomArray) -> "clozed-providers"
-                hasProvidersArray -> "aton"
+                hasNonEmptyProvidersArray -> "aton"
+                declaredFormat.equals("clozed-providers", ignoreCase = true) || hasCustomArray -> "clozed-providers"
+                providersArr != null -> "aton"
                 declaredFormat.isNotBlank() -> declaredFormat
                 else -> "unknown"
             }
@@ -1495,10 +1592,19 @@ class AtonRepository(
                             apiKeys = dedupKeys
                         )
                     }
+                    val activePid = payload.active.trim().takeIf { ap ->
+                        ap.isNotEmpty() && providers.any { it.id == ap }
+                    }
+                    val activeModel = activePid?.let { pid ->
+                        providers.firstOrNull { it.id == pid }?.defaultModelId
+                    }
                     ParsedBackupPayload(
                         formatDetected = "aton",
                         providers = providers,
-                        fallbackOrder = payload.fallbackOrder
+                        fallbackOrder = payload.fallbackOrder,
+                        activeProviderId = activePid,
+                        activeModelId = activeModel,
+                        autoSwitch = root["autoSwitch"]?.jsonPrimitive?.booleanOrNull
                     )
                 }
 
@@ -1537,7 +1643,9 @@ class AtonRepository(
                         }
 
                         val rawModels = (item["models"] as? JsonArray)
-                            ?.mapNotNull { mEl -> mEl.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }
+                            ?.mapNotNull { mEl ->
+                                runCatching { mEl.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                            }
                             ?.distinct()
                             .orEmpty()
                         val chainModelForProvider = rawChainPairs.firstOrNull { it.first == id }?.second
@@ -1550,19 +1658,26 @@ class AtonRepository(
 
                         val keysFromAll = if (allKeysObj != null && allKeysObj.containsKey(id)) {
                             (allKeysObj[id] as? JsonArray)
-                                ?.mapNotNull { kEl -> kEl.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }
+                                ?.mapNotNull { kEl ->
+                                    runCatching { kEl.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                                }
                                 .orEmpty()
+                                .takeIf { it.isNotEmpty() }
                         } else {
                             null
                         }
                         val resolvedKeys = (keysFromAll ?: run {
                             when (val fallbackEl = keysObj?.get(id)) {
-                                is JsonArray -> fallbackEl.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }
-                                else -> listOfNotNull(fallbackEl?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
+                                is JsonArray -> fallbackEl.mapNotNull {
+                                    runCatching { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }.getOrNull()
+                                }
+                                else -> listOfNotNull(
+                                    runCatching { fallbackEl?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                                )
                             }
                         }).distinct()
 
-                        val isEnabled = enabledObj?.get(id)?.jsonPrimitive?.booleanOrNull ?: true
+                        val isEnabled = runCatching { enabledObj?.get(id)?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: true
                         val preset = ProviderCatalog.findPreset(id)
 
                         parsedProviders += ParsedBackupProvider(
@@ -1581,14 +1696,17 @@ class AtonRepository(
                         )
                     }
 
-                    val fallbackOrder = rawChainPairs.map { (p, m) ->
-                        FallbackModelTarget(
-                            providerId = p,
-                            providerName = nameById[p] ?: p,
-                            modelId = m
-                        )
-                    }
-                    val activeModel = activeProvider?.let { pid ->
+                    val fallbackOrder = rawChainPairs
+                        .filter { (p, _) -> p in nameById }
+                        .map { (p, m) ->
+                            FallbackModelTarget(
+                                providerId = p,
+                                providerName = nameById[p] ?: p,
+                                modelId = m
+                            )
+                        }
+                    val validActiveProvider = activeProvider?.takeIf { ap -> parsedProviders.any { it.id == ap } }
+                    val activeModel = validActiveProvider?.let { pid ->
                         parsedProviders.firstOrNull { it.id == pid }?.defaultModelId
                             ?: rawChainPairs.firstOrNull { it.first == pid }?.second
                     }
@@ -1597,7 +1715,7 @@ class AtonRepository(
                         formatDetected = "clozed-providers",
                         providers = parsedProviders,
                         fallbackOrder = fallbackOrder,
-                        activeProviderId = activeProvider?.takeIf { ap -> parsedProviders.any { it.id == ap } },
+                        activeProviderId = validActiveProvider,
                         activeModelId = activeModel,
                         autoSwitch = autoSwitch
                     )
@@ -1617,7 +1735,9 @@ class AtonRepository(
             allModels: List<ModelEntity>,
             keyStore: SecureKeyStore,
             fallbackOrder: List<FallbackModelTarget>,
-            includeKeys: Boolean
+            includeKeys: Boolean,
+            activeProviderId: String = "",
+            autoSwitch: Boolean = true
         ): String {
             val keysByProvider = allKeys.groupBy { it.providerId }
             val modelsByProvider = allModels.groupBy { it.providerId }
@@ -1626,14 +1746,40 @@ class AtonRepository(
                 val pKeys = keysByProvider[p.id].orEmpty()
                 pKeys.isNotEmpty() || p.isCustom || (p.isLocal && p.connectionStatus != ConnectionStatus.UNCONFIGURED.name)
             }
+            val customEntries = mutableListOf<ClozedCustomProviderEntry>()
+            val primaryKeyMap = linkedMapOf<String, String>()
+            val allKeysMap = linkedMapOf<String, List<String>>()
+            val enabledMap = linkedMapOf<String, Boolean>()
+
             val entries = connected.map { p ->
                 val pKeys = keysByProvider[p.id].orEmpty()
-                val pModels = modelsByProvider[p.id].orEmpty().map { it.modelId }.distinct()
+                    .sortedWith(compareByDescending<ApiKeyMetadataEntity> { it.isDefault }.thenBy { it.createdAt })
+                val pModels = (modelsByProvider[p.id].orEmpty().map { it.modelId } +
+                    listOf(p.defaultModelId, p.customModelId))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
                 val plainKeys = if (includeKeys) {
-                    pKeys.map { meta -> keyStore.retrieveSecret(meta.id) }.filter { it.isNotBlank() }
+                    pKeys.map { meta -> keyStore.retrieveSecret(meta.id).trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
                 } else {
                     emptyList()
                 }
+
+                customEntries += ClozedCustomProviderEntry(
+                    id = p.id,
+                    name = p.name,
+                    kind = if (p.protocol == ApiProtocol.ANTHROPIC_MESSAGES.name) "anthropic" else "openai",
+                    api = p.baseUrl,
+                    models = pModels
+                )
+                enabledMap[p.id] = p.isEnabled
+                if (includeKeys && plainKeys.isNotEmpty()) {
+                    primaryKeyMap[p.id] = plainKeys.first()
+                    allKeysMap[p.id] = plainKeys
+                }
+
                 ProviderBackupEntry(
                     id = p.id,
                     name = p.name,
@@ -1650,10 +1796,24 @@ class AtonRepository(
                     apiKeys = plainKeys
                 )
             }
+            val effectiveActive = activeProviderId.takeIf { id -> connected.any { it.id == id } }
+                ?: connected.firstOrNull { it.isEnabled }?.id
+                ?: connected.firstOrNull()?.id.orEmpty()
+            val chainEntries = fallbackOrder
+                .filter { target -> connected.any { it.id == target.providerId } && target.modelId.isNotBlank() }
+                .map { target -> ClozedChainEntry(p = target.providerId, m = target.modelId) }
+
             return companionBackupJson.encodeToString(
                 ProvidersBackupPayload(
+                    active = effectiveActive,
                     providers = entries,
-                    fallbackOrder = fallbackOrder
+                    fallbackOrder = fallbackOrder,
+                    custom = customEntries,
+                    keys = primaryKeyMap,
+                    allKeys = allKeysMap,
+                    enabled = enabledMap,
+                    chain = chainEntries,
+                    autoSwitch = autoSwitch
                 )
             )
         }

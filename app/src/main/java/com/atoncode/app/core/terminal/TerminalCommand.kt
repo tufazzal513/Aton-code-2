@@ -66,7 +66,8 @@ data class TerminalCommand(
     val maxOutputBytes: Int = 256 * 1024,
     val initiatedByAgent: Boolean = false,
     val agentSessionId: String? = null,
-    val agentTaskId: String? = null
+    val agentTaskId: String? = null,
+    val environmentOverrides: Map<String, String> = emptyMap()
 )
 
 data class TerminalPermissionEvaluation(

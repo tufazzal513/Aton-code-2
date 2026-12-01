@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.contentOrNull
+import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
@@ -57,6 +58,9 @@ import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolExecutionStatus
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 
 @Composable
 fun CodeBlock(
@@ -119,7 +123,9 @@ fun CodeBlock(
 @Composable
 fun ToolExecutionCard(
     execution: ToolExecutionEntity,
+    associatedFileChange: FileChangeEntity? = null,
     onAnswerQuestion: ((String) -> Unit)? = null,
+    onRunInTerminal: ((command: String, workingDirectory: String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -149,20 +155,54 @@ fun ToolExecutionCard(
     val statusIcon = if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
     val statusTint = if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error
 
+    val formattedArgs = remember(execution.argumentsJson) {
+        prettyPrintJsonOrRaw(execution.argumentsJson)
+    }
+    val shellCommandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
+        if (execution.toolName.equals("terminal_run_command", ignoreCase = true) ||
+            execution.toolName.equals("run_command", ignoreCase = true)
+        ) {
+            parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
+        } else {
+            null
+        }
+    }
+
+    val diffCounts = remember(associatedFileChange?.id, associatedFileChange?.diffText, associatedFileChange?.addedLines, associatedFileChange?.removedLines) {
+        val change = associatedFileChange
+        if (change == null) {
+            null
+        } else if (change.addedLines > 0 || change.removedLines > 0) {
+            change.addedLines to change.removedLines
+        } else {
+            val diffText = change.diffText
+            if (diffText.isBlank()) {
+                null
+            } else {
+                var added = 0
+                var removed = 0
+                diffText.lineSequence().forEach { line ->
+                    when {
+                        line.startsWith("+") && !line.startsWith("+++") -> added++
+                        line.startsWith("-") && !line.startsWith("---") -> removed++
+                    }
+                }
+                added to removed
+            }
+        }
+    }
+
     val displayToolName = remember(execution.toolName) {
         formatToolDisplayName(execution.toolName)
     }
 
-    val targetOrSummary = remember(execution.targetPath, execution.summary) {
+    val targetOrSummary = remember(execution.targetPath, execution.summary, shellCommandInfo) {
         when {
+            shellCommandInfo != null -> shellCommandInfo.first
             !execution.targetPath.isNullOrBlank() -> execution.targetPath
             execution.summary.isNotBlank() && execution.summary != execution.toolName -> execution.summary
             else -> ""
         }
-    }
-
-    val formattedArgs = remember(execution.argumentsJson) {
-        prettyPrintJsonOrRaw(execution.argumentsJson)
     }
 
     Surface(
@@ -189,12 +229,11 @@ fun ToolExecutionCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = displayToolName,
-                    fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.secondary
                 )
                 if (targetOrSummary.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = targetOrSummary,
                         style = MaterialTheme.typography.bodySmall,
@@ -206,6 +245,26 @@ fun ToolExecutionCard(
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
                 }
+                if (diffCounts != null && (diffCounts.first > 0 || diffCounts.second > 0)) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (diffCounts.first > 0) {
+                            Text(
+                                text = "+${diffCounts.first}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = atonColors.success
+                            )
+                        }
+                        if (diffCounts.second > 0) {
+                            Text(
+                                text = "-${diffCounts.second}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE57373)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = if (expanded) "Collapse" else "Expand",
@@ -219,6 +278,49 @@ fun ToolExecutionCard(
                     modifier = Modifier.padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val diffText = associatedFileChange?.diffText.orEmpty()
+                    if (diffText.isNotBlank()) {
+                        Text(
+                            text = "diff",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = atonColors.mutedText
+                        )
+                        val annotatedDiff = remember(diffText) {
+                            buildAnnotatedString {
+                                diffText.lines().take(120).forEach { line ->
+                                    val color = when {
+                                        line.startsWith("+") && !line.startsWith("+++") -> atonColors.success
+                                        line.startsWith("-") && !line.startsWith("---") -> Color(0xFFE57373)
+                                        line.startsWith("@@") -> atonColors.planAccent
+                                        else -> Color.Unspecified
+                                    }
+                                    if (color != Color.Unspecified) {
+                                        withStyle(SpanStyle(color = color)) { append(line) }
+                                    } else {
+                                        append(line)
+                                    }
+                                    append("\n")
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = atonColors.codeSurface,
+                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = annotatedDiff,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(10.dp)
+                            )
+                        }
+                    }
                     if (formattedArgs.isNotBlank() && formattedArgs != "{}") {
                         Text(
                             text = "input",
@@ -283,6 +385,20 @@ fun ToolExecutionCard(
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
+                    }
+                    if (shellCommandInfo != null && onRunInTerminal != null) {
+                        TextButton(
+                            onClick = { onRunInTerminal(shellCommandInfo.first, shellCommandInfo.second) },
+                            modifier = Modifier.testTag("run_in_terminal_button_${execution.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Terminal,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Run in terminal")
+                        }
                     }
                 }
             }
@@ -420,18 +536,20 @@ fun QuestionCard(
 }
 
 fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()) {
-    "read_file" -> "read"
-    "read_file_range" -> "read_range"
-    "write_file" -> "write"
-    "create_file" -> "create"
-    "replace_text" -> "replace"
-    "insert_text" -> "insert"
-    "delete_file" -> "delete"
-    "list_directory" -> "list_dir"
-    "list_project_files" -> "list_files"
-    "search_project_files" -> "search"
-    "find_text_in_files" -> "find"
-    "terminal_run_command" -> "shell"
+    "read_file" -> "Read"
+    "read_file_range" -> "Read"
+    "write_file" -> "Edited"
+    "create_file" -> "Created"
+    "replace_text" -> "Edited"
+    "insert_text" -> "Edited"
+    "delete_file" -> "Deleted"
+    "rename_file" -> "Renamed"
+    "list_directory" -> "Listed"
+    "list_project_files" -> "Listed"
+    "search_project_files" -> "Searched"
+    "find_text_in_files" -> "Searched"
+    "terminal_run_command" -> "Ran command"
+    "run_command" -> "Ran command"
     else -> toolName
 }
 
@@ -474,6 +592,21 @@ private fun parseQuestionArguments(raw: String): Pair<String, List<String>> {
         }
         question to optionsList
     }.getOrDefault("Question" to emptyList())
+}
+
+private fun parseShellCommandArguments(raw: String, fallbackDir: String?): Pair<String, String?>? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching {
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
+            ?: return@runCatching null
+        val cmd = (json["command"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
+            ?: return@runCatching null
+        if (cmd.isEmpty()) return@runCatching null
+        val dir = (json["workingDirectory"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: fallbackDir
+        cmd to dir
+    }.getOrNull()
 }
 
 @Composable

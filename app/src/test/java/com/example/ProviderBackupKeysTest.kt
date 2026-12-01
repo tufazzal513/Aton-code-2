@@ -191,5 +191,172 @@ class ProviderBackupKeysTest {
             addManualModelFn = { pid, mid, _ -> targetModels.add(pid to mid) }
         ).getOrThrow()
         assertEquals(1, targetKeyDao.getEnabledForProvider("openai").size)
+
+        // Verify exported JSON also contains clozed-providers fields cleanly
+        assertTrue(keylessJson.contains("\"format\": \"clozed-providers\""))
+        assertTrue(keylessJson.contains("\"custom\""))
+        assertTrue(keyedJson.contains("\"allKeys\""))
+    }
+
+    @Test
+    fun `imports clozed-providers 3 providers multiple keys chain active and ignores unknown ids`() = runBlocking {
+        val sampleJson = """
+            {
+              "format": "clozed-providers",
+              "version": 1,
+              "unknownTopField": "ignored",
+              "active": "custom-b",
+              "custom": [
+                {
+                  "id": "custom-a",
+                  "name": "coarena.ai",
+                  "kind": "openai",
+                  "api": "https://coarena.ai/api/v1",
+                  "models": ["m1", "m2"],
+                  "extra": 123
+                },
+                {
+                  "id": "custom-b",
+                  "name": "Claude Relay",
+                  "kind": "anthropic",
+                  "api": "https://claude.relay.example/v1",
+                  "models": ["claude-sonnet-4", "claude-haiku"]
+                },
+                {
+                  "id": "custom-c",
+                  "name": "Fallback Hub",
+                  "kind": "openai",
+                  "api": "https://hub.example/v1",
+                  "models": ["hub-fast", "hub-pro"]
+                }
+              ],
+              "keys": {
+                "custom-a": "FAKE_KEY_1",
+                "custom-c": "FAKE_C_ONLY",
+                "ghost-id": "SHOULD_IGNORE"
+              },
+              "allKeys": {
+                "custom-a": ["FAKE_KEY_1", "FAKE_KEY_2", "FAKE_KEY_1", "FAKE_KEY_3"],
+                "custom-b": ["FAKE_B_1", "FAKE_B_2"],
+                "ghost-id": ["GHOST_KEY"]
+              },
+              "enabled": {
+                "custom-a": true,
+                "custom-b": true,
+                "custom-c": false,
+                "ghost-id": true
+              },
+              "chain": [
+                {"p": "custom-a", "m": "m2"},
+                {"p": "ghost-id", "m": "ghost-model"},
+                {"p": "custom-c", "m": "hub-pro"}
+              ],
+              "autoSwitch": true
+            }
+        """.trimIndent()
+
+        val parsed = AtonRepository.parseBackupPayloadInternal(sampleJson)
+        assertEquals("clozed-providers", parsed.formatDetected)
+        assertEquals(3, parsed.providers.size)
+        assertEquals("custom-b", parsed.activeProviderId)
+        assertEquals("claude-sonnet-4", parsed.activeModelId)
+        assertEquals(true, parsed.autoSwitch)
+
+        // Ghost provider in chain was ignored
+        assertEquals(2, parsed.fallbackOrder.size)
+        assertEquals(FallbackModelTarget("custom-a", "coarena.ai", "m2"), parsed.fallbackOrder[0])
+        assertEquals(FallbackModelTarget("custom-c", "Fallback Hub", "hub-pro"), parsed.fallbackOrder[1])
+
+        val pA = parsed.providers[0]
+        assertEquals(ApiProtocol.OPENAI_CHAT_COMPLETIONS, pA.protocol)
+        assertEquals("m2", pA.defaultModelId) // chain model overrides first model
+        assertEquals(listOf("FAKE_KEY_1", "FAKE_KEY_2", "FAKE_KEY_3"), pA.apiKeys)
+        assertTrue(pA.isEnabled)
+
+        val pB = parsed.providers[1]
+        assertEquals(ApiProtocol.ANTHROPIC_MESSAGES, pB.protocol)
+        assertEquals("claude-sonnet-4", pB.defaultModelId)
+        assertEquals(listOf("FAKE_B_1", "FAKE_B_2"), pB.apiKeys)
+
+        val pC = parsed.providers[2]
+        assertEquals(listOf("FAKE_C_ONLY"), pC.apiKeys) // fell back to keys[id]
+        assertEquals("hub-pro", pC.defaultModelId)
+        assertFalse(pC.isEnabled)
+
+        val targetProviderDao = InMemoryProviderDao()
+        val targetKeyDao = InMemoryApiKeyMetadataDao()
+        val targetKeyStore = InMemorySecureKeyStore()
+        val importedModels = mutableListOf<Triple<String, String, Boolean>>()
+
+        suspend fun addKey(pid: String, label: String, rawKey: String, isDefault: Boolean) {
+            val id = UUID.randomUUID().toString()
+            targetKeyStore.storeSecret(id, rawKey)
+            targetKeyDao.upsert(
+                ApiKeyMetadataEntity(
+                    id = id,
+                    providerId = pid,
+                    label = label,
+                    maskedPreview = targetKeyStore.maskKey(rawKey),
+                    isEnabled = true,
+                    isDefault = isDefault
+                )
+            )
+        }
+
+        val (count, fallbackOrder) = AtonRepository.importBackupJsonInternal(
+            rawJson = sampleJson,
+            providerDao = targetProviderDao,
+            apiKeyDao = targetKeyDao,
+            keyStore = targetKeyStore,
+            addApiKeyFn = ::addKey,
+            addManualModelFn = { pid, mid, isDef -> importedModels.add(Triple(pid, mid, isDef)) }
+        ).getOrThrow()
+
+        assertEquals(3, count)
+        assertEquals(2, fallbackOrder.size)
+        assertEquals(6, targetKeyStore.secrets.size)
+        assertFalse(targetKeyStore.secrets.values.contains("GHOST_KEY"))
+
+        val keysForA = targetKeyDao.getEnabledForProvider("custom-a")
+        assertEquals(3, keysForA.size)
+        val primaryA = keysForA.first { it.isDefault }
+        assertEquals("FAKE_KEY_1", targetKeyStore.retrieveSecret(primaryA.id))
+
+        // Export back as dual format and verify stripping "providers" still parses as valid clozed-providers
+        val exportedWithKeys = AtonRepository.buildBackupJsonInternal(
+            allProviders = listOf(
+                targetProviderDao.getById("custom-a")!!,
+                targetProviderDao.getById("custom-b")!!,
+                targetProviderDao.getById("custom-c")!!
+            ),
+            allKeys = targetKeyDao.getEnabledForProvider("custom-a") +
+                targetKeyDao.getEnabledForProvider("custom-b") +
+                targetKeyDao.getEnabledForProvider("custom-c"),
+            allModels = importedModels.map { (pid, mid, isDef) ->
+                ModelEntity(
+                    id = "${pid}_$mid",
+                    providerId = pid,
+                    modelId = mid,
+                    displayName = mid,
+                    isCustom = true,
+                    isDefault = isDef
+                )
+            },
+            keyStore = targetKeyStore,
+            fallbackOrder = fallbackOrder,
+            includeKeys = true,
+            activeProviderId = "custom-b",
+            autoSwitch = true
+        )
+        val clozedOnlyJson = exportedWithKeys.replace("\"providers\":", "\"_ignored_providers\":")
+        val reparsedClozed = AtonRepository.parseBackupPayloadInternal(clozedOnlyJson)
+        assertEquals("clozed-providers", reparsedClozed.formatDetected)
+        assertEquals(3, reparsedClozed.providers.size)
+        assertEquals("custom-b", reparsedClozed.activeProviderId)
+        assertEquals(2, reparsedClozed.fallbackOrder.size)
+
+        // Empty format yields informative summary
+        val emptyResult = AtonRepository.ProviderImportResult(0, 0, 0, "clozed-providers")
+        assertEquals("No providers found in this file (format: clozed-providers)", emptyResult.formatSummaryMessage())
     }
 }

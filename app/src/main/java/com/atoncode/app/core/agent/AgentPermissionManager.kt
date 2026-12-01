@@ -215,6 +215,30 @@ class AgentPermissionManager(
                     reason = "Command execution is disabled until Phase 6."
                 )
             }
+            if (agentMode == AgentMode.PLAN) {
+                return PermissionEvaluation(
+                    outcome = PermissionCheckOutcome.DENY,
+                    category = category,
+                    reason = "Plan Mode is read-only and cannot execute mutating actions (${tool.name})."
+                )
+            }
+            val cmdCategoryRule = findEffectiveRule(combinedRules, PermissionCategory.EXECUTE_COMMANDS, projectId)
+            if (cmdCategoryRule?.decision == PermissionDecision.DENY.name) {
+                return PermissionEvaluation(
+                    outcome = PermissionCheckOutcome.DENY,
+                    category = category,
+                    reason = DENIED_BY_RULE_MESSAGE
+                )
+            }
+            if (cmdCategoryRule?.decision == PermissionDecision.ALWAYS_ALLOW.name &&
+                permissionMode != PermissionMode.ALLOW_READ_ONLY
+            ) {
+                return PermissionEvaluation(
+                    outcome = PermissionCheckOutcome.ALLOW,
+                    category = category,
+                    reason = "Command execution auto-approved by rule."
+                )
+            }
         }
 
         // 2. Plan Mode strictly forbids all file modifications, creations, renames, or deletions.
@@ -424,8 +448,8 @@ class AgentPermissionManager(
                 }
             }
             PermissionMode.ASK_EVERY_TIME -> {
-                if (!kind.isMutating && effectiveRule?.decision == PermissionDecision.ALWAYS_ALLOW.name) {
-                    PermissionEvaluation(PermissionCheckOutcome.ALLOW, category, "Read/search rule is set to Always Allow.")
+                if (effectiveRule?.decision == PermissionDecision.ALWAYS_ALLOW.name) {
+                    PermissionEvaluation(PermissionCheckOutcome.ALLOW, category, "${category.label} rule is set to Always Allow.")
                 } else {
                     PermissionEvaluation(
                         outcome = PermissionCheckOutcome.REQUIRE_APPROVAL,
@@ -562,7 +586,7 @@ class AgentPermissionManager(
                 reason = "${category.label} allowed under Full Project Access."
             )
             PermissionMode.ASK_EVERY_TIME -> {
-                if (!kind.isMutating && effectiveRule?.decision == PermissionDecision.ALWAYS_ALLOW.name) {
+                if (effectiveRule?.decision == PermissionDecision.ALWAYS_ALLOW.name) {
                     PermissionEvaluation(PermissionCheckOutcome.ALLOW, category, "${category.label} rule is Always Allow.")
                 } else {
                     PermissionEvaluation(
