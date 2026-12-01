@@ -113,7 +113,8 @@ fun ChatMessageItem(
     associatedFileChanges: List<FileChangeEntity> = emptyList(),
     fallbackNotices: List<String> = emptyList(),
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
-    onRunInTerminal: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onCopied: (String) -> Unit,
     onRetry: (() -> Unit)? = null,
     onContinue: (() -> Unit)? = null,
@@ -474,7 +475,8 @@ fun ChatMessageItem(
                             execution = toolExec,
                             associatedFileChange = matchingChange,
                             onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
-                            onRunInTerminal = onRunInTerminal
+                            onOpenInTermux = onOpenInTermux,
+                            onRerunTermuxCommand = onRerunTermuxCommand
                         )
                     }
 

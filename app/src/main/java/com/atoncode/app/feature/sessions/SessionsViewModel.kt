@@ -13,6 +13,9 @@ import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
+import com.atoncode.app.core.termux.TermuxAccessLevel
+import com.atoncode.app.core.termux.TermuxBridge
+import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
@@ -239,6 +242,18 @@ class SessionsViewModel(
     fun deleteSession(sessionId: String) {
         viewModelScope.launch {
             repository.deleteSession(sessionId)
+        }
+    }
+
+    val termuxBridge: TermuxBridge?
+        get() = repository.termuxBridge
+
+    suspend fun refreshTermuxStatus(probe: Boolean = true): TermuxEnvironmentStatus? =
+        repository.refreshTermuxStatus(workDir = null, probe = probe)
+
+    fun setTermuxAccessLevel(level: TermuxAccessLevel) {
+        viewModelScope.launch {
+            preferencesRepository.setTermuxAccessLevel(level)
         }
     }
 

@@ -47,6 +47,7 @@ class AgentRunManager(
     private val storageResolver: suspend (projectId: String) -> ProjectStorageOperations?,
     private val keySelectionManager: ApiKeySelectionManager = ApiKeySelectionManager(),
     private val terminalEngine: TerminalEngine? = null,
+    private val termuxGateway: TermuxAgentGateway? = null,
     private val skillRepository: SkillRepository? = null,
     private val webSearchRepository: WebSearchRepository? = null,
     private val mcpServerManager: McpServerManager? = null,
@@ -57,7 +58,10 @@ class AgentRunManager(
     private val projectSkillsProvider: suspend (String?) -> List<SkillEntity> = { emptyList() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
-    val toolRegistry = AgentToolRegistry(terminalEngine = terminalEngine)
+    val toolRegistry = AgentToolRegistry(
+        terminalEngine = terminalEngine,
+        termuxGateway = termuxGateway
+    )
     val permissionManager = AgentPermissionManager(
         rulesProvider = { store.getPermissionRules() },
         ruleSaver = { store.upsertPermissionRule(it) },

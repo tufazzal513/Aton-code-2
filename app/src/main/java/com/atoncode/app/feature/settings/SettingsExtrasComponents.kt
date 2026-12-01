@@ -88,6 +88,15 @@ import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.files.ProjectConfigLoader
 import com.atoncode.app.core.mcp.McpConnectionState
 import com.atoncode.app.core.mcp.McpRuntimeSnapshot
+import com.atoncode.app.core.termux.TermuxAccessLevel
+import com.atoncode.app.core.termux.TermuxBridge
+import com.atoncode.app.core.termux.TermuxCommandSpec
+import com.atoncode.app.core.termux.TermuxEnvironmentStatus
+import com.atoncode.app.core.termux.TermuxReleaseCheckResult
+import com.atoncode.app.core.termux.TermuxStatus
+import com.atoncode.app.core.termux.TermuxStrings
+import com.atoncode.app.core.ui.components.TermuxAccessLevelSelector
+import com.atoncode.app.core.ui.components.TermuxUpdateCard
 import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.preferences.UserPreferences
@@ -1443,9 +1452,12 @@ fun SkillSimpleDialog(
 @Composable
 fun AppearanceSectionCard(
     currentTheme: ThemeMode,
-    onSelectTheme: (ThemeMode) -> Unit
+    currentLanguage: String = "system",
+    onSelectTheme: (ThemeMode) -> Unit,
+    onSelectLanguage: (String) -> Unit = {}
 ) {
     val atonColors = LocalAtonColors.current
+    val languageOptions = remember { listOf("system" to "System", "en" to "English", "bn" to "বাংলা") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeadingText("Appearance")
         Surface(
@@ -1470,6 +1482,19 @@ fun AppearanceSectionCard(
                     onSelect = onSelectTheme,
                     testTagPrefix = "theme_segment"
                 )
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                Text(
+                    text = "Language",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SegmentedPillSelector(
+                    options = languageOptions.map { it.first },
+                    selectedOption = currentLanguage.takeIf { code -> languageOptions.any { it.first == code } } ?: "system",
+                    labelFor = { code -> languageOptions.firstOrNull { it.first == code }?.second ?: "System" },
+                    onSelect = onSelectLanguage,
+                    testTagPrefix = "language_segment"
+                )
             }
         }
     }
@@ -1478,11 +1503,29 @@ fun AppearanceSectionCard(
 @Composable
 fun ConnectionSectionCard(
     projectFolderPath: String,
-    onDisconnect: () -> Unit
+    onDisconnect: () -> Unit,
+    termuxConnected: Boolean = false,
+    termuxLastCheckedAt: Long = 0L,
+    termuxLastError: String = "",
+    termuxStatus: TermuxEnvironmentStatus? = null,
+    termuxRelease: TermuxReleaseCheckResult? = null,
+    termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
+    termuxAgentEnabled: Boolean = true,
+    appLanguage: String = "system",
+    isCheckingTermux: Boolean = false,
+    termuxBridge: TermuxBridge? = null,
+    onOpenTermuxWizard: () -> Unit = {},
+    onOpenTermuxApp: () -> Unit = {},
+    onDisconnectTermux: () -> Unit = {},
+    onCheckTermuxUpdate: () -> Unit = {},
+    onDismissTermuxRelease: () -> Unit = {},
+    onSelectTermuxAccessLevel: (TermuxAccessLevel) -> Unit = {},
+    onToggleTermuxAgentEnabled: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val atonColors = LocalAtonColors.current
+    val copy = remember(appLanguage) { TermuxStrings.copyFor(appLanguage) }
     var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
 
     val settingsLauncher = rememberLauncherForActivityResult(
@@ -1516,6 +1559,25 @@ fun ConnectionSectionCard(
                 }
             }
         }
+    }
+
+    fun openTermuxAppInfo() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${TermuxCommandSpec.TERMUX_PACKAGE_NAME}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openTermuxOverlaySettings() {
+        val primary = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${TermuxCommandSpec.TERMUX_PACKAGE_NAME}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(primary) }
+            .onFailure { runCatching { context.startActivity(fallback) } }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1614,6 +1676,210 @@ fun ConnectionSectionCard(
                     Text(
                         text = "Disconnect",
                         color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                // Termux integration block
+                val effectiveConnected = termuxStatus?.status == TermuxStatus.READY ||
+                    (termuxStatus == null && termuxConnected)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Terminal,
+                        contentDescription = "Termux",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Termux",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val meta = buildString {
+                            if (termuxStatus?.versionName != null) {
+                                append("${termuxStatus.versionName} • ${termuxStatus.installSource.label}")
+                            } else if (termuxLastCheckedAt > 0L) {
+                                append(if (effectiveConnected) "Ready" else termuxLastError.ifBlank { "Needs setup" })
+                            } else {
+                                append("External shell runner (Python, Git, Node, pkg)")
+                            }
+                        }
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (effectiveConnected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.testTag("settings_termux_status_badge")
+                    ) {
+                        Text(
+                            text = when {
+                                effectiveConnected -> "Connected"
+                                termuxStatus?.status == TermuxStatus.NOT_INSTALLED -> "Not installed"
+                                else -> "Setup needed"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (effectiveConnected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                if (termuxStatus?.playStoreWarning == true) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = copy.playStoreWarning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onOpenTermuxWizard,
+                        enabled = !isCheckingTermux,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_termux_connect_btn")
+                    ) {
+                        Text(if (isCheckingTermux) "Checking…" else "Connect / Re-check")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenTermuxApp,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_termux_open_btn")
+                    ) {
+                        Text("Open Termux")
+                    }
+                    OutlinedButton(
+                        onClick = onCheckTermuxUpdate,
+                        enabled = !isCheckingTermux,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_termux_update_btn")
+                    ) {
+                        Text("Check for update")
+                    }
+                    if (effectiveConnected || termuxLastCheckedAt > 0L) {
+                        OutlinedButton(
+                            onClick = onDisconnectTermux,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_termux_disconnect_btn")
+                        ) {
+                            Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                if (termuxRelease != null) {
+                    TermuxUpdateCard(
+                        release = termuxRelease,
+                        termuxBridge = termuxBridge,
+                        onDismiss = onDismissTermuxRelease
+                    )
+                }
+
+                Text(
+                    text = "Termux access level",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                TermuxAccessLevelSelector(
+                    selected = termuxAccessLevel,
+                    note = copy.accessEnforcementNote,
+                    onSelect = onSelectTermuxAccessLevel
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Run agent shell commands in Termux",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "When off, shell tools are disabled while native file read/edit tools still work.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = termuxAgentEnabled,
+                        onCheckedChange = onToggleTermuxAgentEnabled,
+                        modifier = Modifier.testTag("settings_termux_agent_switch")
+                    )
+                }
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                Text(
+                    text = "Termux background reliability checklist",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsItemRow(
+                        title = "Termux Battery: Unrestricted",
+                        subtitle = "App Info → Battery → Unrestricted (prevents Android killing long builds)",
+                        onClick = ::openTermuxAppInfo,
+                        testTag = "settings_termux_checklist_battery"
+                    )
+                    SettingsItemRow(
+                        title = "Termux Autostart",
+                        subtitle = "Enable Autostart in Termux App Info on Xiaomi/Oppo/Vivo/Samsung",
+                        onClick = ::openTermuxAppInfo,
+                        testTag = "settings_termux_checklist_autostart"
+                    )
+                    SettingsItemRow(
+                        title = "Termux Display over other apps",
+                        subtitle = "Required on Android 10+ so Termux sessions can launch reliably in background",
+                        onClick = ::openTermuxOverlaySettings,
+                        testTag = "settings_termux_checklist_overlay"
+                    )
+                    SettingsItemRow(
+                        title = "ATON All files access",
+                        subtitle = if (status.allFilesAccessGranted) "Granted ✓ (shared /storage/emulated/0 ready)" else "Tap to grant Manage All Files",
+                        showDivider = false,
+                        onClick = ::requestStorageAccess,
+                        testTag = "settings_termux_checklist_allfiles"
                     )
                 }
             }

@@ -35,10 +35,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -125,7 +128,8 @@ fun ToolExecutionCard(
     execution: ToolExecutionEntity,
     associatedFileChange: FileChangeEntity? = null,
     onAnswerQuestion: ((String) -> Unit)? = null,
-    onRunInTerminal: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -148,24 +152,47 @@ fun ToolExecutionCard(
         return
     }
 
+    val isRunningCmd = execution.status == ToolExecutionStatus.RUNNING_COMMAND.name
+    var liveElapsedSec by remember(execution.id, execution.status) {
+        mutableLongStateOf(((System.currentTimeMillis() - execution.createdAt).coerceAtLeast(0L)) / 1000L)
+    }
+    LaunchedEffect(execution.id, isRunningCmd) {
+        while (isRunningCmd) {
+            liveElapsedSec = ((System.currentTimeMillis() - execution.createdAt).coerceAtLeast(0L)) / 1000L
+            delay(1000L)
+        }
+    }
+
     val isSuccess = execution.status == ToolExecutionStatus.COMPLETED.name ||
         (execution.status != ToolExecutionStatus.FAILED.name && execution.errorMessage.isNullOrBlank())
 
     val atonColors = LocalAtonColors.current
-    val statusIcon = if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
-    val statusTint = if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error
+    val statusIcon = if (isRunningCmd) Icons.Rounded.HourglassTop else if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
+    val statusTint = if (isRunningCmd) MaterialTheme.colorScheme.primary else if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error
 
     val formattedArgs = remember(execution.argumentsJson) {
         prettyPrintJsonOrRaw(execution.argumentsJson)
     }
     val shellCommandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
-        if (execution.toolName.equals("terminal_run_command", ignoreCase = true) ||
+        if (execution.toolName.equals("termux_run", ignoreCase = true) ||
+            execution.toolName.equals("termux_update_packages", ignoreCase = true) ||
+            execution.toolName.equals("terminal_run_command", ignoreCase = true) ||
             execution.toolName.equals("run_command", ignoreCase = true)
         ) {
-            parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
+            if (execution.toolName.equals("termux_update_packages", ignoreCase = true)) {
+                "pkg upgrade -y" to execution.targetPath
+            } else {
+                parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
+            }
         } else {
             null
         }
+    }
+    val parsedExitCode = remember(execution.resultText) {
+        Regex("""Exit Code:\s*(-?\d+)""").find(execution.resultText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
+    val (parsedStdout, parsedStderr) = remember(execution.resultText) {
+        splitTermuxOutputStreams(execution.resultText)
     }
 
     val diffCounts = remember(associatedFileChange?.id, associatedFileChange?.diffText, associatedFileChange?.addedLines, associatedFileChange?.removedLines) {
@@ -245,7 +272,27 @@ fun ToolExecutionCard(
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
                 }
-                if (diffCounts != null && (diffCounts.first > 0 || diffCounts.second > 0)) {
+                if (isRunningCmd) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${liveElapsedSec}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (parsedExitCode != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (parsedExitCode == 0) atonColors.successContainer else MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = "Exit $parsedExitCode",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (parsedExitCode == 0) atonColors.success else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                } else if (diffCounts != null && (diffCounts.first > 0 || diffCounts.second > 0)) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (diffCounts.first > 0) {
@@ -347,7 +394,74 @@ fun ToolExecutionCard(
                         }
                     }
 
-                    if (execution.resultText.isNotBlank()) {
+                    if (parsedStdout != null || parsedStderr != null) {
+                        var showStdout by remember(execution.id) { mutableStateOf(true) }
+                        var showStderr by remember(execution.id) { mutableStateOf(!parsedStderr.isNullOrBlank()) }
+                        if (!parsedStdout.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showStdout = !showStdout },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("stdout", style = MaterialTheme.typography.labelSmall, color = atonColors.mutedText)
+                                Text(if (showStdout) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (showStdout) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = atonColors.codeSurface,
+                                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = parsedStdout,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(10.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (!parsedStderr.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showStderr = !showStderr },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("stderr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                Text(if (showStderr) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (showStderr) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = atonColors.codeSurface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = parsedStderr,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(10.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else if (execution.resultText.isNotBlank()) {
                         Text(
                             text = "output",
                             style = MaterialTheme.typography.labelSmall,
@@ -386,18 +500,39 @@ fun ToolExecutionCard(
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
-                    if (shellCommandInfo != null && onRunInTerminal != null) {
-                        TextButton(
-                            onClick = { onRunInTerminal(shellCommandInfo.first, shellCommandInfo.second) },
-                            modifier = Modifier.testTag("run_in_terminal_button_${execution.id}")
+                    if (shellCommandInfo != null && (onOpenInTermux != null || onRerunTermuxCommand != null)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Terminal,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Run in terminal")
+                            if (onRerunTermuxCommand != null) {
+                                TextButton(
+                                    onClick = { onRerunTermuxCommand(shellCommandInfo.first, shellCommandInfo.second) },
+                                    modifier = Modifier.testTag("rerun_termux_button_${execution.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Re-run")
+                                }
+                            }
+                            if (onOpenInTermux != null) {
+                                TextButton(
+                                    onClick = { onOpenInTermux(shellCommandInfo.first, shellCommandInfo.second) },
+                                    modifier = Modifier.testTag("open_in_termux_button_${execution.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Terminal,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Open in Termux")
+                                }
+                            }
                         }
                     }
                 }
@@ -550,7 +685,31 @@ fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()
     "find_text_in_files" -> "Searched"
     "terminal_run_command" -> "Ran command"
     "run_command" -> "Ran command"
+    "termux_run" -> "Ran in Termux"
+    "termux_logs" -> "Read Termux logs"
+    "termux_stop" -> "Stopped Termux process"
+    "termux_update_packages" -> "Updated Termux packages"
+    "termux_status" -> "Checked Termux"
+    "termux_connect" -> "Connect Termux"
+    "termux_open" -> "Opened Termux"
+    "termux_check_app_update" -> "Checked Termux update"
+    "android_permission_help" -> "Permission help"
     else -> toolName
+}
+
+private fun splitTermuxOutputStreams(raw: String): Pair<String?, String?> {
+    if (raw.isBlank() || ("[stdout]" !in raw && "[stderr]" !in raw)) return null to null
+    val stdoutIdx = raw.indexOf("[stdout]")
+    val stderrIdx = raw.indexOf("[stderr]")
+    val stdoutText = if (stdoutIdx >= 0) {
+        val after = raw.substring(stdoutIdx + "[stdout]".length)
+        val clipped = if (stderrIdx > stdoutIdx) after.substring(0, stderrIdx - (stdoutIdx + "[stdout]".length)) else after
+        clipped.trim().takeIf { it.isNotEmpty() }
+    } else null
+    val stderrText = if (stderrIdx >= 0) {
+        raw.substring(stderrIdx + "[stderr]".length).trim().takeIf { it.isNotEmpty() }
+    } else null
+    return stdoutText to stderrText
 }
 
 private fun prettyPrintJsonOrRaw(raw: String): String {

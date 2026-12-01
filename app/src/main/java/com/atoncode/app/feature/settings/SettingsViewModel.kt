@@ -19,6 +19,11 @@ import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.core.mcp.McpToolRegistry
 import com.atoncode.app.core.mcp.McpTransportType
+import com.atoncode.app.core.termux.TermuxAccessLevel
+import com.atoncode.app.core.termux.TermuxBridge
+import com.atoncode.app.core.termux.TermuxCommandSpec
+import com.atoncode.app.core.termux.TermuxEnvironmentStatus
+import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.data.preferences.UserPreferencesRepository
@@ -30,7 +35,6 @@ import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
-import com.atoncode.app.domain.model.TerminalApprovalMode
 import com.atoncode.app.domain.model.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,7 +65,12 @@ data class SettingsUiState(
     val importProgress: Pair<Int, Int>? = null,
     val statusMessage: String? = null,
     val webSearchTestStatus: String? = null,
-    val mcpInspectOutput: String? = null
+    val mcpInspectOutput: String? = null,
+    val termuxStatus: TermuxEnvironmentStatus? = null,
+    val termuxRelease: TermuxReleaseCheckResult? = null,
+    val isCheckingTermux: Boolean = false,
+    val isInstallingTermuxPkgs: Boolean = false,
+    val termuxPackageOutput: String? = null
 )
 
 class SettingsViewModel(
@@ -74,8 +83,14 @@ class SettingsViewModel(
     private val importProgressState = MutableStateFlow<Pair<Int, Int>?>(null)
     private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
     private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
+    private val termuxBundleState = MutableStateFlow(TermuxSettingsBundle())
 
     init {
+        viewModelScope.launch {
+            repository.refreshTermuxStatus(workDir = null, probe = false)?.let { st ->
+                termuxBundleState.value = termuxBundleState.value.copy(status = st)
+            }
+        }
         viewModelScope.launch {
             combine(
                 repository.activeProjectId,
@@ -121,13 +136,21 @@ class SettingsViewModel(
         Phase7RuntimeBundle(snaps, bgTasks, projects, inspectPair.first, inspectPair.second, fetchingId)
     }
 
+    private val extraMetaFlow = combine(
+        projectConfigState,
+        importProgressState,
+        termuxBundleState
+    ) { projCfg, importProgress, termuxBundle ->
+        Triple(projCfg, importProgress, termuxBundle)
+    }
+
     val uiState: StateFlow<SettingsUiState> = combine(
         configFlows,
         toolFlows,
         phase7RuntimeFlows,
-        projectConfigState,
-        importProgressState
-    ) { cfg, tools, p7, projCfg, importProgress ->
+        extraMetaFlow
+    ) { cfg, tools, p7, extra ->
+        val (projCfg, importProgress, termux) = extra
         SettingsUiState(
             preferences = cfg.prefs,
             providers = cfg.providers,
@@ -149,7 +172,12 @@ class SettingsViewModel(
             importProgress = importProgress,
             statusMessage = tools.statusMessage,
             webSearchTestStatus = p7.webSearchTestStatus,
-            mcpInspectOutput = p7.mcpInspectOutput
+            mcpInspectOutput = p7.mcpInspectOutput,
+            termuxStatus = termux.status,
+            termuxRelease = termux.release,
+            isCheckingTermux = termux.isChecking,
+            isInstallingTermuxPkgs = termux.isInstallingPkgs,
+            termuxPackageOutput = termux.packageOutput
         )
     }.stateIn(
         scope = viewModelScope,
@@ -159,6 +187,17 @@ class SettingsViewModel(
 
     val mcpToolRegistry: McpToolRegistry
         get() = repository.mcpServerManager.toolRegistry
+
+    val termuxBridge: TermuxBridge?
+        get() = repository.termuxBridge
+
+    private data class TermuxSettingsBundle(
+        val status: TermuxEnvironmentStatus? = null,
+        val release: TermuxReleaseCheckResult? = null,
+        val isChecking: Boolean = false,
+        val isInstallingPkgs: Boolean = false,
+        val packageOutput: String? = null
+    )
 
     fun hasNotificationPermission(): Boolean =
         repository.backgroundCoordinator?.hasNotificationPermission() ?: true
@@ -191,6 +230,84 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+    }
+
+    fun setAppLanguage(languageCode: String) {
+        viewModelScope.launch { preferencesRepository.setAppLanguage(languageCode) }
+    }
+
+    fun recheckTermux(probe: Boolean = true) {
+        viewModelScope.launch {
+            termuxBundleState.value = termuxBundleState.value.copy(isChecking = true)
+            val status = repository.refreshTermuxStatus(workDir = null, probe = probe)
+            termuxBundleState.value = termuxBundleState.value.copy(status = status, isChecking = false)
+        }
+    }
+
+    fun openTermuxApp() {
+        repository.termuxBridge?.openTermux()?.onFailure { err ->
+            asyncState.value = asyncState.value.copy(second = err.message ?: "Termux is not installed")
+        }
+    }
+
+    fun disconnectTermux() {
+        viewModelScope.launch {
+            preferencesRepository.clearTermuxConnection()
+            termuxBundleState.value = termuxBundleState.value.copy(status = null, release = null, packageOutput = null)
+            asyncState.value = asyncState.value.copy(second = "Termux disconnected from ATON")
+        }
+    }
+
+    fun setTermuxAccessLevel(level: TermuxAccessLevel) {
+        viewModelScope.launch {
+            preferencesRepository.setTermuxAccessLevel(level)
+        }
+    }
+
+    fun setTermuxAgentEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setTermuxAgentEnabled(enabled)
+        }
+    }
+
+    fun installDefaultTermuxPackages() {
+        val bridge = repository.termuxBridge ?: return
+        viewModelScope.launch {
+            termuxBundleState.value = termuxBundleState.value.copy(
+                isInstallingPkgs = true,
+                packageOutput = "Running ${TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD}…"
+            )
+            val res = bridge.run(
+                command = TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD,
+                workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+                background = true,
+                timeoutSec = 300
+            )
+            val msg = if (res.isSuccess) {
+                "Installed python, git and nodejs."
+            } else {
+                res.errorMessage ?: res.stderr.ifBlank { "Package install failed." }
+            }
+            val updatedStatus = repository.refreshTermuxStatus(workDir = null, probe = true)
+            termuxBundleState.value = termuxBundleState.value.copy(
+                status = updatedStatus,
+                isInstallingPkgs = false,
+                packageOutput = msg
+            )
+        }
+    }
+
+    fun checkForTermuxUpdate() {
+        val bridge = repository.termuxBridge ?: return
+        viewModelScope.launch {
+            termuxBundleState.value = termuxBundleState.value.copy(isChecking = true)
+            val release = bridge.checkForTermuxAppUpdate()
+            termuxBundleState.value = termuxBundleState.value.copy(release = release, isChecking = false)
+        }
+    }
+
+    fun dismissTermuxReleaseCheck() {
+        termuxBundleState.value = termuxBundleState.value.copy(release = null)
     }
 
     fun setDefaultAgentMode(mode: AgentMode) {
@@ -559,53 +676,6 @@ class SettingsViewModel(
             asyncState.value = asyncState.value.copy(second = "Workspace disconnected")
         }
     }
-
-    fun saveTerminalSettings(
-        defaultWorkingDir: String,
-        approvalMode: TerminalApprovalMode,
-        timeoutSeconds: Int,
-        outputLineLimit: Int,
-        fontSizeSp: Int,
-        historyEnabled: Boolean,
-        autoScroll: Boolean
-    ) {
-        viewModelScope.launch {
-            val trimmedDir = defaultWorkingDir.trim()
-            if (trimmedDir.isNotEmpty()) {
-                val validation = repository.terminalEngine.validateCustomDefaultDirectory(trimmedDir)
-                if (validation.isFailure) {
-                    asyncState.value = asyncState.value.copy(
-                        second = validation.exceptionOrNull()?.message ?: "Invalid terminal working directory"
-                    )
-                    return@launch
-                }
-            }
-            preferencesRepository.setTerminalDefaultWorkingDir(trimmedDir)
-            preferencesRepository.setTerminalApprovalMode(approvalMode)
-            preferencesRepository.setTerminalTimeoutSeconds(timeoutSeconds)
-            preferencesRepository.setTerminalOutputLineLimit(outputLineLimit)
-            preferencesRepository.setTerminalFontSizeSp(fontSizeSp)
-            preferencesRepository.setTerminalHistoryEnabled(historyEnabled)
-            preferencesRepository.setTerminalAutoScroll(autoScroll)
-            asyncState.value = asyncState.value.copy(second = "Terminal settings saved")
-        }
-    }
-
-    fun resetTerminalDefaults() {
-        viewModelScope.launch {
-            preferencesRepository.setTerminalDefaultWorkingDir("")
-            preferencesRepository.setTerminalApprovalMode(TerminalApprovalMode.ASK_EVERY_TIME)
-            preferencesRepository.setTerminalTimeoutSeconds(30)
-            preferencesRepository.setTerminalOutputLineLimit(1000)
-            preferencesRepository.setTerminalFontSizeSp(13)
-            preferencesRepository.setTerminalHistoryEnabled(true)
-            preferencesRepository.setTerminalAutoScroll(true)
-            asyncState.value = asyncState.value.copy(second = "Terminal settings reset to defaults")
-        }
-    }
-
-    fun defaultTerminalWorkspacePath(): String =
-        repository.terminalEngine.defaultWorkspaceDir().absolutePath
 
     fun saveCustomCommand(id: String?, name: String, desc: String, instructions: String, enabled: Boolean) {
         viewModelScope.launch {

@@ -84,11 +84,12 @@ import com.atoncode.app.feature.providers.ConnectedProviderCard
 import com.atoncode.app.feature.providers.CustomProviderDialog
 import com.atoncode.app.feature.providers.FallbackModelChoice
 import com.atoncode.app.feature.providers.ProviderKeysDialog
+import com.atoncode.app.core.ui.components.TermuxSetupModalDialog
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 
 private enum class ActiveSettingsDialog {
-    AGENT, WEB_SEARCH, MCP, PERMISSIONS, TERMINAL,
+    AGENT, WEB_SEARCH, MCP, PERMISSIONS,
     BACKGROUND_TASKS, CLEAR_HISTORY, PRIVACY, LICENSES
 }
 
@@ -100,7 +101,6 @@ fun SettingsScreen(
     onOpenProviderDetail: (String) -> Unit,
     onOpenAddProvider: (String?) -> Unit,
     onOpenModels: (String?) -> Unit,
-    onOpenTerminal: () -> Unit = {},
     onOpenGitHub: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -114,6 +114,7 @@ fun SettingsScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var activeDialog by remember { mutableStateOf<ActiveSettingsDialog?>(null) }
+    var showTermuxWizard by remember { mutableStateOf(false) }
     var showChooseProviderSheet by remember { mutableStateOf(false) }
     var showCustomProviderDialog by remember { mutableStateOf(false) }
     var customDialogEditingProvider by remember { mutableStateOf<ProviderEntity?>(null) }
@@ -782,7 +783,9 @@ fun SettingsScreen(
             item {
                 AppearanceSectionCard(
                     currentTheme = prefs.themeMode,
-                    onSelectTheme = viewModel::setThemeMode
+                    currentLanguage = prefs.appLanguage,
+                    onSelectTheme = viewModel::setThemeMode,
+                    onSelectLanguage = viewModel::setAppLanguage
                 )
             }
 
@@ -795,7 +798,27 @@ fun SettingsScreen(
                 }
                 ConnectionSectionCard(
                     projectFolderPath = activeProjectPath,
-                    onDisconnect = viewModel::disconnectWorkspace
+                    onDisconnect = viewModel::disconnectWorkspace,
+                    termuxConnected = prefs.termuxConnected,
+                    termuxLastCheckedAt = prefs.termuxLastCheckedAt,
+                    termuxLastError = prefs.termuxLastError,
+                    termuxStatus = uiState.termuxStatus,
+                    termuxRelease = uiState.termuxRelease,
+                    termuxAccessLevel = prefs.termuxAccessLevel,
+                    termuxAgentEnabled = prefs.termuxAgentEnabled,
+                    appLanguage = prefs.appLanguage,
+                    isCheckingTermux = uiState.isCheckingTermux,
+                    termuxBridge = viewModel.termuxBridge,
+                    onOpenTermuxWizard = {
+                        viewModel.recheckTermux(probe = true)
+                        showTermuxWizard = true
+                    },
+                    onOpenTermuxApp = viewModel::openTermuxApp,
+                    onDisconnectTermux = viewModel::disconnectTermux,
+                    onCheckTermuxUpdate = viewModel::checkForTermuxUpdate,
+                    onDismissTermuxRelease = viewModel::dismissTermuxReleaseCheck,
+                    onSelectTermuxAccessLevel = viewModel::setTermuxAccessLevel,
+                    onToggleTermuxAgentEnabled = viewModel::setTermuxAgentEnabled
                 )
             }
 
@@ -849,13 +872,6 @@ fun SettingsScreen(
             onUpdateRule = viewModel::updatePermissionRule,
             onDismiss = { activeDialog = null }
         )
-        ActiveSettingsDialog.TERMINAL -> TerminalSettingsDialog(
-            prefs = prefs,
-            defaultWorkspacePath = viewModel.defaultTerminalWorkspacePath(),
-            onSave = viewModel::saveTerminalSettings,
-            onResetDefaults = viewModel::resetTerminalDefaults,
-            onDismiss = { activeDialog = null }
-        )
         ActiveSettingsDialog.BACKGROUND_TASKS -> BackgroundTasksDialog(
             tasks = uiState.backgroundTasks,
             hasNotificationPermission = viewModel.hasNotificationPermission(),
@@ -897,6 +913,22 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close") } }
         )
         null -> Unit
+    }
+
+    if (showTermuxWizard) {
+        TermuxSetupModalDialog(
+            status = uiState.termuxStatus,
+            accessLevel = prefs.termuxAccessLevel,
+            appLanguage = prefs.appLanguage,
+            isChecking = uiState.isCheckingTermux,
+            isInstallingPackages = uiState.isInstallingTermuxPkgs,
+            packageInstallMessage = uiState.termuxPackageOutput,
+            onRecheck = { viewModel.recheckTermux(probe = true) },
+            onOpenTermux = viewModel::openTermuxApp,
+            onInstallPackages = viewModel::installDefaultTermuxPackages,
+            onSelectAccessLevel = viewModel::setTermuxAccessLevel,
+            onDismiss = { showTermuxWizard = false }
+        )
     }
 
     if (showAddMcpDialog) {

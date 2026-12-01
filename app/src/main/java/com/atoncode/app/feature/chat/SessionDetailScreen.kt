@@ -57,6 +57,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.atoncode.app.core.termux.TermuxAccessLevel
+import com.atoncode.app.core.termux.TermuxStatus
+import com.atoncode.app.core.ui.components.TermuxAccessChangeApprovalCard
+import com.atoncode.app.core.ui.components.TermuxGuidedSetupCard
+import com.atoncode.app.core.ui.components.TermuxInteractiveCommandCard
+import com.atoncode.app.core.ui.components.TermuxUpdateCard
+import com.atoncode.app.data.repository.TermuxChatEvent
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
@@ -122,8 +130,7 @@ fun SessionDetailScreen(
     onOpenSession: (String) -> Unit = {},
     onOpenProviders: () -> Unit,
     onOpenModels: (String) -> Unit,
-    onOpenTerminal: (projectId: String?) -> Unit = {},
-    onRunInTerminal: (projectId: String?, command: String, workingDirectory: String?) -> Unit = { pid, _, _ -> onOpenTerminal(pid) },
+    onOpenInTermux: (command: String, workingDirectory: String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -136,6 +143,7 @@ fun SessionDetailScreen(
 
     var inputText by remember { mutableStateOf("") }
     var showModelPicker by remember { mutableStateOf(false) }
+    var showTermuxAccessMenu by remember { mutableStateOf(false) }
     var showContextDialog by remember { mutableStateOf(false) }
     var showTaskHistory by remember { mutableStateOf(false) }
     var showPermissionModePicker by remember { mutableStateOf(false) }
@@ -209,10 +217,14 @@ fun SessionDetailScreen(
     LaunchedEffect(
         uiState.messages.size,
         uiState.streamingText.length,
-        uiState.agentState.pendingApproval?.approvalId
+        uiState.agentState.pendingApproval?.approvalId,
+        uiState.activeTermuxEvent?.eventId,
+        uiState.pendingAccessLevelRequest
     ) {
-        if ((totalRenderableCount > 0 || uiState.agentState.pendingApproval != null) &&
-            (isNearBottom || uiState.agentState.pendingApproval != null)
+        if ((totalRenderableCount > 0 || uiState.agentState.pendingApproval != null ||
+                uiState.activeTermuxEvent != null || uiState.pendingAccessLevelRequest != null) &&
+            (isNearBottom || uiState.agentState.pendingApproval != null ||
+                uiState.activeTermuxEvent != null || uiState.pendingAccessLevelRequest != null)
         ) {
             val lastIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
             if (uiState.isStreaming) {
@@ -320,6 +332,62 @@ fun SessionDetailScreen(
                                 enabled = !uiState.isStreaming,
                                 onSelectMode = viewModel::setAgentMode
                             )
+
+                            // Compact Termux access chip
+                            Box {
+                                val termuxChipLabel = when {
+                                    !uiState.termuxAgentEnabled -> "Termux: Off"
+                                    uiState.termuxStatus?.status == TermuxStatus.READY || uiState.termuxConnected ->
+                                        "Termux: ${uiState.termuxAccessLevel.shortChip}"
+                                    else -> "Termux: Setup"
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (!uiState.termuxAgentEnabled) MaterialTheme.colorScheme.surfaceVariant
+                                    else if (uiState.termuxStatus?.status == TermuxStatus.READY || uiState.termuxConnected)
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showTermuxAccessMenu = true }
+                                        .testTag("termux_access_pill")
+                                ) {
+                                    Text(
+                                        text = termuxChipLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showTermuxAccessMenu,
+                                    onDismissRequest = { showTermuxAccessMenu = false }
+                                ) {
+                                    TermuxAccessLevel.entries.forEach { level ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    if (level == uiState.termuxAccessLevel) "${level.label} ✓" else level.label
+                                                )
+                                            },
+                                            onClick = {
+                                                showTermuxAccessMenu = false
+                                                viewModel.setTermuxAccessLevel(level)
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Connect / Check Termux") },
+                                        leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
+                                        onClick = {
+                                            showTermuxAccessMenu = false
+                                            viewModel.recheckTermux(probe = true, showGuidedCard = true)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -410,6 +478,14 @@ fun SessionDetailScreen(
                                 onClick = {
                                     showSettingsMenu = false
                                     onOpenProviders()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Termux Connection") },
+                                leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
+                                onClick = {
+                                    showSettingsMenu = false
+                                    viewModel.recheckTermux(probe = true, showGuidedCard = true)
                                 }
                             )
                             DropdownMenuItem(
@@ -685,7 +761,8 @@ fun SessionDetailScreen(
                                     associatedFileChanges = uiState.fileChanges,
                                     fallbackNotices = if (msg.id == lastAssistantId) uiState.fallbackNotices else emptyList(),
                                     onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
-                                    onRunInTerminal = { cmd, cwd -> onRunInTerminal(session?.projectId, cmd, cwd) },
+                                    onOpenInTermux = onOpenInTermux,
+                                    onRerunTermuxCommand = viewModel::rerunTermuxCommand,
                                     onCopied = { feedback -> viewModel.postFeedback(feedback) },
                                     onRetry = if (msg.isError) {
                                         { viewModel.retryMessage(msg.id) }
@@ -800,7 +877,8 @@ fun SessionDetailScreen(
                                 execution = exec,
                                 associatedFileChange = matchingChange,
                                 onAnswerQuestion = { answer -> viewModel.answerQuestion(exec.id, answer) },
-                                onRunInTerminal = { cmd, cwd -> onRunInTerminal(session?.projectId, cmd, cwd) }
+                                onOpenInTermux = onOpenInTermux,
+                                onRerunTermuxCommand = viewModel::rerunTermuxCommand
                             )
                         }
 
@@ -833,6 +911,49 @@ fun SessionDetailScreen(
                                     onToggleAutoApprove = viewModel::toggleAutoApprove,
                                     onDecision = { decision -> viewModel.resolveApproval(req.approvalId, decision) }
                                 )
+                            }
+                        }
+
+                        uiState.pendingAccessLevelRequest?.let { targetLevel ->
+                            item(key = "termux_access_approval_${targetLevel.name}") {
+                                TermuxAccessChangeApprovalCard(
+                                    currentAccess = uiState.termuxAccessLevel,
+                                    targetAccess = targetLevel,
+                                    onApprove = { viewModel.confirmPendingAccessLevel(true) },
+                                    onDeny = { viewModel.confirmPendingAccessLevel(false) }
+                                )
+                            }
+                        }
+
+                        uiState.activeTermuxEvent?.let { tEvent ->
+                            item(key = "termux_chat_event_${tEvent.eventId}") {
+                                when (tEvent) {
+                                    is TermuxChatEvent.GuidedConnect -> TermuxGuidedSetupCard(
+                                        status = uiState.termuxStatus ?: tEvent.status,
+                                        accessLevel = uiState.termuxAccessLevel,
+                                        appLanguage = uiState.appLanguage,
+                                        isChecking = uiState.isCheckingTermux,
+                                        isInstallingPackages = uiState.isInstallingTermuxPkgs,
+                                        packageInstallMessage = uiState.termuxPackageOutput,
+                                        onRecheck = { viewModel.recheckTermux(probe = true, showGuidedCard = true) },
+                                        onOpenTermux = { viewModel.openTermuxFromChat() },
+                                        onInstallPackages = viewModel::installDefaultTermuxPackages,
+                                        onSelectAccessLevel = viewModel::setTermuxAccessLevel,
+                                        onDismiss = viewModel::dismissTermuxEvent
+                                    )
+                                    is TermuxChatEvent.InteractiveCommand -> TermuxInteractiveCommandCard(
+                                        command = tEvent.command,
+                                        workDir = tEvent.workDir,
+                                        appLanguage = uiState.appLanguage,
+                                        onOpenInTermux = onOpenInTermux,
+                                        onDismiss = viewModel::dismissTermuxEvent
+                                    )
+                                    is TermuxChatEvent.UpdateCheck -> TermuxUpdateCard(
+                                        release = tEvent.release,
+                                        termuxBridge = viewModel.termuxBridge,
+                                        onDismiss = viewModel::dismissTermuxEvent
+                                    )
+                                }
                             }
                         }
                     }

@@ -79,6 +79,7 @@ data class AgentExecutionContext(
     val maxOutputTokens: Int = 1024,
     val temperature: Float? = 0.2f,
     val terminalApprovalRequester: (suspend (TerminalApprovalRequest) -> TerminalApprovalDecision)? = null,
+    val termuxApprovalRequester: (suspend (PendingApprovalRequest) -> PermissionDecision)? = null,
     val activeSkills: List<ActivatedSkillPrompt> = emptyList(),
     val resolvedCommand: ResolvedCommandContext? = null,
     val dynamicTools: List<AgentTool> = emptyList(),

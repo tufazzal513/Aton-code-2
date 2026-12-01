@@ -91,7 +91,7 @@ fun ProjectBrowserScreen(
     onBack: () -> Unit,
     onOpenProjectInfo: (String) -> Unit,
     onOpenSession: (String) -> Unit = {},
-    onOpenTerminal: (projectId: String?) -> Unit = {},
+    onOpenInTermux: (workDir: String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -289,12 +289,6 @@ fun ProjectBrowserScreen(
                             Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Create folder")
                         }
                         uiState.project?.let { proj ->
-                            IconButton(
-                                onClick = { onOpenTerminal(proj.id) },
-                                modifier = Modifier.testTag("explorer_terminal_button")
-                            ) {
-                                Icon(Icons.Rounded.Terminal, contentDescription = "Open Terminal")
-                            }
                             IconButton(onClick = { onOpenProjectInfo(proj.id) }) {
                                 Icon(Icons.Rounded.Info, contentDescription = "Project information")
                             }
@@ -641,9 +635,10 @@ fun ProjectBrowserScreen(
                                     item {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             com.atoncode.app.core.ui.components.PrimaryButton(
-                                                text = "Open Terminal Here",
-                                                onClick = { onOpenTerminal(proj.id) },
+                                                text = "Open in Termux here",
+                                                onClick = { onOpenInTermux(proj.displayPath) },
                                                 modifier = Modifier.fillMaxWidth(),
+                                                testTag = "project_browser_open_termux",
                                                 leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                             )
                                             com.atoncode.app.core.ui.components.SecondaryButton(

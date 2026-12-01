@@ -1,5 +1,6 @@
 package com.atoncode.app.navigation
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -9,11 +10,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -31,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,8 +66,6 @@ import com.atoncode.app.feature.sessions.SessionsScreen
 import com.atoncode.app.feature.sessions.SessionsViewModel
 import com.atoncode.app.feature.settings.SettingsScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
-import com.atoncode.app.feature.terminal.TerminalScreen
-import com.atoncode.app.feature.terminal.TerminalViewModel
 import com.atoncode.app.feature.github.GitHubControlCenterScreen
 import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
@@ -83,7 +81,6 @@ private data class TopLevelTab(
 private val TopLevelTabs = listOf(
     TopLevelTab(SessionsRoute, "Sessions", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_sessions"),
     TopLevelTab(ProjectsRoute, "Projects", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_projects"),
-    TopLevelTab(TerminalRoute(), "Terminal", Icons.Rounded.Terminal, Icons.Outlined.Terminal, "nav_terminal"),
     TopLevelTab(SettingsRoute, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 )
 
@@ -92,7 +89,6 @@ private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
     return when (route) {
         SessionsRoute -> destination.hasRoute<SessionsRoute>()
         ProjectsRoute -> destination.hasRoute<ProjectsRoute>()
-        is TerminalRoute -> destination.hasRoute<TerminalRoute>()
         SettingsRoute -> destination.hasRoute<SettingsRoute>()
         else -> false
     }
@@ -103,6 +99,7 @@ fun AtonNavHost(
     container: AppContainer,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
@@ -121,7 +118,6 @@ fun AtonNavHost(
     val isTopLevel = currentDest == null ||
         currentDest.hasRoute<SessionsRoute>() ||
         currentDest.hasRoute<ProjectsRoute>() ||
-        currentDest.hasRoute<TerminalRoute>() ||
         currentDest.hasRoute<SettingsRoute>()
 
     fun navigateTopLevel(route: Any) {
@@ -131,6 +127,33 @@ fun AtonNavHost(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    fun openInTermux(command: String? = null, workingDirectory: String? = null) {
+        val bridge = container.termuxBridge
+        val cleanDir = workingDirectory?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
+        val result = when {
+            !command.isNullOrBlank() -> bridge.openTermuxWithCommand(command, cleanDir)
+            !cleanDir.isNullOrBlank() && bridge.hasRunCommandPermission() ->
+                bridge.openTermuxWithCommand("exec bash", cleanDir)
+            else -> bridge.openTermux()
+        }
+        result.onFailure { err ->
+            if (command.isNullOrBlank() && bridge.isInstalled()) {
+                bridge.openTermux()
+                Toast.makeText(
+                    context,
+                    "Opened Termux. Connect Termux in Settings or chat to open inside project folder.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    err.message ?: "Termux is not installed. Connect Termux in Settings or chat.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -267,8 +290,8 @@ fun AtonNavHost(
                             onOpenSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
                             },
-                            onOpenTerminal = { projectId ->
-                                navController.navigate(TerminalRoute(projectId = projectId))
+                            onOpenInTermux = { workDir ->
+                                openInTermux(command = null, workingDirectory = workDir)
                             },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
@@ -308,8 +331,8 @@ fun AtonNavHost(
                             onStartSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
                             },
-                            onOpenTerminal = { projectId ->
-                                navController.navigate(TerminalRoute(projectId = projectId))
+                            onOpenInTermux = { workDir ->
+                                openInTermux(command = null, workingDirectory = workDir)
                             }
                         )
                     }
@@ -329,9 +352,6 @@ fun AtonNavHost(
                             },
                             onOpenModels = { providerId ->
                                 navController.navigate(ModelsRoute(providerId))
-                            },
-                            onOpenTerminal = {
-                                navController.navigate(TerminalRoute())
                             },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
@@ -363,17 +383,8 @@ fun AtonNavHost(
                             },
                             onOpenProviders = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
-                            onOpenTerminal = { projectId ->
-                                navController.navigate(TerminalRoute(projectId = projectId))
-                            },
-                            onRunInTerminal = { projectId, cmd, cwd ->
-                                navController.navigate(
-                                    TerminalRoute(
-                                        projectId = projectId,
-                                        workingDirectory = cwd,
-                                        initialCommand = cmd
-                                    )
-                                )
+                            onOpenInTermux = { cmd, cwd ->
+                                openInTermux(command = cmd, workingDirectory = cwd)
                             }
                         )
                     }
@@ -397,33 +408,8 @@ fun AtonNavHost(
                             onOpenSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
                             },
-                            onOpenTerminal = { projectId ->
-                                navController.navigate(TerminalRoute(projectId = projectId))
-                            }
-                        )
-                    }
-
-                    composable<TerminalRoute> { entry ->
-                        val route = entry.toRoute<TerminalRoute>()
-                        val vm: TerminalViewModel = viewModel(
-                            factory = TerminalViewModel.Factory(
-                                initialProjectId = route.projectId,
-                                initialSessionId = route.sessionId,
-                                initialWorkingDirectory = route.workingDirectory,
-                                repository = container.repository,
-                                preferencesRepository = container.preferencesRepository,
-                                initialCommand = route.initialCommand
-                            )
-                        )
-                        TerminalScreen(
-                            viewModel = vm,
-                            showBackButton = route.projectId != null ||
-                                route.workingDirectory != null ||
-                                route.initialCommand != null,
-                            onBack = {
-                                if (!navController.popBackStack()) {
-                                    navigateTopLevel(SessionsRoute)
-                                }
+                            onOpenInTermux = { workDir ->
+                                openInTermux(command = null, workingDirectory = workDir)
                             }
                         )
                     }

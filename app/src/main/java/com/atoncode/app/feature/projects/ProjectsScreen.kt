@@ -80,7 +80,7 @@ fun ProjectsScreen(
     onOpenProjectInfo: (String) -> Unit,
     onOpenImportProject: () -> Unit,
     onOpenSession: (String) -> Unit,
-    onOpenTerminal: (projectId: String?) -> Unit = {},
+    onOpenInTermux: (workDir: String?) -> Unit = {},
     onOpenGitHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -145,15 +145,6 @@ fun ProjectsScreen(
                         Icon(
                             imageVector = androidx.compose.material.icons.Icons.Rounded.Code,
                             contentDescription = "Open GitHub Control Center"
-                        )
-                    }
-                    IconButton(
-                        onClick = { onOpenTerminal(null) },
-                        modifier = Modifier.testTag("projects_terminal_action")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Terminal,
-                            contentDescription = "Open Terminal"
                         )
                     }
                     Box {
@@ -315,11 +306,11 @@ fun ProjectsScreen(
                                         onDismissRequest = { menuOpen = false }
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("Open Terminal") },
+                                            text = { Text("Open in Termux") },
                                             leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
                                             onClick = {
                                                 menuOpen = false
-                                                onOpenTerminal(project.id)
+                                                onOpenInTermux(project.displayPath)
                                             }
                                         )
                                         DropdownMenuItem(

@@ -274,6 +274,10 @@ fun SessionsScreen(
 
     if (showBackgroundWorkDialog) {
         BackgroundWorkDialog(
+            termuxBridge = viewModel.termuxBridge,
+            appLanguage = uiState.preferences.appLanguage,
+            termuxAccessLevel = uiState.preferences.termuxAccessLevel,
+            onSelectTermuxAccessLevel = viewModel::setTermuxAccessLevel,
             onLater = viewModel::dismissBackgroundOnboarding,
             onCompleted = viewModel::dismissBackgroundOnboarding
         )
