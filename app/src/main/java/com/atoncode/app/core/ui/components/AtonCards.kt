@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -394,6 +395,14 @@ fun ProjectCard(
     modifier: Modifier = Modifier
 ) {
     val atonColors = LocalAtonColors.current
+    val relativeTime = remember(project.lastOpenedAt) {
+        if (project.lastOpenedAt <= 0L) "" else android.text.format.DateUtils.getRelativeTimeSpanString(
+            project.lastOpenedAt,
+            System.currentTimeMillis(),
+            android.text.format.DateUtils.MINUTE_IN_MILLIS
+        ).toString()
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -424,13 +433,32 @@ fun ProjectCard(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = project.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = project.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (project.templateType.isNotBlank()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = project.templateType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = project.displayPath,
@@ -439,6 +467,23 @@ fun ProjectCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val metaText = buildString {
+                    if (project.fileCount > 0) append("${project.fileCount} files")
+                    if (relativeTime.isNotBlank()) {
+                        if (isNotEmpty()) append(" • ")
+                        append(relativeTime)
+                    }
+                }
+                if (metaText.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = metaText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = atonColors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (onStartSession != null) {
                 Spacer(modifier = Modifier.width(8.dp))

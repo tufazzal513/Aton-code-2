@@ -764,6 +764,7 @@ class SessionDetailViewModel(
     fun setProviderAndModel(providerId: String, modelId: String, preferredApiKeyId: String? = null) {
         viewModelScope.launch {
             repository.updateSessionProviderModel(sessionId, providerId, modelId, preferredApiKeyId)
+            preferencesRepository.setDefaultProviderAndModel(providerId, modelId)
             runtimeState.value = runtimeState.value.copy(
                 attachmentWarning = null,
                 snackbarEvent = "Switched to $providerId ($modelId)"

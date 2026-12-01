@@ -121,6 +121,35 @@ fun NewSessionDialog(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
+                if (projects.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "EXISTING PROJECTS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            projects.forEach { proj ->
+                                val isSelected = projectName == proj.name
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        projectName = proj.name
+                                        projectFolder = proj.displayPath
+                                        pickedUri = if (proj.treeUri.isNotBlank()) Uri.parse(proj.treeUri) else null
+                                    },
+                                    label = { Text(proj.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 FilledTonalButton(
                     onClick = { folderPicker.launch(null) },
                     shape = RoundedCornerShape(50),
@@ -134,7 +163,7 @@ fun NewSessionDialog(
                         .testTag("select_project_directory_button")
                 ) {
                     Text(
-                        text = if (pickedUri == null) "Choose project folder" else "Change project folder",
+                        text = if (pickedUri == null && projectFolder.isBlank()) "Choose project folder (SAF)" else "Change project folder",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium
                     )

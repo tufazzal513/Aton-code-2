@@ -64,6 +64,10 @@ class ProviderBackupKeysTest {
         override suspend fun getEnabledForProvider(providerId: String): List<ApiKeyMetadataEntity> =
             map.values.filter { it.providerId == providerId && it.isEnabled }
         override suspend fun upsert(apiKey: ApiKeyMetadataEntity) { map[apiKey.id] = apiKey; refresh() }
+        override suspend fun upsertAll(apiKeys: List<ApiKeyMetadataEntity>) {
+            apiKeys.forEach { map[it.id] = it }
+            refresh()
+        }
         override suspend fun setDefaultKey(providerId: String, keyId: String) {
             map.entries.forEach { (k, v) ->
                 if (v.providerId == providerId) map[k] = v.copy(isDefault = v.id == keyId)

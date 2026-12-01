@@ -4,10 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +75,53 @@ fun TerminalCommandInput(
 ) {
     val atonColors = LocalAtonColors.current
 
+    var isCtrlActive by remember { mutableStateOf(false) }
+    var isAltActive by remember { mutableStateOf(false) }
+
+    fun handleExtraKey(key: String) {
+        when (key) {
+            "CTRL" -> isCtrlActive = !isCtrlActive
+            "ALT" -> isAltActive = !isAltActive
+            "ESC" -> {
+                if (isRunning) onSendStdin()
+                else onCommandInputChange("")
+            }
+            "TAB" -> {
+                if (isRunning) onSendStdin()
+                else onCommandInputChange("$commandInput\t")
+            }
+            "/" -> {
+                if (isRunning) onStdinInputChange("$stdinInput/")
+                else onCommandInputChange("$commandInput/")
+            }
+            "-" -> {
+                if (isRunning) onStdinInputChange("$stdinInput-")
+                else onCommandInputChange("$commandInput-")
+            }
+            "HOME" -> {
+                onCommandInputChange(commandInput)
+            }
+            "END" -> {
+                onCommandInputChange(commandInput)
+            }
+            "↑" -> onHistoryUp()
+            "↓" -> onHistoryDown()
+            "←" -> {
+                // Left cursor movement
+            }
+            "→" -> {
+                // Right cursor movement
+            }
+            "PGUP", "PGDN" -> Unit
+            "C" -> {
+                if (isCtrlActive) {
+                    onStopProcess()
+                    isCtrlActive = false
+                }
+            }
+        }
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -78,9 +131,44 @@ fun TerminalCommandInput(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            // Termux 2-Row Extra Keys Toolbar
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // Row 1: ESC / - HOME ↑ END PGUP
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    listOf("ESC", "/", "-", "HOME", "↑", "END", "PGUP").forEach { k ->
+                        ExtraKeyButton(
+                            text = k,
+                            isActive = false,
+                            onClick = { handleExtraKey(k) },
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        )
+                    }
+                }
+                // Row 2: TAB CTRL ALT ← ↓ → PGDN
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    listOf("TAB", "CTRL", "ALT", "←", "↓", "→", "PGDN").forEach { k ->
+                        val active = (k == "CTRL" && isCtrlActive) || (k == "ALT" && isAltActive)
+                        ExtraKeyButton(
+                            text = k,
+                            isActive = active,
+                            onClick = { handleExtraKey(k) },
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        )
+                    }
+                }
+            }
             if (isRunning) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -259,3 +347,34 @@ fun TerminalCommandInput(
         }
     }
 }
+
+@Composable
+private fun ExtraKeyButton(
+    text: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    Surface(
+        modifier = modifier
+            .height(34.dp)
+            .clip(MaterialTheme.shapes.extraSmall)
+            .clickable(onClick = onClick)
+            .testTag("terminal_extra_key_$text"),
+        shape = MaterialTheme.shapes.extraSmall,
+        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, if (isActive) MaterialTheme.colorScheme.primary else atonColors.subtleBorder)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = text,
+                fontFamily = JetBrainsMonoFontFamily,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+        }
+    }
+}
+

@@ -25,6 +25,7 @@ import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
+import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
@@ -57,6 +58,7 @@ data class SettingsUiState(
     val projectSkills: List<SkillEntity> = emptyList(),
     val isTestingConnection: Boolean = false,
     val fetchingModelsProviderId: String? = null,
+    val importProgress: Pair<Int, Int>? = null,
     val statusMessage: String? = null,
     val webSearchTestStatus: String? = null,
     val mcpInspectOutput: String? = null
@@ -69,6 +71,7 @@ class SettingsViewModel(
 
     private val asyncState = MutableStateFlow(Pair<Boolean, String?>(false, null))
     private val fetchingModelsState = MutableStateFlow<String?>(null)
+    private val importProgressState = MutableStateFlow<Pair<Int, Int>?>(null)
     private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
     private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
 
@@ -122,8 +125,9 @@ class SettingsViewModel(
         configFlows,
         toolFlows,
         phase7RuntimeFlows,
-        projectConfigState
-    ) { cfg, tools, p7, projCfg ->
+        projectConfigState,
+        importProgressState
+    ) { cfg, tools, p7, projCfg, importProgress ->
         SettingsUiState(
             preferences = cfg.prefs,
             providers = cfg.providers,
@@ -142,6 +146,7 @@ class SettingsViewModel(
             projectSkills = projCfg.skills,
             isTestingConnection = tools.isTesting,
             fetchingModelsProviderId = p7.fetchingModelsProviderId,
+            importProgress = importProgress,
             statusMessage = tools.statusMessage,
             webSearchTestStatus = p7.webSearchTestStatus,
             mcpInspectOutput = p7.mcpInspectOutput
@@ -202,6 +207,18 @@ class SettingsViewModel(
 
     fun setContextCompactionLimit(limit: Int) {
         viewModelScope.launch { preferencesRepository.setContextCompactionLimit(limit) }
+    }
+
+    fun setMaxOutputTokens(tokens: Int) {
+        viewModelScope.launch { preferencesRepository.setMaxOutputTokens(tokens) }
+    }
+
+    fun setTemperature(temperature: Float) {
+        viewModelScope.launch { preferencesRepository.setTemperature(temperature) }
+    }
+
+    fun setContextStrategy(strategy: ContextStrategy) {
+        viewModelScope.launch { preferencesRepository.setContextStrategy(strategy) }
     }
 
     fun setAutoKeyFallback(enabled: Boolean) {
@@ -440,16 +457,33 @@ class SettingsViewModel(
 
     fun importProvidersBackupJson(rawJson: String) {
         viewModelScope.launch {
-            repository.importProvidersBackupJson(rawJson).fold(
-                onSuccess = { (count, importedFallback) ->
-                    if (importedFallback.isNotEmpty()) {
-                        preferencesRepository.setFallbackOrder(importedFallback)
+            importProgressState.value = 0 to 1
+            repository.importProvidersBackupJsonWithSummary(
+                rawJson = rawJson,
+                onProgress = { completed, total ->
+                    importProgressState.value = completed to total.coerceAtLeast(1)
+                }
+            ).fold(
+                onSuccess = { result ->
+                    importProgressState.value = null
+                    if (result.autoSwitch != null) {
+                        preferencesRepository.setAutoKeyFallback(result.autoSwitch)
+                    }
+                    if (!result.activeProviderId.isNullOrBlank()) {
+                        preferencesRepository.setDefaultProviderAndModel(
+                            result.activeProviderId,
+                            result.activeModelId.orEmpty()
+                        )
+                    }
+                    if (result.fallbackOrder.isNotEmpty()) {
+                        preferencesRepository.setFallbackOrder(result.fallbackOrder)
                     }
                     asyncState.value = asyncState.value.copy(
-                        second = "Imported $count provider(s) ✓"
+                        second = result.formatSummaryMessage()
                     )
                 },
                 onFailure = { err ->
+                    importProgressState.value = null
                     asyncState.value = asyncState.value.copy(
                         second = err.message ?: "Invalid backup JSON"
                     )

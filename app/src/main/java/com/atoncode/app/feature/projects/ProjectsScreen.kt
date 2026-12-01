@@ -86,12 +86,37 @@ fun ProjectsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSearch by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<ProjectEntity?>(null) }
-    var removeTarget by remember { mutableStateOf<ProjectEntity?>(null) }
+    var showImportMenu by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<com.atoncode.app.core.database.ProjectEntity?>(null) }
+    var removeTarget by remember { mutableStateOf<com.atoncode.app.core.database.ProjectEntity?>(null) }
+    var zipExtractionProgress by remember { mutableStateOf<Int?>(null) }
+    var deleteWithFiles by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+
+    val zipPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            zipExtractionProgress = 0
+            viewModel.importZipArchive(
+                zipUri = uri,
+                customName = "",
+                onProgress = { count -> zipExtractionProgress = count },
+                onImported = { imported ->
+                    zipExtractionProgress = null
+                    onOpenProjectBrowser(imported.id)
+                },
+                onError = { err ->
+                    zipExtractionProgress = null
+                }
+            )
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -101,7 +126,7 @@ fun ProjectsScreen(
                     Column {
                         Text("Projects", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Local Storage Access Framework workspaces",
+                            "Workspaces & project files",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -126,14 +151,37 @@ fun ProjectsScreen(
                             contentDescription = "Open Terminal"
                         )
                     }
-                    IconButton(
-                        onClick = onOpenImportProject,
-                        modifier = Modifier.testTag("import_project_action")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DriveFolderUpload,
-                            contentDescription = "Import project"
-                        )
+                    Box {
+                        IconButton(
+                            onClick = { showImportMenu = true },
+                            modifier = Modifier.testTag("import_project_action")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DriveFolderUpload,
+                                contentDescription = "Import project"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showImportMenu,
+                            onDismissRequest = { showImportMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Import Folder (SAF)") },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                                onClick = {
+                                    showImportMenu = false
+                                    onOpenImportProject()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Import ZIP Archive (.zip)") },
+                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                                onClick = {
+                                    showImportMenu = false
+                                    zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                                }
+                            )
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -189,12 +237,12 @@ fun ProjectsScreen(
                         icon = Icons.Rounded.FolderOpen,
                         title = if (uiState.searchQuery.isBlank()) "No project workspaces yet" else "No matching projects",
                         subtitle = if (uiState.searchQuery.isBlank()) {
-                            "Create a new project or import an existing folder on your device using Android Storage Access Framework."
+                            "Create a new workspace or import an existing folder or ZIP archive."
                         } else {
                             "Try another search term."
                         },
-                        actionLabel = if (uiState.searchQuery.isBlank()) "Import Existing Folder" else null,
-                        onAction = onOpenImportProject,
+                        actionLabel = if (uiState.searchQuery.isBlank()) "New Project" else null,
+                        onAction = { showCreateDialog = true },
                         testTag = "projects_empty_state"
                     )
                 }
@@ -296,6 +344,7 @@ fun ProjectsScreen(
                                             onClick = {
                                                 menuOpen = false
                                                 removeTarget = project
+                                                deleteWithFiles = false
                                             }
                                         )
                                     }
@@ -320,13 +369,32 @@ fun ProjectsScreen(
 
     if (showCreateDialog) {
         CreateProjectDialog(
+            viewModel = viewModel,
             onDismiss = { showCreateDialog = false },
-            onCreate = { uri, name, desc, createReadme ->
+            onCreate = { name, desc, template, createReadme, customUri ->
                 showCreateDialog = false
-                viewModel.createProject(uri, name, desc, createReadme) { created ->
+                viewModel.createProject(name, desc, template, createReadme, customUri) { created ->
                     onOpenProjectBrowser(created.id)
                 }
             }
+        )
+    }
+
+    zipExtractionProgress?.let { count ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Importing Project Archive") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = if (count > 0) "Extracted $count files…" else "Preparing archive extraction…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {}
         )
     }
 
@@ -370,12 +438,35 @@ fun ProjectsScreen(
     removeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { removeTarget = null },
-            title = { Text("Remove Project?") },
-            text = { Text("Removes '${target.name}' from ATON CODE. Files on device storage will not be deleted.") },
+            title = { Text("Remove '${target.name}'?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Removes this project from ATON CODE.")
+                    if (target.treeUri.isBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { deleteWithFiles = !deleteWithFiles },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = deleteWithFiles,
+                                onCheckedChange = { deleteWithFiles = it }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Also delete files from device storage",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.removeProject(target.id)
+                        viewModel.removeProject(target.id, deleteWithFiles)
                         removeTarget = null
                     }
                 ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
@@ -435,15 +526,29 @@ private fun RecentProjectChipCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CreateProjectDialog(
+    viewModel: ProjectsViewModel,
     onDismiss: () -> Unit,
-    onCreate: (uri: Uri, name: String, description: String, createReadme: Boolean) -> Unit
+    onCreate: (
+        name: String,
+        description: String,
+        template: com.atoncode.app.core.files.ProjectTemplate,
+        createReadme: Boolean,
+        customUri: Uri?
+    ) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var selectedTemplate by remember { mutableStateOf(com.atoncode.app.core.files.ProjectTemplate.EMPTY) }
     var pickedUri by remember { mutableStateOf<Uri?>(null) }
-    var createReadme by remember { mutableStateOf(false) }
+    var createReadme by remember { mutableStateOf(true) }
+
+    val nameError = remember(name) {
+        if (name.isBlank()) null else viewModel.validateProjectName(name)
+    }
+    val defaultPath = remember(name) { viewModel.getDefaultWorkspacePath(name) }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -463,26 +568,61 @@ private fun CreateProjectDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create Project Workspace") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Project name") },
-                    placeholder = { Text("e.g. AtonApiServer") },
+                    placeholder = { Text("e.g. MyMobileApp") },
                     singleLine = true,
+                    isError = nameError != null,
+                    supportingText = {
+                        if (nameError != null) {
+                            Text(nameError, color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text(
+                                text = if (pickedUri != null) "Folder: SAF custom folder selected" else "Path: $defaultPath",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("create_project_name_input")
                 )
+
+                Text(
+                    text = "STARTER TEMPLATE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.atoncode.app.core.files.ProjectTemplate.entries.forEach { tmpl ->
+                        androidx.compose.material3.FilterChip(
+                            selected = selectedTemplate == tmpl,
+                            onClick = { selectedTemplate = tmpl },
+                            label = { Text(tmpl.label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description (optional)") },
-                    maxLines = 3,
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 SecondaryButton(
-                    text = if (pickedUri == null) "Select Folder (SAF)" else "Folder Selected ✓",
+                    text = if (pickedUri == null) "Use Custom Folder (SAF optional)" else "Custom SAF Folder Selected ✓",
                     onClick = { folderPicker.launch(null) },
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "create_project_pick_folder",
@@ -490,6 +630,7 @@ private fun CreateProjectDialog(
                         Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -504,10 +645,10 @@ private fun CreateProjectDialog(
         confirmButton = {
             PrimaryButton(
                 text = "Create",
-                enabled = pickedUri != null && name.isNotBlank(),
+                enabled = name.isNotBlank() && nameError == null,
                 testTag = "confirm_create_project",
                 onClick = {
-                    pickedUri?.let { onCreate(it, name, description, createReadme) }
+                    onCreate(name.trim(), description.trim(), selectedTemplate, createReadme, pickedUri)
                 }
             )
         }

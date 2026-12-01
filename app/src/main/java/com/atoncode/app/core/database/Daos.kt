@@ -12,6 +12,9 @@ interface SessionDao {
     @Query("SELECT * FROM sessions ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<SessionEntity>>
 
+    @Query("SELECT * FROM sessions WHERE projectId = :projectId ORDER BY updatedAt DESC")
+    fun observeForProject(projectId: String): Flow<List<SessionEntity>>
+
     @Query("SELECT * FROM sessions WHERE id = :id LIMIT 1")
     fun observeById(id: String): Flow<SessionEntity?>
 
@@ -105,6 +108,12 @@ interface ProjectDao {
     @Query("UPDATE projects SET treeUri = :treeUri, displayPath = :displayPath, lastOpenedAt = :timestamp WHERE id = :id")
     suspend fun updateTreeUri(id: String, treeUri: String, displayPath: String, timestamp: Long = System.currentTimeMillis())
 
+    @Query("SELECT * FROM projects WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getByName(name: String): ProjectEntity?
+
+    @Query("UPDATE projects SET fileCount = :fileCount, lastIndexedAt = :lastIndexedAt WHERE id = :id")
+    suspend fun updateProjectStats(id: String, fileCount: Int, lastIndexedAt: Long)
+
     @Query("UPDATE projects SET lastOpenedAt = :timestamp WHERE id = :id")
     suspend fun touch(id: String, timestamp: Long = System.currentTimeMillis())
 
@@ -155,6 +164,9 @@ interface ApiKeyMetadataDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(apiKey: ApiKeyMetadataEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(apiKeys: List<ApiKeyMetadataEntity>)
 
     @Query("UPDATE api_key_metadata SET isDefault = CASE WHEN id = :keyId THEN 1 ELSE 0 END WHERE providerId = :providerId")
     suspend fun setDefaultKey(providerId: String, keyId: String)

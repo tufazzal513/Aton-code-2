@@ -80,6 +80,8 @@ fun SessionsScreen(
     var showNewSessionDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SessionEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<SessionEntity?>(null) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
 
     val initialAllPermissionsGranted = remember(uiState.prefsLoaded) {
         if (uiState.prefsLoaded) readBackgroundPermissionStatus(context).allDetectableGranted else false
@@ -118,6 +120,31 @@ fun SessionsScreen(
                             contentDescription = "Settings",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("sessions_more_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Clear history") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showClearHistoryDialog = true
+                                },
+                                modifier = Modifier.testTag("sessions_clear_history_menu_item")
+                            )
+                        }
                     }
                 }
             )
@@ -313,6 +340,30 @@ fun SessionsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text("Clear Session History?") },
+            text = { Text("Deletes all AI coding sessions and chat messages. Your API keys, providers, and project folders remain intact.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearAllSessions()
+                        showClearHistoryDialog = false
+                    },
+                    modifier = Modifier.testTag("sessions_clear_history_confirm_btn")
+                ) {
+                    Text("Clear All", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) {
+                    Text("Cancel")
+                }
             }
         )
     }

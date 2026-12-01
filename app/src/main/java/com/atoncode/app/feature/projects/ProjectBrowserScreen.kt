@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,18 +88,42 @@ fun ProjectBrowserScreen(
     viewModel: ProjectBrowserViewModel,
     onBack: () -> Unit,
     onOpenProjectInfo: (String) -> Unit,
+    onOpenSession: (String) -> Unit = {},
     onOpenTerminal: (projectId: String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showCreateFileDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showProjectSwitcher by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDeleteProjectDialog by remember { mutableStateOf(false) }
+    var deleteWithFiles by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
     var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
+
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            val out = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
+            if (out != null) {
+                viewModel.exportProjectZip(out) { res ->
+                    res.fold(
+                        onSuccess = { count ->
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).run {
+                                // show status
+                            }
+                        },
+                        onFailure = {}
+                    )
+                }
+            }
+        }
+    }
 
     val regrantLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -309,121 +334,321 @@ fun ProjectBrowserScreen(
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    AnimatedVisibility(visible = uiState.isSearchMode) {
-                        OutlinedTextField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::updateSearchQuery,
-                            placeholder = { Text("Search files across project (min 2 chars)…") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .testTag("explorer_search_input")
+                    androidx.compose.material3.PrimaryTabRow(
+                        selectedTabIndex = uiState.selectedTab,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) {
+                        androidx.compose.material3.Tab(
+                            selected = uiState.selectedTab == 0,
+                            onClick = { viewModel.selectTab(0) },
+                            text = { Text("Files") }
+                        )
+                        androidx.compose.material3.Tab(
+                            selected = uiState.selectedTab == 1,
+                            onClick = { viewModel.selectTab(1) },
+                            text = {
+                                Text("Sessions${if (uiState.projectSessions.isNotEmpty()) " (${uiState.projectSessions.size})" else ""}")
+                            }
+                        )
+                        androidx.compose.material3.Tab(
+                            selected = uiState.selectedTab == 2,
+                            onClick = { viewModel.selectTab(2) },
+                            text = { Text("Info") }
                         )
                     }
 
-                    // Breadcrumbs
-                    if (!uiState.isSearchMode) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = MaterialTheme.shapes.extraSmall,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.clickable { viewModel.navigateToDirectory("") }
-                            ) {
-                                Text(
-                                    text = "root",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                            val segments = uiState.currentPath.split('/').filter { it.isNotEmpty() }
-                            segments.forEachIndexed { index, segment ->
-                                Text("/", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val targetPath = segments.take(index + 1).joinToString("/")
-                                Surface(
-                                    shape = MaterialTheme.shapes.extraSmall,
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clickable { viewModel.navigateToDirectory(targetPath) }
-                                ) {
-                                    Text(
-                                        text = segment,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    when (uiState.selectedTab) {
+                        0 -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (uiState.hasMoreFiles) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "Showing first 5,000 files · Large workspace",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = uiState.isSearchMode) {
+                                    OutlinedTextField(
+                                        value = uiState.searchQuery,
+                                        onValueChange = viewModel::updateSearchQuery,
+                                        placeholder = { Text("Search files across project (min 2 chars)…") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                                            .testTag("explorer_search_input")
                                     )
+                                }
+
+                                // Breadcrumbs
+                                if (!uiState.isSearchMode) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.extraSmall,
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.clickable { viewModel.navigateToDirectory("") }
+                                        ) {
+                                            Text(
+                                                text = "root",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                        val segments = uiState.currentPath.split('/').filter { it.isNotEmpty() }
+                                        segments.forEachIndexed { index, segment ->
+                                            Text("/", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            val targetPath = segments.take(index + 1).joinToString("/")
+                                            Surface(
+                                                shape = MaterialTheme.shapes.extraSmall,
+                                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                                modifier = Modifier.clickable { viewModel.navigateToDirectory(targetPath) }
+                                            ) {
+                                                Text(
+                                                    text = segment,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                val displayList = if (uiState.isSearchMode && uiState.searchQuery.trim().length >= 2) {
+                                    uiState.searchResults
+                                } else {
+                                    uiState.entries
+                                }
+
+                                when {
+                                    uiState.isLoading -> LoadingIndicator("Reading directory…")
+                                    uiState.isPermissionRevoked -> {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            EmptyState(
+                                                icon = Icons.Rounded.LockReset,
+                                                title = "Folder Access Revoked",
+                                                subtitle = uiState.errorMessage ?: "Please re-grant folder access via Storage Access Framework.",
+                                                actionLabel = "Re-grant Folder Access",
+                                                onAction = { regrantLauncher.launch(null) },
+                                                testTag = "permission_revoked_state"
+                                            )
+                                        }
+                                    }
+                                    uiState.errorMessage != null -> {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            EmptyState(
+                                                icon = Icons.Rounded.Folder,
+                                                title = "Unable to open folder",
+                                                subtitle = uiState.errorMessage ?: "Access failed.",
+                                                actionLabel = "Retry",
+                                                onAction = viewModel::refresh
+                                            )
+                                        }
+                                    }
+                                    displayList.isEmpty() -> {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            EmptyState(
+                                                icon = Icons.Rounded.Folder,
+                                                title = if (uiState.isSearchMode) "No matching files" else "Folder is empty",
+                                                subtitle = if (uiState.isSearchMode) {
+                                                    "Try another file or folder name."
+                                                } else {
+                                                    "Create a new file or subdirectory using the toolbar actions."
+                                                }
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            items(displayList, key = { it.uriString }) { node ->
+                                                FileEntryRow(
+                                                    node = node,
+                                                    showRelativePath = uiState.isSearchMode,
+                                                    onClick = {
+                                                        if (node.isDirectory) viewModel.navigateToDirectory(node.relativePath)
+                                                        else viewModel.openFile(node)
+                                                    },
+                                                    onRename = { renameTarget = node },
+                                                    onDelete = { deleteTarget = node }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-
-                    val displayList = if (uiState.isSearchMode && uiState.searchQuery.trim().length >= 2) {
-                        uiState.searchResults
-                    } else {
-                        uiState.entries
-                    }
-
-                    when {
-                        uiState.isLoading -> LoadingIndicator("Reading SAF folder…")
-                        uiState.isPermissionRevoked -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                EmptyState(
-                                    icon = Icons.Rounded.LockReset,
-                                    title = "Folder Access Revoked",
-                                    subtitle = uiState.errorMessage ?: "Please re-grant folder access via Storage Access Framework.",
-                                    actionLabel = "Re-grant Folder Access",
-                                    onAction = { regrantLauncher.launch(null) },
-                                    testTag = "permission_revoked_state"
-                                )
-                            }
-                        }
-                        uiState.errorMessage != null -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                EmptyState(
-                                    icon = Icons.Rounded.Folder,
-                                    title = "Unable to open folder",
-                                    subtitle = uiState.errorMessage ?: "Access failed.",
-                                    actionLabel = "Retry",
-                                    onAction = viewModel::refresh
-                                )
-                            }
-                        }
-                        displayList.isEmpty() -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                EmptyState(
-                                    icon = Icons.Rounded.Folder,
-                                    title = if (uiState.isSearchMode) "No matching files" else "Folder is empty",
-                                    subtitle = if (uiState.isSearchMode) {
-                                        "Try another file or folder name."
-                                    } else {
-                                        "Create a new file or subdirectory using the toolbar actions."
-                                    }
-                                )
-                            }
-                        }
-                        else -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                        1 -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(displayList, key = { it.uriString }) { node ->
-                                    FileEntryRow(
-                                        node = node,
-                                        showRelativePath = uiState.isSearchMode,
-                                        onClick = {
-                                            if (node.isDirectory) viewModel.navigateToDirectory(node.relativePath)
-                                            else viewModel.openFile(node)
-                                        },
-                                        onRename = { renameTarget = node },
-                                        onDelete = { deleteTarget = node }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Project Sessions (${uiState.projectSessions.size})",
+                                        style = MaterialTheme.typography.titleMedium
                                     )
+                                    androidx.compose.material3.Button(
+                                        onClick = { viewModel.startNewSession(onOpenSession) }
+                                    ) {
+                                        Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("New Session")
+                                    }
+                                }
+
+                                if (uiState.projectSessions.isEmpty()) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        EmptyState(
+                                            icon = Icons.Rounded.Code,
+                                            title = "No active sessions",
+                                            subtitle = "Start a session to let the AI coding agent work directly inside this project.",
+                                            actionLabel = "Start AI Session",
+                                            onAction = { viewModel.startNewSession(onOpenSession) }
+                                        )
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(uiState.projectSessions, key = { it.id }) { session ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onOpenSession(session.id) },
+                                                shape = MaterialTheme.shapes.small,
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder)
+                                            ) {
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Text(
+                                                            text = session.title,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Text(
+                                                            text = session.agentMode,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = session.lastActivitySummary,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        2 -> {
+                            val proj = uiState.project
+                            if (proj == null) {
+                                LoadingIndicator("Loading project info…")
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    item {
+                                        com.atoncode.app.core.ui.components.SettingsCard(title = "Workspace Details") {
+                                            com.atoncode.app.core.ui.components.SettingsItemRow(
+                                                title = "Workspace Location",
+                                                subtitle = proj.displayPath
+                                            )
+                                            com.atoncode.app.core.ui.components.SettingsItemRow(
+                                                title = "Total Files",
+                                                subtitle = "${uiState.totalIndexedCount} indexed files"
+                                            )
+                                            com.atoncode.app.core.ui.components.SettingsItemRow(
+                                                title = "Total Size",
+                                                subtitle = ProjectFileManager.formatFileSize(uiState.totalSizeBytes)
+                                            )
+                                            com.atoncode.app.core.ui.components.SettingsItemRow(
+                                                title = "Git Branch",
+                                                subtitle = uiState.gitBranch ?: "Not a git repository"
+                                            )
+                                            if (proj.templateType.isNotBlank()) {
+                                                com.atoncode.app.core.ui.components.SettingsItemRow(
+                                                    title = "Template",
+                                                    subtitle = proj.templateType
+                                                )
+                                            }
+                                            com.atoncode.app.core.ui.components.SettingsItemRow(
+                                                title = "Storage Type",
+                                                subtitle = if (proj.treeUri.isNotBlank()) "Storage Access Framework (SAF)" else "Local Workspace Storage",
+                                                showDivider = false
+                                            )
+                                        }
+                                    }
+
+                                    item {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            com.atoncode.app.core.ui.components.PrimaryButton(
+                                                text = "Open Terminal Here",
+                                                onClick = { onOpenTerminal(proj.id) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                            )
+                                            com.atoncode.app.core.ui.components.SecondaryButton(
+                                                text = "Export ZIP Archive",
+                                                onClick = {
+                                                    exportZipLauncher.launch("${proj.name}.zip")
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                            )
+                                            androidx.compose.material3.OutlinedButton(
+                                                onClick = { showDeleteProjectDialog = true },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                                    contentColor = MaterialTheme.colorScheme.error
+                                                )
+                                            ) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Delete Project")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -514,6 +739,51 @@ fun ProjectBrowserScreen(
                         }
                     ) { Text("Save") }
                 }
+            }
+        )
+    }
+
+    if (showDeleteProjectDialog) {
+        val proj = uiState.project
+        AlertDialog(
+            onDismissRequest = { showDeleteProjectDialog = false },
+            title = { Text("Delete Project '${proj?.name}'?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Removes this project from ATON CODE.")
+                    if (proj != null && proj.treeUri.isBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { deleteWithFiles = !deleteWithFiles },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = deleteWithFiles,
+                                onCheckedChange = { deleteWithFiles = it }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Also delete files from device storage",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteProjectDialog = false
+                        viewModel.deleteProject(deleteWithFiles) {
+                            onBack()
+                        }
+                    }
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteProjectDialog = false }) { Text("Cancel") }
             }
         )
     }

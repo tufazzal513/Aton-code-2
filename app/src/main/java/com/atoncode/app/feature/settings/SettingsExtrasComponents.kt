@@ -57,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -90,11 +91,14 @@ import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.preferences.UserPreferences
+import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ThemeMode
 import com.atoncode.app.feature.sessions.readBackgroundPermissionStatus
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun SectionHeadingText(
@@ -489,7 +493,15 @@ private fun SettingsPermissionRow(
 @Composable
 fun ReasoningEffortCard(
     currentEffort: ReasoningEffort,
-    onSelectEffort: (ReasoningEffort) -> Unit
+    onSelectEffort: (ReasoningEffort) -> Unit,
+    maxOutputTokens: Int = 1024,
+    onMaxOutputTokensChange: (Int) -> Unit = {},
+    temperature: Float = 0.2f,
+    onTemperatureChange: (Float) -> Unit = {},
+    contextLimit: Int = 12,
+    onContextLimitChange: (Int) -> Unit = {},
+    contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
+    onContextStrategyChange: (ContextStrategy) -> Unit = {}
 ) {
     val atonColors = LocalAtonColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -520,6 +532,111 @@ fun ReasoningEffortCard(
                     text = "Applies to reasoning models only (GPT-5/o-series, Gemini, Claude extended thinking). Use /effort low|medium|high in chat to change it for that session only.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Max output tokens",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (maxOutputTokens <= 0) "Auto" else "$maxOutputTokens",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(512, 1024, 2048, 4096, 8192).forEach { preset ->
+                        FilterChip(
+                            selected = maxOutputTokens == preset,
+                            onClick = { onMaxOutputTokensChange(preset) },
+                            label = { Text("$preset") },
+                            modifier = Modifier.testTag("settings_max_tokens_$preset")
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Temperature",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%.1f", temperature),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = temperature.coerceIn(0f, 1.5f),
+                    onValueChange = { raw ->
+                        val snapped = (raw * 10f).roundToInt() / 10f
+                        onTemperatureChange(snapped)
+                    },
+                    valueRange = 0f..1.5f,
+                    steps = 14,
+                    modifier = Modifier.testTag("settings_temperature_slider")
+                )
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Conversation context",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "$contextLimit msgs",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(6, 12, 24, 40, 60).forEach { limit ->
+                        FilterChip(
+                            selected = contextLimit == limit,
+                            onClick = { onContextLimitChange(limit) },
+                            label = { Text("$limit msgs") },
+                            modifier = Modifier.testTag("settings_context_limit_$limit")
+                        )
+                    }
+                }
+                SegmentedPillSelector(
+                    options = ContextStrategy.entries,
+                    selectedOption = contextStrategy,
+                    labelFor = { if (it == ContextStrategy.SLIDING_WINDOW) "Sliding" else "Token budget" },
+                    onSelect = onContextStrategyChange,
+                    testTagPrefix = "context_strategy"
                 )
             }
         }

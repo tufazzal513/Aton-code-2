@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileReadResult
@@ -12,6 +14,9 @@ import com.atoncode.app.domain.model.FolderInspectionSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 
 /**
@@ -19,6 +24,37 @@ import java.nio.charset.StandardCharsets
  * Enforces project-relative path confinement via PathSanitizer and prevents path traversal.
  */
 class ProjectFileManager(private val context: Context) {
+
+    fun defaultWorkspacesRoot(): File =
+        ProjectWorkspaceManager.resolveWorkspacesRoot(
+            context = context,
+            appFilesDir = context.filesDir,
+            appExternalFilesDir = context.getExternalFilesDir(null)
+        )
+
+    fun openInputStream(uri: Uri): InputStream? =
+        runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+
+    fun openOutputStream(uri: Uri): OutputStream? =
+        runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+
+    fun resolveDocumentFileName(uri: Uri): String? {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) return cursor.getString(idx)
+                }
+            }
+        }
+        return DocumentFile.fromSingleUri(context, uri)?.name
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+    }
+
+    fun getShareableUriForLocalFile(file: File): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+
+    fun getAppCacheDir(): File = context.cacheDir
 
     fun takePersistablePermission(treeUri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

@@ -37,9 +37,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -127,6 +129,7 @@ fun SettingsScreen(
     var editingSkill by remember { mutableStateOf<SkillEntity?>(null) }
     var showBackupMenu by remember { mutableStateOf(false) }
     var showExportWithKeysConfirm by remember { mutableStateOf(false) }
+    var showPasteBackupDialog by remember { mutableStateOf(false) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -191,7 +194,11 @@ fun SettingsScreen(
                     it.readText()
                 }
             }.onSuccess { raw ->
-                if (!raw.isNullOrBlank()) {
+                if (raw.isNullOrBlank()) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Selected file is empty.")
+                    }
+                } else {
                     viewModel.importProvidersBackupJson(raw)
                 }
             }.onFailure { err ->
@@ -401,7 +408,7 @@ fun SettingsScreen(
                             Text("Share", color = MaterialTheme.colorScheme.onSurface)
                         }
                         OutlinedButton(
-                            onClick = { importProvidersLauncher.launch(arrayOf("application/json", "text/*")) },
+                            onClick = { importProvidersLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, atonColors.subtleBorder),
                             modifier = Modifier
@@ -428,6 +435,14 @@ fun SettingsScreen(
                                 onDismissRequest = { showBackupMenu = false }
                             ) {
                                 DropdownMenuItem(
+                                    text = { Text("Paste JSON") },
+                                    onClick = {
+                                        showBackupMenu = false
+                                        showPasteBackupDialog = true
+                                    },
+                                    modifier = Modifier.testTag("settings_paste_json_menu_item")
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Export with keys") },
                                     onClick = {
                                         showBackupMenu = false
@@ -436,6 +451,37 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("settings_export_with_keys_menu_item")
                                 )
                             }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showPasteBackupDialog = true },
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_paste_json_btn")
+                    ) {
+                        Text("Paste JSON", color = MaterialTheme.colorScheme.onSurface)
+                    }
+
+                    uiState.importProgress?.let { (done, total) ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .testTag("settings_import_progress"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Importing providers... ($done / $total)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -646,7 +692,15 @@ fun SettingsScreen(
             item {
                 ReasoningEffortCard(
                     currentEffort = prefs.reasoningEffort,
-                    onSelectEffort = viewModel::setReasoningEffort
+                    onSelectEffort = viewModel::setReasoningEffort,
+                    maxOutputTokens = prefs.maxOutputTokens,
+                    onMaxOutputTokensChange = viewModel::setMaxOutputTokens,
+                    temperature = prefs.temperature,
+                    onTemperatureChange = viewModel::setTemperature,
+                    contextLimit = prefs.contextCompactionLimit,
+                    onContextLimitChange = viewModel::setContextCompactionLimit,
+                    contextStrategy = prefs.contextStrategy,
+                    onContextStrategyChange = viewModel::setContextStrategy
                 )
             }
 
@@ -750,40 +804,7 @@ fun SettingsScreen(
                 AboutSectionCard()
             }
 
-            // 13. ADVANCED (one collapsed card at the very bottom)
-            item {
-                val activeBgCount = uiState.backgroundTasks.count {
-                    it.status == BackgroundTaskStatus.RUNNING || it.status == BackgroundTaskStatus.QUEUED
-                }
-                val defaultModelSub = if (prefs.defaultModelId.isNotBlank()) {
-                    "${defaultProvider?.name ?: prefs.defaultProviderId} · ${prefs.defaultModelId}"
-                } else {
-                    "${defaultProvider?.name ?: prefs.defaultProviderId} (not set)"
-                }
-                AdvancedToolsSectionCard(
-                    prefs = prefs,
-                    activeBgTasksCount = activeBgCount,
-                    totalBgTasksCount = uiState.backgroundTasks.size,
-                    onOpenAgentSettings = { activeDialog = ActiveSettingsDialog.AGENT },
-                    onOpenPermissionsManager = { activeDialog = ActiveSettingsDialog.PERMISSIONS },
-                    // hidden: not in reference UI
-                    onOpenWebSearch = {},
-                    // hidden: not in reference UI
-                    onOpenGitHub = {},
-                    // hidden: not in reference UI
-                    onOpenTerminal = {},
-                    // hidden: not in reference UI
-                    onOpenTerminalSettings = {},
-                    onOpenBackgroundTasks = { activeDialog = ActiveSettingsDialog.BACKGROUND_TASKS },
-                    onExportWorkspace = { exportLauncher.launch("aton-code-backup.json") },
-                    onClearHistory = { activeDialog = ActiveSettingsDialog.CLEAR_HISTORY },
-                    // hidden: not in reference UI
-                    onOpenPrivacy = {},
-                    onOpenLicenses = { activeDialog = ActiveSettingsDialog.LICENSES },
-                    defaultModelSubtitle = defaultModelSub,
-                    onOpenDefaultModel = { activeDialog = ActiveSettingsDialog.DEFAULT_MODEL }
-                )
-            }
+            // hidden: not in reference UI (Advanced section removed; model params moved to Reasoning card and Clear History moved to Sessions screen)
         }
     }
 
@@ -1109,6 +1130,47 @@ fun SettingsScreen(
                     modifier = Modifier.testTag("export_with_keys_confirm_btn")
                 ) {
                     Text("Export", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
+    }
+
+    if (showPasteBackupDialog) {
+        var pastedJson by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPasteBackupDialog = false },
+            title = { Text("Paste providers JSON") },
+            text = {
+                OutlinedTextField(
+                    value = pastedJson,
+                    onValueChange = { pastedJson = it },
+                    label = { Text("Backup JSON") },
+                    placeholder = { Text("{\"format\":\"clozed-providers\", ...}") },
+                    minLines = 5,
+                    maxLines = 10,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_paste_json_input")
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteBackupDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val content = pastedJson.trim()
+                        showPasteBackupDialog = false
+                        if (content.isNotEmpty()) {
+                            viewModel.importProvidersBackupJson(content)
+                        }
+                    },
+                    enabled = pastedJson.isNotBlank(),
+                    modifier = Modifier.testTag("settings_paste_json_confirm_btn")
+                ) {
+                    Text("Import")
                 }
             }
         )

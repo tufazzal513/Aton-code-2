@@ -68,6 +68,12 @@ class TerminalSession(
     )
     val snapshot: StateFlow<TerminalSessionSnapshot> = _snapshot.asStateFlow()
 
+    fun updateTitle(newTitle: String) {
+        synchronized(stateLock) {
+            _snapshot.update { it.copy(title = newTitle.trim(), lastUpdatedAt = System.currentTimeMillis()) }
+        }
+    }
+
     fun currentWorkingDirectory(): File = synchronized(stateLock) { workingDir }
 
     fun currentResolution(): WorkingDirectoryResolution? = synchronized(stateLock) { resolution }

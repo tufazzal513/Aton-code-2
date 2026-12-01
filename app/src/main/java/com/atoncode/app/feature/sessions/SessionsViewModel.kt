@@ -241,6 +241,12 @@ class SessionsViewModel(
         }
     }
 
+    fun clearAllSessions() {
+        viewModelScope.launch {
+            repository.clearAllSessions()
+        }
+    }
+
     class Factory(
         private val repository: AtonRepository,
         private val preferencesRepository: UserPreferencesRepository

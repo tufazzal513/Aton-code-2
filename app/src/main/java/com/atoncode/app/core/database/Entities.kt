@@ -59,7 +59,10 @@ data class ProjectEntity(
     val treeUri: String,
     val displayPath: String,
     val lastOpenedAt: Long = System.currentTimeMillis(),
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val fileCount: Int = 0,
+    val lastIndexedAt: Long = 0L,
+    val templateType: String = ""
 )
 
 @Entity(tableName = "providers")
