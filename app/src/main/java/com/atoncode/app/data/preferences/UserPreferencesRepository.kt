@@ -36,7 +36,6 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val defaultAgentMode: AgentMode = AgentMode.BUILD,
     val reasoningEffort: ReasoningEffort = ReasoningEffort.MEDIUM,
-    val maxAgentIterations: Int = 15,
     val autoKeyFallback: Boolean = true,
     val backgroundWorkEnabled: Boolean = true,
     val backgroundNotificationsEnabled: Boolean = true,
@@ -89,7 +88,6 @@ class UserPreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DEFAULT_AGENT_MODE = stringPreferencesKey("default_agent_mode")
         val REASONING_EFFORT = stringPreferencesKey("reasoning_effort")
-        val MAX_ITERATIONS = intPreferencesKey("max_agent_iterations")
         val AUTO_KEY_FALLBACK = booleanPreferencesKey("auto_key_fallback")
         val BACKGROUND_WORK = booleanPreferencesKey("background_work_enabled")
         val BACKGROUND_NOTIFICATIONS = booleanPreferencesKey("background_notifications")
@@ -139,7 +137,6 @@ class UserPreferencesRepository(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             defaultAgentMode = prefs[Keys.DEFAULT_AGENT_MODE]?.let { runCatching { AgentMode.valueOf(it) }.getOrNull() } ?: AgentMode.BUILD,
             reasoningEffort = prefs[Keys.REASONING_EFFORT]?.let { runCatching { ReasoningEffort.valueOf(it) }.getOrNull() } ?: ReasoningEffort.AUTO,
-            maxAgentIterations = prefs[Keys.MAX_ITERATIONS] ?: 15,
             autoKeyFallback = prefs[Keys.AUTO_KEY_FALLBACK] ?: true,
             backgroundWorkEnabled = prefs[Keys.BACKGROUND_WORK] ?: true,
             backgroundNotificationsEnabled = prefs[Keys.BACKGROUND_NOTIFICATIONS] ?: true,
@@ -200,10 +197,6 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setReasoningEffort(effort: ReasoningEffort) {
         context.atonDataStore.edit { it[Keys.REASONING_EFFORT] = effort.name }
-    }
-
-    suspend fun setMaxAgentIterations(iterations: Int) {
-        context.atonDataStore.edit { it[Keys.MAX_ITERATIONS] = iterations.coerceIn(1, 50) }
     }
 
     suspend fun setAutoKeyFallback(enabled: Boolean) {

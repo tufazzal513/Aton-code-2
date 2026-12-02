@@ -7,6 +7,7 @@ import com.atoncode.app.core.agent.AgentPermissionManager
 import com.atoncode.app.core.agent.AgentStore
 import com.atoncode.app.core.agent.AgentToolExecutor
 import com.atoncode.app.core.agent.AgentToolRegistry
+import com.atoncode.app.core.agent.AgentRunStatus
 import com.atoncode.app.core.agent.CreatedProjectWorkspaceInfo
 import com.atoncode.app.core.agent.StructuredToolCallParser
 import com.atoncode.app.core.agent.StructuredToolParseResult
@@ -20,10 +21,7 @@ import com.atoncode.app.core.ai.ProviderError
 import com.atoncode.app.core.ai.ProviderErrorClassifier
 import com.atoncode.app.core.ai.ProviderErrorType
 import com.atoncode.app.core.ai.TokenUsage
-import com.atoncode.app.core.database.AgentTaskEntity
-import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ModelEntity
@@ -71,9 +69,7 @@ class ChatAgentUpgradeTest {
         val models = linkedMapOf<String, ModelEntity>()
         val connections = linkedMapOf<String, ProviderConnectionEntity>()
         val rules = linkedMapOf<String, PermissionRuleEntity>()
-        val tasks = linkedMapOf<String, AgentTaskEntity>()
         val toolExecutions = linkedMapOf<String, ToolExecutionEntity>()
-        val fileChanges = linkedMapOf<String, FileChangeEntity>()
 
         override suspend fun getSession(sessionId: String): SessionEntity? = sessions[sessionId]
         override suspend fun upsertSession(session: SessionEntity) { sessions[session.id] = session }
@@ -109,22 +105,9 @@ class ChatAgentUpgradeTest {
         override suspend fun getProject(projectId: String): ProjectEntity? = projects[projectId]
         override suspend fun getPermissionRules(): List<PermissionRuleEntity> = rules.values.toList()
         override suspend fun upsertPermissionRule(rule: PermissionRuleEntity) { rules[rule.id] = rule }
-        override suspend fun upsertAgentTask(task: AgentTaskEntity) { tasks[task.id] = task }
-        override suspend fun getAgentTask(taskId: String): AgentTaskEntity? = tasks[taskId]
-        override suspend fun getAgentTasksForSession(sessionId: String): List<AgentTaskEntity> =
-            tasks.values.filter { it.sessionId == sessionId }.sortedByDescending { it.startedAt }
         override suspend fun upsertToolExecution(execution: ToolExecutionEntity) { toolExecutions[execution.id] = execution }
         override suspend fun getToolExecutionsForTask(taskId: String): List<ToolExecutionEntity> =
             toolExecutions.values.filter { it.taskId == taskId }.sortedBy { it.createdAt }
-        override suspend fun insertFileChange(change: FileChangeEntity) { fileChanges[change.id] = change }
-        override suspend fun getFileChangeById(changeId: String): FileChangeEntity? = fileChanges[changeId]
-        override suspend fun getActiveFileChangesForTask(taskId: String): List<FileChangeEntity> =
-            fileChanges.values.filter { it.taskId == taskId && !it.isUndone }.sortedByDescending { it.createdAt }
-        override suspend fun getLatestActiveFileChangeForSession(sessionId: String): FileChangeEntity? =
-            fileChanges.values.filter { it.sessionId == sessionId && !it.isUndone }.maxByOrNull { it.createdAt }
-        override suspend fun setFileChangeUndone(changeId: String, undone: Boolean) {
-            fileChanges[changeId]?.let { fileChanges[changeId] = it.copy(isUndone = undone) }
-        }
     }
 
     private class ScriptedUpgradeAdapter(
@@ -309,7 +292,7 @@ class ChatAgentUpgradeTest {
         )
 
         val task = loop.runTask(ctx, "Read hello.txt", onEvent = { events.add(it) }, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
+        assertEquals(AgentRunStatus.COMPLETED, task.status)
         assertEquals(ToolCallingMode.TEXT, switchedMode)
         assertTrue(events.any { it is AgentEvent.FallbackNotice && it.message.contains("text tool-calling", ignoreCase = true) })
         assertTrue(adapter.capturedRequests[0].tools.isNotEmpty())
@@ -343,7 +326,7 @@ class ChatAgentUpgradeTest {
         )
 
         val task = loop.runTask(ctx, "Just say hi", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
+        assertEquals(AgentRunStatus.COMPLETED, task.status)
         assertTrue(adapter.capturedRequests.single().tools.isEmpty())
     }
 
@@ -428,8 +411,8 @@ class ChatAgentUpgradeTest {
         )
 
         val task = loop.runTask(initialCtx, "Create project and echo", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
-        assertEquals("proj_new", task.projectId)
+        assertEquals(AgentRunStatus.COMPLETED, task.status)
+        assertTrue(store.projects.containsKey("proj_new"))
         assertTrue(adapter.capturedRequests[2].systemPrompt.orEmpty().contains("py-cli"))
 
         val toolExecs = store.getToolExecutionsForTask("task_create_run")

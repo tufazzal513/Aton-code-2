@@ -885,7 +885,7 @@ fun BackgroundTasksDialog(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "${t.status} · step ${t.iteration}/${t.maxIterations}",
+                                            if (t.iteration > 0) "${t.status} · step ${t.iteration}" else t.status,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )

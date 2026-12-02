@@ -6,17 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.atoncode.app.core.agent.AgentState
-import com.atoncode.app.core.agent.UndoResult
 import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ChatImageAttachmentHelper
 import com.atoncode.app.core.ai.ImageSupportAssessment
 import com.atoncode.app.core.ai.ProviderAdapterRegistry
 import com.atoncode.app.core.ai.TokenUsage
 import com.atoncode.app.core.commands.CustomCommandDispatch
-import com.atoncode.app.core.database.AgentTaskEntity
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.CustomCommandEntity
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.PermissionRuleEntity
@@ -60,8 +57,6 @@ data class SessionDetailUiState(
     val session: SessionEntity? = null,
     val messages: List<MessageEntity> = emptyList(),
     val toolExecutions: List<ToolExecutionEntity> = emptyList(),
-    val agentTasks: List<AgentTaskEntity> = emptyList(),
-    val fileChanges: List<FileChangeEntity> = emptyList(),
     val agentState: AgentState = AgentState(),
     val permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME,
     val providers: List<ProviderEntity> = emptyList(),
@@ -159,11 +154,9 @@ class SessionDetailViewModel(
     private val sessionBundle = combine(
         repository.observeSession(sessionId),
         repository.observeMessages(sessionId),
-        repository.observeToolExecutions(sessionId),
-        repository.observeAgentTasks(sessionId),
-        repository.observeFileChanges(sessionId)
-    ) { session, messages, tools, tasks, changes ->
-        SessionBundle(session, messages, tools, tasks, changes)
+        repository.observeToolExecutions(sessionId)
+    ) { session, messages, tools ->
+        SessionBundle(session, messages, tools)
     }
 
     private val catalogConfigBundle = combine(
@@ -262,7 +255,7 @@ class SessionDetailViewModel(
         viewModelScope.launch {
             combine(
                 repository.observeSession(sessionId).map { it?.projectId }.distinctUntilChanged(),
-                repository.observeFileChanges(sessionId).map { it.size }.distinctUntilChanged()
+                repository.observeToolExecutions(sessionId).map { it.size }.distinctUntilChanged()
             ) { projectId, _ -> projectId }
                 .collect { projectId ->
                     repository.markSessionProjectOpened(projectId)
@@ -376,8 +369,6 @@ class SessionDetailViewModel(
             session = session,
             messages = sess.messages,
             toolExecutions = sess.toolExecutions,
-            agentTasks = sess.agentTasks,
-            fileChanges = sess.fileChanges,
             agentState = agentState,
             permissionMode = cfg.permissionMode,
             providers = cfg.providers,
@@ -438,9 +429,7 @@ class SessionDetailViewModel(
     private data class SessionBundle(
         val session: SessionEntity?,
         val messages: List<MessageEntity>,
-        val toolExecutions: List<ToolExecutionEntity>,
-        val agentTasks: List<AgentTaskEntity>,
-        val fileChanges: List<FileChangeEntity>
+        val toolExecutions: List<ToolExecutionEntity>
     )
 
     private data class CatalogBundle(
@@ -525,7 +514,6 @@ class SessionDetailViewModel(
                         prompt = dispatch.context.expandedPrompt,
                         attachments = attachments,
                         permissionMode = prefs.permissionMode,
-                        maxIterations = prefs.maxAgentIterations,
                         autoFallbackEnabled = prefs.autoKeyFallback,
                         maxHistoryMessages = prefs.contextCompactionLimit,
                         contextStrategy = prefs.contextStrategy,
@@ -550,7 +538,6 @@ class SessionDetailViewModel(
                         prompt = dispatch.promptText,
                         attachments = attachments,
                         permissionMode = prefs.permissionMode,
-                        maxIterations = prefs.maxAgentIterations,
                         autoFallbackEnabled = prefs.autoKeyFallback,
                         maxHistoryMessages = prefs.contextCompactionLimit,
                         contextStrategy = prefs.contextStrategy,
@@ -559,29 +546,6 @@ class SessionDetailViewModel(
                     )
                 }
             }
-        }
-    }
-
-    fun approvePlanAndExecute(planTask: AgentTaskEntity) {
-        if (uiState.value.isStreaming) return
-        viewModelScope.launch {
-            runtimeState.value = runtimeState.value.copy(
-                agentStartedAtMs = System.currentTimeMillis(),
-                agentFirstTokenAtMs = null,
-                pendingAgentFailureTiming = null
-            )
-            val prefs = preferencesRepository.preferencesFlow.first()
-            repository.agentRunManager.approvePlanAndExecuteBuild(
-                sessionId = sessionId,
-                planTask = planTask,
-                permissionMode = prefs.permissionMode,
-                maxIterations = prefs.maxAgentIterations,
-                autoFallbackEnabled = prefs.autoKeyFallback,
-                maxHistoryMessages = prefs.contextCompactionLimit,
-                contextStrategy = prefs.contextStrategy,
-                maxOutputTokens = prefs.maxOutputTokens,
-                temperature = prefs.temperature
-            )
         }
     }
 
@@ -596,71 +560,32 @@ class SessionDetailViewModel(
         }
     }
 
-    fun undoLastFileChange() {
-        if (uiState.value.isStreaming) return
+    fun editUserMessageAndResend(messageId: String, newText: String) {
+        val clean = newText.trim()
+        if (clean.isEmpty() || uiState.value.isStreaming) return
         viewModelScope.launch {
-            when (val res = repository.agentRunManager.undoLastChange(sessionId)) {
-                is UndoResult.Success -> postFeedback(res.message)
-                is UndoResult.Conflict -> postFeedback("Undo conflict: ${res.reason}")
-                is UndoResult.Failure -> postFeedback("Undo failed: ${res.reason}")
-            }
-        }
-    }
-
-    fun undoFileChange(changeId: String) {
-        if (uiState.value.isStreaming) return
-        viewModelScope.launch {
-            when (val res = repository.agentRunManager.undoSpecificChange(sessionId, changeId)) {
-                is UndoResult.Success -> postFeedback(res.message)
-                is UndoResult.Conflict -> postFeedback("Undo conflict: ${res.reason}")
-                is UndoResult.Failure -> postFeedback("Undo failed: ${res.reason}")
-            }
-        }
-    }
-
-    fun rollbackTask(taskId: String) {
-        if (uiState.value.isStreaming) return
-        viewModelScope.launch {
-            repository.agentRunManager.rollbackTask(sessionId, taskId).fold(
-                onSuccess = { report ->
-                    val summary = when {
-                        report.totalAttempted == 0 -> "No active file changes to roll back for this task."
-                        report.isFullyReverted -> "Rolled back all ${report.succeededCount} file change(s)."
-                        else -> "Rollback finished: ${report.succeededCount} reverted, ${report.conflictCount} conflicts, ${report.failedCount} failed."
-                    }
-                    postFeedback(summary)
+            repository.rewindAndUpdateUserMessage(sessionId, messageId, clean).fold(
+                onSuccess = {
+                    runtimeState.value = runtimeState.value.copy(
+                        agentStartedAtMs = System.currentTimeMillis(),
+                        agentFirstTokenAtMs = null,
+                        pendingAgentFailureTiming = null
+                    )
+                    val prefs = preferencesRepository.preferencesFlow.first()
+                    repository.agentRunManager.startAgentPrompt(
+                        sessionId = sessionId,
+                        prompt = clean,
+                        permissionMode = prefs.permissionMode,
+                        autoFallbackEnabled = prefs.autoKeyFallback,
+                        maxHistoryMessages = prefs.contextCompactionLimit,
+                        contextStrategy = prefs.contextStrategy,
+                        maxOutputTokens = prefs.maxOutputTokens,
+                        temperature = prefs.temperature,
+                        insertUserMessage = false
+                    )
                 },
                 onFailure = { err ->
-                    postFeedback(err.message ?: "Rollback failed.")
-                }
-            )
-        }
-    }
-
-    fun restoreCheckpoint(
-        changeIdsDescending: List<String>,
-        clearSessionAfterTimestamp: Long? = null
-    ) {
-        if (uiState.value.isStreaming || changeIdsDescending.isEmpty()) return
-        viewModelScope.launch {
-            repository.restoreCheckpoint(
-                sessionId = sessionId,
-                changeIdsDescending = changeIdsDescending,
-                clearSessionAfterTimestamp = clearSessionAfterTimestamp
-            ).fold(
-                onSuccess = { report ->
-                    val summary = when {
-                        report.isFullyReverted && clearSessionAfterTimestamp != null ->
-                            "Restored ${report.succeededCount} file(s) and rewound task."
-                        report.isFullyReverted ->
-                            "Restored ${report.succeededCount} file(s) to checkpoint."
-                        else ->
-                            "Restore finished: ${report.succeededCount} reverted, ${report.conflictCount} conflict(s), ${report.failedCount} failed."
-                    }
-                    postFeedback(summary)
-                },
-                onFailure = { err ->
-                    postFeedback(err.message ?: "Checkpoint restore failed.")
+                    postFeedback(err.message ?: "Unable to edit message.")
                 }
             )
         }
@@ -739,7 +664,7 @@ class SessionDetailViewModel(
         }
 
         viewModelScope.launch {
-            repository.deleteMessage(sessionId, failedMessageId)
+            repository.rewindAndUpdateUserMessage(sessionId, precedingUser.id, precedingUser.content)
             runtimeState.value = runtimeState.value.copy(
                 agentStartedAtMs = System.currentTimeMillis(),
                 agentFirstTokenAtMs = null,
@@ -750,7 +675,6 @@ class SessionDetailViewModel(
                 sessionId = sessionId,
                 prompt = precedingUser.content,
                 permissionMode = prefs.permissionMode,
-                maxIterations = prefs.maxAgentIterations,
                 autoFallbackEnabled = prefs.autoKeyFallback,
                 maxHistoryMessages = prefs.contextCompactionLimit,
                 contextStrategy = prefs.contextStrategy,

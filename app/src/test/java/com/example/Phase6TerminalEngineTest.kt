@@ -17,10 +17,7 @@ import com.atoncode.app.core.ai.ProviderCapabilities
 import com.atoncode.app.core.ai.ProviderConnectionResult
 import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.ai.TokenUsage
-import com.atoncode.app.core.database.AgentTaskEntity
-import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.PermissionRuleEntity
@@ -152,9 +149,7 @@ class Phase6TerminalEngineTest {
         val models = linkedMapOf<String, ModelEntity>()
         val connections = linkedMapOf<String, ProviderConnectionEntity>()
         val rules = linkedMapOf<String, PermissionRuleEntity>()
-        val tasks = linkedMapOf<String, AgentTaskEntity>()
         val toolExecutions = linkedMapOf<String, ToolExecutionEntity>()
-        val fileChanges = linkedMapOf<String, FileChangeEntity>()
 
         override suspend fun getSession(sessionId: String): SessionEntity? = sessions[sessionId]
         override suspend fun upsertSession(session: SessionEntity) { sessions[session.id] = session }
@@ -179,22 +174,9 @@ class Phase6TerminalEngineTest {
         override suspend fun getProject(projectId: String): ProjectEntity? = projects[projectId]
         override suspend fun getPermissionRules(): List<PermissionRuleEntity> = rules.values.toList()
         override suspend fun upsertPermissionRule(rule: PermissionRuleEntity) { rules[rule.id] = rule }
-        override suspend fun getAgentTask(taskId: String): AgentTaskEntity? = tasks[taskId]
-        override suspend fun upsertAgentTask(task: AgentTaskEntity) { tasks[task.id] = task }
-        override suspend fun getAgentTasksForSession(sessionId: String): List<AgentTaskEntity> =
-            tasks.values.filter { it.sessionId == sessionId }.sortedByDescending { it.startedAt }
         override suspend fun getToolExecutionsForTask(taskId: String): List<ToolExecutionEntity> =
             toolExecutions.values.filter { it.taskId == taskId }
         override suspend fun upsertToolExecution(execution: ToolExecutionEntity) { toolExecutions[execution.id] = execution }
-        override suspend fun getActiveFileChangesForTask(taskId: String): List<FileChangeEntity> =
-            fileChanges.values.filter { it.taskId == taskId && !it.isUndone }.sortedByDescending { it.createdAt }
-        override suspend fun getLatestActiveFileChangeForSession(sessionId: String): FileChangeEntity? =
-            fileChanges.values.filter { it.sessionId == sessionId && !it.isUndone }.maxByOrNull { it.createdAt }
-        override suspend fun getFileChangeById(changeId: String): FileChangeEntity? = fileChanges[changeId]
-        override suspend fun insertFileChange(change: FileChangeEntity) { fileChanges[change.id] = change }
-        override suspend fun setFileChangeUndone(changeId: String, undone: Boolean) {
-            fileChanges[changeId]?.let { fileChanges[changeId] = it.copy(isUndone = undone) }
-        }
     }
 
     private fun buildEngine(

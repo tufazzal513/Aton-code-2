@@ -159,7 +159,7 @@ class BackgroundExecutionCoordinator(
         projectId: String?,
         agentTaskId: String?,
         title: String,
-        maxIterations: Int,
+        maxIterations: Int = 0,
         backgroundWorkEnabled: Boolean
     ): BackgroundTaskEntity {
         val now = System.currentTimeMillis()

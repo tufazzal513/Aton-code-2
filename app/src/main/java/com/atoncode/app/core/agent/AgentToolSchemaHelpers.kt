@@ -1,6 +1,5 @@
 package com.atoncode.app.core.agent
 
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.files.PathSanitizer
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.domain.model.FileNode
@@ -14,7 +13,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
-import java.util.UUID
 
 internal fun schemaObject(
     required: List<String> = emptyList(),
@@ -127,26 +125,3 @@ internal suspend fun collectProjectEntries(
     walk(startPath, 0)
     return collected
 }
-
-internal fun buildFileChangeEntity(
-    context: AgentExecutionContext,
-    diff: FileDiffSummary,
-    beforeContent: String?,
-    afterContent: String?
-): FileChangeEntity = FileChangeEntity(
-    id = UUID.randomUUID().toString(),
-    sessionId = context.sessionId,
-    projectId = context.projectId ?: "no_project",
-    taskId = context.taskId,
-    filePath = diff.filePath,
-    newFilePath = diff.newFilePath,
-    previousContent = beforeContent,
-    newContent = afterContent,
-    previousHash = diff.beforeHash,
-    newHash = diff.afterHash,
-    diffText = diff.unifiedDiff,
-    addedLines = diff.addedLines,
-    removedLines = diff.removedLines,
-    modifiedLines = diff.modifiedLines,
-    operationType = diff.operationType
-)

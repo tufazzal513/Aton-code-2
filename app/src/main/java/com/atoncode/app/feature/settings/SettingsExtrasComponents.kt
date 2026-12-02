@@ -1919,8 +1919,8 @@ fun AdvancedToolsSectionCard(
                     )
                 }
                 SettingsItemRow(
-                    title = "Agent Limits & Context",
-                    subtitle = "${prefs.defaultAgentMode.label} · Max ${prefs.maxAgentIterations} iterations · ${prefs.contextCompactionLimit} msgs",
+                    title = "Agent Context & Mode",
+                    subtitle = "${prefs.defaultAgentMode.label} · ${prefs.contextCompactionLimit} msgs",
                     icon = Icons.Rounded.Psychology,
                     onClick = onOpenAgentSettings,
                     testTag = "settings_agent_limits_row"

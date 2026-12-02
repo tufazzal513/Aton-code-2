@@ -17,12 +17,10 @@ import com.atoncode.app.core.ai.ProviderValidator
 import com.atoncode.app.core.background.BackgroundExecutionCoordinator
 import com.atoncode.app.core.background.BackgroundPlatformBridge
 import com.atoncode.app.core.commands.CustomCommandExecutor
-import com.atoncode.app.core.database.AgentTaskEntity
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.AtonDatabase
 import com.atoncode.app.core.database.BackgroundTaskEntity
 import com.atoncode.app.core.database.CustomCommandEntity
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.McpServerEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
@@ -316,8 +314,6 @@ class AtonRepository(
     fun observeSession(id: String): Flow<SessionEntity?> = db.sessionDao().observeById(id)
     fun observeMessages(sessionId: String): Flow<List<MessageEntity>> = db.messageDao().observeForSession(sessionId)
     fun observeToolExecutions(sessionId: String): Flow<List<ToolExecutionEntity>> = db.toolExecutionDao().observeForSession(sessionId)
-    fun observeAgentTasks(sessionId: String): Flow<List<AgentTaskEntity>> = db.agentTaskDao().observeForSession(sessionId)
-    fun observeFileChanges(sessionId: String): Flow<List<FileChangeEntity>> = db.fileChangeDao().observeForSession(sessionId)
 
     suspend fun createSession(
         title: String,
@@ -367,16 +363,12 @@ class AtonRepository(
     suspend fun deleteSession(sessionId: String) {
         agentRunManager.stopAgent(sessionId)
         db.toolExecutionDao().deleteForSession(sessionId)
-        db.fileChangeDao().deleteForSession(sessionId)
-        db.agentTaskDao().deleteForSession(sessionId)
         db.messageDao().deleteForSession(sessionId)
         db.sessionDao().deleteById(sessionId)
     }
 
     suspend fun clearAllSessions() {
         db.toolExecutionDao().clearAll()
-        db.fileChangeDao().clearAll()
-        db.agentTaskDao().clearAll()
         db.messageDao().clearAll()
         db.sessionDao().clearAll()
     }
@@ -500,50 +492,24 @@ class AtonRepository(
         chatRepository.deleteMessage(sessionId, messageId)
     }
 
-    suspend fun restoreCheckpoint(
+    suspend fun rewindAndUpdateUserMessage(
         sessionId: String,
-        changeIdsDescending: List<String>,
-        clearSessionAfterTimestamp: Long? = null
-    ): Result<com.atoncode.app.core.agent.RollbackReport> = withContext(Dispatchers.IO) {
+        messageId: String,
+        newContent: String
+    ): Result<MessageEntity> = withContext(Dispatchers.IO) {
         runCatching {
-            val session = db.sessionDao().getById(sessionId) ?: error("Session not found.")
-            val projectId = session.projectId ?: error("No project attached to this session.")
-            val storage = resolveProjectStorage(projectId) ?: error("Project folder permission is unavailable.")
-
-            val results = mutableListOf<com.atoncode.app.core.agent.UndoResult>()
-            var succeeded = 0
-            var conflicts = 0
-            var failed = 0
-            for (changeId in changeIdsDescending) {
-                when (val res = agentRunManager.undoManager.undoChange(changeId, storage)) {
-                    is com.atoncode.app.core.agent.UndoResult.Success -> {
-                        succeeded++
-                        results.add(res)
-                    }
-                    is com.atoncode.app.core.agent.UndoResult.Conflict -> {
-                        conflicts++
-                        results.add(res)
-                    }
-                    is com.atoncode.app.core.agent.UndoResult.Failure -> {
-                        failed++
-                        results.add(res)
-                    }
-                }
-            }
-            if (clearSessionAfterTimestamp != null && conflicts == 0 && failed == 0) {
-                db.messageDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
-                db.toolExecutionDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
-                db.agentTaskDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
-                db.fileChangeDao().deleteAfterTimestamp(sessionId, clearSessionAfterTimestamp)
-            }
-            com.atoncode.app.core.agent.RollbackReport(
-                taskId = "checkpoint",
-                totalAttempted = changeIdsDescending.size,
-                succeededCount = succeeded,
-                conflictCount = conflicts,
-                failedCount = failed,
-                results = results
+            val target = db.messageDao().getById(messageId)
+                ?: error("Message not found.")
+            require(target.sessionId == sessionId) { "Message does not belong to session." }
+            val updated = target.copy(
+                content = newContent.trim(),
+                isError = false,
+                status = MessageStatus.COMPLETED
             )
+            db.messageDao().insert(updated)
+            db.messageDao().deleteAfterTimestamp(sessionId, target.createdAt)
+            db.toolExecutionDao().deleteAfterTimestamp(sessionId, target.createdAt)
+            updated
         }
     }
 

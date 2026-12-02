@@ -57,7 +57,7 @@ class AgentBackgroundService : Service() {
                 val title = intent?.getStringExtra(EXTRA_TITLE) ?: "ATON CODE Agent Running"
                 val statusText = intent?.getStringExtra(EXTRA_STATUS_TEXT) ?: "Executing coding task…"
                 val iteration = intent?.getIntExtra(EXTRA_ITERATION, 0) ?: 0
-                val maxIterations = intent?.getIntExtra(EXTRA_MAX_ITERATIONS, 15) ?: 15
+                val maxIterations = intent?.getIntExtra(EXTRA_MAX_ITERATIONS, 0) ?: 0
 
                 val notification = AgentBackgroundNotificationHelper.buildOngoingNotification(
                     context = this,

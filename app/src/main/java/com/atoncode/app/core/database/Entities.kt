@@ -135,32 +135,6 @@ data class ProviderConnectionEntity(
     val lastTestedAt: Long? = null
 )
 
-object AgentTaskStatus {
-    const val RUNNING = "RUNNING"
-    const val WAITING_APPROVAL = "WAITING_APPROVAL"
-    const val PLAN_READY = "PLAN_READY"
-    const val COMPLETED = "COMPLETED"
-    const val PARTIAL = "PARTIAL"
-    const val FAILED = "FAILED"
-    const val CANCELLED = "CANCELLED"
-}
-
-@Entity(tableName = "agent_tasks")
-data class AgentTaskEntity(
-    @PrimaryKey val id: String,
-    val sessionId: String,
-    val projectId: String? = null,
-    val taskDescription: String,
-    val mode: String, // BUILD, PLAN
-    val status: String = AgentTaskStatus.RUNNING,
-    val planText: String? = null,
-    val errorSummary: String? = null,
-    val iterationsUsed: Int = 0,
-    val toolCallsCount: Int = 0,
-    val startedAt: Long = System.currentTimeMillis(),
-    val completedAt: Long? = null
-)
-
 @Entity(tableName = "tool_executions")
 data class ToolExecutionEntity(
     @PrimaryKey val id: String,
@@ -178,27 +152,6 @@ data class ToolExecutionEntity(
     val durationMs: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null
-)
-
-@Entity(tableName = "file_changes")
-data class FileChangeEntity(
-    @PrimaryKey val id: String,
-    val sessionId: String,
-    val projectId: String,
-    val taskId: String? = null,
-    val filePath: String,
-    val newFilePath: String? = null,
-    val previousContent: String?,
-    val newContent: String?,
-    val previousHash: String? = null,
-    val newHash: String? = null,
-    val diffText: String = "",
-    val addedLines: Int = 0,
-    val removedLines: Int = 0,
-    val modifiedLines: Int = 0,
-    val operationType: String, // CREATE, EDIT, DELETE, RENAME
-    val isUndone: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "permission_rules")
@@ -282,7 +235,7 @@ data class BackgroundTaskEntity(
     val status: String = BackgroundTaskStatus.QUEUED,
     val progressText: String = "",
     val iteration: Int = 0,
-    val maxIterations: Int = 15,
+    val maxIterations: Int = 0,
     val errorMessage: String? = null,
     val workRequestId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),

@@ -491,10 +491,6 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setReasoningEffort(effort) }
     }
 
-    fun setMaxIterations(iterations: Int) {
-        viewModelScope.launch { preferencesRepository.setMaxAgentIterations(iterations) }
-    }
-
     fun setContextCompactionLimit(limit: Int) {
         viewModelScope.launch { preferencesRepository.setContextCompactionLimit(limit) }
     }

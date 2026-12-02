@@ -5,7 +5,10 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -104,18 +107,41 @@ class StreamingHttpClient(
         }
     }
 
-    private fun executeBounded(request: Request, client: OkHttpClient = okHttpClient): HttpTextResponse {
-        client.newCall(request).execute().use { response ->
-            val retryAfter = response.header("Retry-After")
-            val bodyStr = response.body?.string().orEmpty()
-            return HttpTextResponse(
-                code = response.code,
-                body = bodyStr,
-                retryAfterHeader = retryAfter,
-                isSuccessful = response.isSuccessful
-            )
+    private suspend fun executeBounded(request: Request, client: OkHttpClient = okHttpClient): HttpTextResponse =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(e)
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        response.use { res ->
+                            val retryAfter = res.header("Retry-After")
+                            val bodyStr = res.body?.string().orEmpty()
+                            if (continuation.isActive) {
+                                continuation.resume(
+                                    HttpTextResponse(
+                                        code = res.code,
+                                        body = bodyStr,
+                                        retryAfterHeader = retryAfter,
+                                        isSuccessful = res.isSuccessful
+                                    )
+                                )
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(t)
+                        }
+                    }
+                }
+            })
         }
-    }
 
     fun streamSse(
         url: String,

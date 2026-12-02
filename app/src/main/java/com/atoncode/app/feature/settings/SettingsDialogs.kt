@@ -53,11 +53,10 @@ import kotlin.math.roundToInt
 fun AgentSettingsDialog(
     prefs: UserPreferences,
     onDismiss: () -> Unit,
-    onSave: (AgentMode, ReasoningEffort, Int, Int) -> Unit
+    onSave: (AgentMode, ReasoningEffort, Int) -> Unit
 ) {
     var mode by remember { mutableStateOf(prefs.defaultAgentMode) }
     var effort by remember { mutableStateOf(prefs.reasoningEffort) }
-    var iterations by remember { mutableFloatStateOf(prefs.maxAgentIterations.toFloat()) }
     var contextLimit by remember { mutableFloatStateOf(prefs.contextCompactionLimit.toFloat()) }
 
     AlertDialog(
@@ -85,12 +84,6 @@ fun AgentSettingsDialog(
                         )
                     }
                 }
-                Text("Max Iterations: ${iterations.roundToInt()}", style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    value = iterations,
-                    onValueChange = { iterations = it },
-                    valueRange = 3f..50f
-                )
                 Text("Context Message Window: ${contextLimit.roundToInt()}", style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = contextLimit,
@@ -102,7 +95,7 @@ fun AgentSettingsDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         confirmButton = {
             TextButton(onClick = {
-                onSave(mode, effort, iterations.roundToInt(), contextLimit.roundToInt())
+                onSave(mode, effort, contextLimit.roundToInt())
                 onDismiss()
             }) { Text("Save") }
         }

@@ -5,8 +5,6 @@ import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ProviderAdapterRegistry
 import com.atoncode.app.core.background.BackgroundExecutionCoordinator
 import com.atoncode.app.core.commands.ResolvedCommandContext
-import com.atoncode.app.core.database.AgentTaskEntity
-import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.BackgroundTaskStatus
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
@@ -38,8 +36,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Coordinates active agent tasks across sessions, manages live [AgentState],
- * suspends cleanly for interactive permission/diff approvals, and exposes undo/rollback operations.
+ * Coordinates active agent runs across sessions, manages live [AgentState],
+ * and suspends cleanly for interactive permission/diff approvals.
  */
 class AgentRunManager(
     private val store: AgentStore,
@@ -77,7 +75,6 @@ class AgentRunManager(
         },
         projectRulesProvider = projectRulesProvider
     )
-    val undoManager = AgentUndoManager(store)
     val toolExecutor = AgentToolExecutor(
         registry = toolRegistry,
         store = store,
@@ -130,7 +127,6 @@ class AgentRunManager(
         prompt: String,
         attachments: List<ChatImageAttachment> = emptyList(),
         permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME,
-        maxIterations: Int = 15,
         autoFallbackEnabled: Boolean = true,
         maxHistoryMessages: Int = 12,
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
@@ -164,64 +160,12 @@ class AgentRunManager(
                 prompt = prompt,
                 attachments = attachments,
                 permissionMode = permissionMode,
-                maxIterations = maxIterations,
                 autoFallbackEnabled = autoFallbackEnabled,
                 maxHistoryMessages = maxHistoryMessages,
                 contextStrategy = contextStrategy,
                 maxOutputTokens = maxOutputTokens,
                 temperature = temperature,
                 resolvedCommand = resolvedCommand
-            )
-        }
-        activeJobs[sessionId] = job
-    }
-
-    fun approvePlanAndExecuteBuild(
-        sessionId: String,
-        planTask: AgentTaskEntity,
-        permissionMode: PermissionMode,
-        maxIterations: Int,
-        autoFallbackEnabled: Boolean,
-        maxHistoryMessages: Int,
-        contextStrategy: ContextStrategy,
-        maxOutputTokens: Int = 1024,
-        temperature: Float? = 0.2f
-    ) {
-        if (activeJobs[sessionId]?.isActive == true) return
-        val job = scope.launch {
-            val session = store.getSession(sessionId) ?: return@launch
-            store.upsertSession(session.copy(agentMode = AgentMode.BUILD.name, updatedAt = System.currentTimeMillis()))
-            val buildPrompt = buildString {
-                appendLine("Approved plan from Plan Mode. Switch to BUILD mode and implement the approved plan safely inside the project:")
-                appendLine("Original task: ${planTask.taskDescription}")
-                planTask.planText?.let {
-                    appendLine()
-                    appendLine("Approved Plan:")
-                    appendLine(it.take(4000))
-                }
-            }
-            store.upsertMessage(
-                MessageEntity(
-                    id = UUID.randomUUID().toString(),
-                    sessionId = sessionId,
-                    role = "user",
-                    content = "Approved plan — execute changes in Build Mode.",
-                    status = MessageStatus.COMPLETED,
-                    createdAt = System.currentTimeMillis()
-                )
-            )
-            launchLoopInternal(
-                sessionId = sessionId,
-                prompt = buildPrompt,
-                attachments = emptyList(),
-                permissionMode = permissionMode,
-                maxIterations = maxIterations,
-                autoFallbackEnabled = autoFallbackEnabled,
-                maxHistoryMessages = maxHistoryMessages,
-                contextStrategy = contextStrategy,
-                maxOutputTokens = maxOutputTokens,
-                temperature = temperature,
-                forcedMode = AgentMode.BUILD
             )
         }
         activeJobs[sessionId] = job
@@ -255,39 +199,11 @@ class AgentRunManager(
         _streamingPreviewBySession.update { it - sessionId }
     }
 
-    suspend fun undoLastChange(sessionId: String): UndoResult {
-        val session = store.getSession(sessionId)
-            ?: return UndoResult.Failure("", "", "Session not found.")
-        val projectId = session.projectId
-            ?: return UndoResult.Failure("", "", "No project attached to this session.")
-        val storage = storageResolver(projectId)
-            ?: return UndoResult.Failure("", "", "Project folder permission is unavailable. Re-select the project folder.")
-        return undoManager.undoLastForSession(sessionId, storage)
-    }
-
-    suspend fun undoSpecificChange(sessionId: String, changeId: String): UndoResult {
-        val session = store.getSession(sessionId)
-            ?: return UndoResult.Failure(changeId, "", "Session not found.")
-        val projectId = session.projectId
-            ?: return UndoResult.Failure(changeId, "", "No project attached to this session.")
-        val storage = storageResolver(projectId)
-            ?: return UndoResult.Failure(changeId, "", "Project folder permission is unavailable.")
-        return undoManager.undoChange(changeId, storage)
-    }
-
-    suspend fun rollbackTask(sessionId: String, taskId: String): Result<RollbackReport> = runCatching {
-        val session = store.getSession(sessionId) ?: error("Session not found.")
-        val projectId = session.projectId ?: error("No project attached to this session.")
-        val storage = storageResolver(projectId) ?: error("Project folder permission is unavailable.")
-        undoManager.rollbackTask(taskId, storage)
-    }
-
     private suspend fun launchLoopInternal(
         sessionId: String,
         prompt: String,
         attachments: List<ChatImageAttachment>,
         permissionMode: PermissionMode,
-        maxIterations: Int,
         autoFallbackEnabled: Boolean,
         maxHistoryMessages: Int,
         contextStrategy: ContextStrategy,
@@ -366,7 +282,6 @@ class AgentRunManager(
             storage = storage,
             agentMode = mode,
             permissionMode = permissionMode,
-            maxIterations = maxIterations.coerceIn(1, 50),
             autoFallbackEnabled = autoFallbackEnabled,
             maxHistoryMessages = maxHistoryMessages,
             maxOutputTokens = maxOutputTokens,
@@ -437,19 +352,16 @@ class AgentRunManager(
             agentTaskId = taskId,
             title = resolvedCommand?.commandName?.let { "$it · ${project?.name ?: session.title}" }
                 ?: (project?.name ?: session.title),
-            maxIterations = execContext.maxIterations,
+            maxIterations = 0,
             backgroundWorkEnabled = bgWorkEnabled
         )
 
         updateState(sessionId) {
             AgentState(
                 isRunning = true,
-                taskId = taskId,
                 phase = AgentPhase.THINKING,
-                statusText = "Starting ${mode.label} agent…",
-                mode = mode,
-                currentIteration = 0,
-                maxIterations = execContext.maxIterations
+                statusText = "Thinking…",
+                mode = mode
             )
         }
 
@@ -458,7 +370,7 @@ class AgentRunManager(
         var terminalBgError: String? = null
 
         try {
-            val finishedTask = loopController.runTask(
+            val finishedRun = loopController.runTask(
                 context = execContext,
                 userPrompt = prompt,
                 attachments = attachments,
@@ -494,19 +406,19 @@ class AgentRunManager(
                     }
                 }
             )
-            terminalBgStatus = when (finishedTask.status) {
-                AgentTaskStatus.CANCELLED -> BackgroundTaskStatus.CANCELLED
-                AgentTaskStatus.FAILED -> BackgroundTaskStatus.FAILED
+            terminalBgStatus = when (finishedRun.status) {
+                AgentRunStatus.CANCELLED -> BackgroundTaskStatus.CANCELLED
+                AgentRunStatus.FAILED -> BackgroundTaskStatus.FAILED
                 else -> BackgroundTaskStatus.COMPLETED
             }
-            terminalBgSummary = when (finishedTask.status) {
-                AgentTaskStatus.PLAN_READY -> "Plan ready (${finishedTask.toolCallsCount} tool calls)"
-                AgentTaskStatus.COMPLETED -> "Completed (${finishedTask.toolCallsCount} tool calls)"
-                AgentTaskStatus.PARTIAL -> "Partially completed"
-                AgentTaskStatus.CANCELLED -> "Stopped by user"
-                else -> "Failed"
+            terminalBgSummary = when (finishedRun.status) {
+                AgentRunStatus.PLAN_READY -> "Plan ready"
+                AgentRunStatus.COMPLETED -> "Completed"
+                AgentRunStatus.PARTIAL -> "Partially completed"
+                AgentRunStatus.CANCELLED -> "Stopped by user"
+                AgentRunStatus.FAILED -> "Failed"
             }
-            terminalBgError = finishedTask.errorSummary
+            terminalBgError = finishedRun.errorSummary
         } catch (ce: CancellationException) {
             terminalBgStatus = BackgroundTaskStatus.CANCELLED
             terminalBgSummary = "Stopped by user"
@@ -538,9 +450,9 @@ class AgentRunManager(
 
     private fun handleEvent(sessionId: String, event: AgentEvent) {
         when (event) {
-            is AgentEvent.TaskStarted -> {
+            is AgentEvent.RunStarted -> {
                 updateState(sessionId) {
-                    it.copy(isRunning = true, taskId = event.task.id)
+                    it.copy(isRunning = true)
                 }
             }
             is AgentEvent.StatusUpdated -> {
@@ -548,7 +460,6 @@ class AgentRunManager(
                     it.copy(
                         phase = event.phase,
                         statusText = event.statusText,
-                        currentIteration = event.iteration,
                         activeToolName = event.activeToolName
                     )
                 }
@@ -575,19 +486,21 @@ class AgentRunManager(
             is AgentEvent.ToolFinished -> {
                 updateState(sessionId) { prev ->
                     val target = event.execution.targetPath
-                    val nextInspected = if (event.execution.status == "COMPLETED" && event.fileChange == null && target != null) {
+                    val isOk = event.execution.status == "COMPLETED"
+                    val isMutating = event.execution.toolName in setOf(
+                        "create_file", "create_directory", "write_file",
+                        "replace_text", "insert_text", "delete_file", "rename_file"
+                    )
+                    val nextInspected = if (isOk && !isMutating && target != null) {
                         (prev.inspectedFiles + target).distinct()
                     } else prev.inspectedFiles
-                    val nextModified = if (event.fileChange != null) {
-                        (prev.modifiedFiles + (event.fileChange.newFilePath ?: event.fileChange.filePath)).distinct()
+                    val nextModified = if (isOk && isMutating && target != null) {
+                        (prev.modifiedFiles + target).distinct()
                     } else prev.modifiedFiles
-                    val isOk = event.execution.status == "COMPLETED"
                     prev.copy(
                         activeToolName = null,
                         inspectedFiles = nextInspected,
-                        modifiedFiles = nextModified,
-                        completedOperationsCount = prev.completedOperationsCount + if (isOk) 1 else 0,
-                        failedOperationsCount = prev.failedOperationsCount + if (!isOk) 1 else 0
+                        modifiedFiles = nextModified
                     )
                 }
             }
@@ -600,23 +513,22 @@ class AgentRunManager(
             is AgentEvent.UsageReported -> {
                 updateState(sessionId) { it.copy(lastUsage = event.usage) }
             }
-            is AgentEvent.TaskFinished -> {
+            is AgentEvent.RunFinished -> {
                 updateState(sessionId) { prev ->
                     prev.copy(
                         isRunning = false,
-                        phase = when (event.task.status) {
-                            AgentTaskStatus.COMPLETED, AgentTaskStatus.PLAN_READY, AgentTaskStatus.PARTIAL -> AgentPhase.COMPLETED
-                            AgentTaskStatus.CANCELLED -> AgentPhase.CANCELLED
-                            else -> AgentPhase.FAILED
+                        phase = when (event.result.status) {
+                            AgentRunStatus.COMPLETED, AgentRunStatus.PLAN_READY, AgentRunStatus.PARTIAL -> AgentPhase.COMPLETED
+                            AgentRunStatus.CANCELLED -> AgentPhase.CANCELLED
+                            AgentRunStatus.FAILED -> AgentPhase.FAILED
                         },
-                        statusText = when (event.task.status) {
-                            AgentTaskStatus.PLAN_READY -> "Plan ready — review & approve to apply changes"
-                            AgentTaskStatus.COMPLETED -> "Completed (${event.task.toolCallsCount} tool calls)"
-                            AgentTaskStatus.PARTIAL -> "Partially completed (${event.task.errorSummary ?: "review details"})"
-                            AgentTaskStatus.CANCELLED -> "Stopped by user"
-                            else -> event.task.errorSummary ?: "Failed"
+                        statusText = when (event.result.status) {
+                            AgentRunStatus.PLAN_READY -> "Plan ready"
+                            AgentRunStatus.COMPLETED -> "Completed"
+                            AgentRunStatus.PARTIAL -> "Partially completed"
+                            AgentRunStatus.CANCELLED -> "Stopped by user"
+                            AgentRunStatus.FAILED -> event.result.errorSummary ?: "Failed"
                         },
-                        latestPlanTask = if (event.task.status == AgentTaskStatus.PLAN_READY) event.task else prev.latestPlanTask,
                         pendingApproval = null,
                         activeToolName = null
                     )

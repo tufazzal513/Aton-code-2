@@ -23,8 +23,6 @@ import kotlinx.coroutines.launch
         ModelEntity::class,
         ProviderConnectionEntity::class,
         ToolExecutionEntity::class,
-        FileChangeEntity::class,
-        AgentTaskEntity::class,
         PermissionRuleEntity::class,
         McpServerEntity::class,
         CustomCommandEntity::class,
@@ -37,7 +35,7 @@ import kotlinx.coroutines.launch
         GitHubOperationHistoryEntity::class,
         GitHubPermissionEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AtonDatabase : RoomDatabase() {
@@ -49,8 +47,6 @@ abstract class AtonDatabase : RoomDatabase() {
     abstract fun modelDao(): ModelDao
     abstract fun providerConnectionDao(): ProviderConnectionDao
     abstract fun toolExecutionDao(): ToolExecutionDao
-    abstract fun fileChangeDao(): FileChangeDao
-    abstract fun agentTaskDao(): AgentTaskDao
     abstract fun permissionRuleDao(): PermissionRuleDao
     abstract fun mcpServerDao(): McpServerDao
     abstract fun customCommandDao(): CustomCommandDao
@@ -390,6 +386,13 @@ abstract class AtonDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS agent_tasks")
+                db.execSQL("DROP TABLE IF EXISTS file_changes")
+            }
+        }
+
         fun getInstance(context: Context): AtonDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: buildDatabase(context.applicationContext).also { INSTANCE = it }
@@ -402,7 +405,17 @@ abstract class AtonDatabase : RoomDatabase() {
                 AtonDatabase::class.java,
                 "aton_code.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9,
+                    MIGRATION_9_10
+                )
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

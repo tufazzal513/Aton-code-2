@@ -232,30 +232,6 @@ interface ProviderConnectionDao {
 }
 
 @Dao
-interface AgentTaskDao {
-    @Query("SELECT * FROM agent_tasks WHERE sessionId = :sessionId ORDER BY startedAt DESC")
-    fun observeForSession(sessionId: String): Flow<List<AgentTaskEntity>>
-
-    @Query("SELECT * FROM agent_tasks WHERE sessionId = :sessionId ORDER BY startedAt DESC")
-    suspend fun getForSession(sessionId: String): List<AgentTaskEntity>
-
-    @Query("SELECT * FROM agent_tasks WHERE id = :id LIMIT 1")
-    suspend fun getById(id: String): AgentTaskEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(task: AgentTaskEntity)
-
-    @Query("DELETE FROM agent_tasks WHERE sessionId = :sessionId AND startedAt > :afterTimestamp")
-    suspend fun deleteAfterTimestamp(sessionId: String, afterTimestamp: Long)
-
-    @Query("DELETE FROM agent_tasks WHERE sessionId = :sessionId")
-    suspend fun deleteForSession(sessionId: String)
-
-    @Query("DELETE FROM agent_tasks")
-    suspend fun clearAll()
-}
-
-@Dao
 interface ToolExecutionDao {
     @Query("SELECT * FROM tool_executions WHERE sessionId = :sessionId ORDER BY createdAt ASC")
     fun observeForSession(sessionId: String): Flow<List<ToolExecutionEntity>>
@@ -273,39 +249,6 @@ interface ToolExecutionDao {
     suspend fun deleteForSession(sessionId: String)
 
     @Query("DELETE FROM tool_executions")
-    suspend fun clearAll()
-}
-
-@Dao
-interface FileChangeDao {
-    @Query("SELECT * FROM file_changes WHERE projectId = :projectId ORDER BY createdAt DESC")
-    fun observeForProject(projectId: String): Flow<List<FileChangeEntity>>
-
-    @Query("SELECT * FROM file_changes WHERE sessionId = :sessionId ORDER BY createdAt DESC")
-    fun observeForSession(sessionId: String): Flow<List<FileChangeEntity>>
-
-    @Query("SELECT * FROM file_changes WHERE taskId = :taskId AND isUndone = 0 ORDER BY createdAt DESC")
-    suspend fun getActiveForTask(taskId: String): List<FileChangeEntity>
-
-    @Query("SELECT * FROM file_changes WHERE sessionId = :sessionId AND isUndone = 0 ORDER BY createdAt DESC LIMIT 1")
-    suspend fun getLatestActiveForSession(sessionId: String): FileChangeEntity?
-
-    @Query("SELECT * FROM file_changes WHERE id = :id LIMIT 1")
-    suspend fun getById(id: String): FileChangeEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(change: FileChangeEntity)
-
-    @Query("UPDATE file_changes SET isUndone = :undone WHERE id = :id")
-    suspend fun setUndone(id: String, undone: Boolean = true)
-
-    @Query("DELETE FROM file_changes WHERE sessionId = :sessionId AND createdAt > :afterTimestamp")
-    suspend fun deleteAfterTimestamp(sessionId: String, afterTimestamp: Long)
-
-    @Query("DELETE FROM file_changes WHERE sessionId = :sessionId")
-    suspend fun deleteForSession(sessionId: String)
-
-    @Query("DELETE FROM file_changes")
     suspend fun clearAll()
 }
 

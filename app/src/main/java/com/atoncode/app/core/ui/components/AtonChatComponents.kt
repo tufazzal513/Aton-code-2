@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.contentOrNull
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
@@ -63,9 +63,6 @@ import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolExecutionStatus
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 
 @Composable
 fun CodeBlock(
@@ -126,9 +123,134 @@ fun CodeBlock(
 }
 
 @Composable
+fun GroupedToolExecutionsBlock(
+    executions: List<ToolExecutionEntity>,
+    isRunningGroup: Boolean,
+    onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
+    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    if (executions.isEmpty()) return
+
+    val pendingQuestions = remember(executions) {
+        executions.filter { exec ->
+            (exec.toolName == "question" || exec.toolName == "ask_question") &&
+                exec.status != ToolExecutionStatus.COMPLETED.name &&
+                exec.resultText.isBlank()
+        }
+    }
+    val regularTools = remember(executions, pendingQuestions) {
+        val qIds = pendingQuestions.map { it.id }.toSet()
+        executions.filterNot { it.id in qIds }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (regularTools.size == 1) {
+            val single = regularTools.first()
+            ToolExecutionCard(
+                execution = single,
+                onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(single.id, answer) },
+                onOpenInTermux = onOpenInTermux,
+                onRerunTermuxCommand = onRerunTermuxCommand
+            )
+        } else if (regularTools.size > 1) {
+            val collapsedTools = if (isRunningGroup) regularTools.dropLast(1) else regularTools
+            val activeTrailing = if (isRunningGroup) regularTools.lastOrNull() else null
+            var groupExpanded by remember { mutableStateOf(false) }
+            val atonColors = LocalAtonColors.current
+            val anyFailed = collapsedTools.any {
+                it.status == ToolExecutionStatus.FAILED.name || !it.errorMessage.isNullOrBlank()
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grouped_tools_block")
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { groupExpanded = !groupExpanded },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = if (anyFailed) MaterialTheme.colorScheme.error else atonColors.success,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Worked on ${collapsedTools.size} step${if (collapsedTools.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = if (groupExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (groupExpanded) "Collapse steps" else "Expand steps",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(visible = groupExpanded) {
+                        Column(
+                            modifier = Modifier.padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            collapsedTools.forEach { toolExec ->
+                                ToolExecutionCard(
+                                    execution = toolExec,
+                                    onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
+                                    onOpenInTermux = onOpenInTermux,
+                                    onRerunTermuxCommand = onRerunTermuxCommand
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeTrailing != null) {
+                ToolExecutionCard(
+                    execution = activeTrailing,
+                    onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(activeTrailing.id, answer) },
+                    onOpenInTermux = onOpenInTermux,
+                    onRerunTermuxCommand = onRerunTermuxCommand
+                )
+            }
+        }
+
+        pendingQuestions.forEach { qExec ->
+            ToolExecutionCard(
+                execution = qExec,
+                onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(qExec.id, answer) },
+                onOpenInTermux = onOpenInTermux,
+                onRerunTermuxCommand = onRerunTermuxCommand
+            )
+        }
+    }
+}
+
+@Composable
 fun ToolExecutionCard(
     execution: ToolExecutionEntity,
-    associatedFileChange: FileChangeEntity? = null,
     onAnswerQuestion: ((String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
@@ -138,7 +260,7 @@ fun ToolExecutionCard(
     val isQuestionTool = execution.toolName == "question" || execution.toolName == "ask_question"
     val isCompleted = execution.status == ToolExecutionStatus.COMPLETED.name || execution.resultText.isNotBlank()
 
-    // If it's a question tool waiting for user response, render the Interactive Question Card (Screenshot 51)
+    // If it's a question tool waiting for user response, render the Interactive Question Card
     if (isQuestionTool && !isCompleted && onAnswerQuestion != null) {
         val (prompt, options) = remember(execution.argumentsJson) {
             parseQuestionArguments(execution.argumentsJson)
@@ -155,7 +277,14 @@ fun ToolExecutionCard(
     }
 
     val isRunningCmd = execution.status == ToolExecutionStatus.RUNNING_COMMAND.name
-    var liveElapsedSec by remember(execution.id, execution.status) {
+    val isInProgress = isRunningCmd ||
+        execution.status == ToolExecutionStatus.THINKING.name ||
+        execution.status == ToolExecutionStatus.READING_FILE.name ||
+        execution.status == ToolExecutionStatus.SEARCHING_PROJECT.name ||
+        execution.status == ToolExecutionStatus.WRITING_FILE.name ||
+        execution.status == ToolExecutionStatus.EDITING_FILE.name ||
+        execution.status == ToolExecutionStatus.WAITING_APPROVAL.name
+    var liveElapsedSec by remember(execution.id, isInProgress) {
         mutableLongStateOf(((System.currentTimeMillis() - execution.createdAt).coerceAtLeast(0L)) / 1000L)
     }
     LaunchedEffect(execution.id, isRunningCmd) {
@@ -166,11 +295,11 @@ fun ToolExecutionCard(
     }
 
     val isSuccess = execution.status == ToolExecutionStatus.COMPLETED.name ||
-        (execution.status != ToolExecutionStatus.FAILED.name && execution.errorMessage.isNullOrBlank())
+        (!isInProgress && execution.status != ToolExecutionStatus.FAILED.name && execution.errorMessage.isNullOrBlank())
 
     val atonColors = LocalAtonColors.current
-    val statusIcon = if (isRunningCmd) Icons.Rounded.HourglassTop else if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
-    val statusTint = if (isRunningCmd) MaterialTheme.colorScheme.primary else if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error
+    val statusIcon = if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
+    val statusTint = if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error
 
     val formattedArgs = remember(execution.argumentsJson) {
         prettyPrintJsonOrRaw(execution.argumentsJson)
@@ -197,40 +326,16 @@ fun ToolExecutionCard(
         splitTermuxOutputStreams(execution.resultText)
     }
 
-    val diffCounts = remember(associatedFileChange?.id, associatedFileChange?.diffText, associatedFileChange?.addedLines, associatedFileChange?.removedLines) {
-        val change = associatedFileChange
-        if (change == null) {
-            null
-        } else if (change.addedLines > 0 || change.removedLines > 0) {
-            change.addedLines to change.removedLines
-        } else {
-            val diffText = change.diffText
-            if (diffText.isBlank()) {
-                null
-            } else {
-                var added = 0
-                var removed = 0
-                diffText.lineSequence().forEach { line ->
-                    when {
-                        line.startsWith("+") && !line.startsWith("+++") -> added++
-                        line.startsWith("-") && !line.startsWith("---") -> removed++
-                    }
-                }
-                added to removed
-            }
-        }
-    }
-
     val displayToolName = remember(execution.toolName) {
         formatToolDisplayName(execution.toolName)
     }
 
-    val targetOrSummary = remember(execution.targetPath, execution.summary, shellCommandInfo) {
+    val targetOrSummary = remember(execution.targetPath, execution.summary, shellCommandInfo, execution.argumentsJson) {
         when {
             shellCommandInfo != null -> shellCommandInfo.first
-            !execution.targetPath.isNullOrBlank() -> execution.targetPath
+            !execution.targetPath.isNullOrBlank() -> execution.targetPath.substringAfterLast('/').ifBlank { execution.targetPath }
             execution.summary.isNotBlank() && execution.summary != execution.toolName -> execution.summary
-            else -> ""
+            else -> extractCompactArgHint(execution.argumentsJson).orEmpty()
         }
     }
 
@@ -249,12 +354,20 @@ fun ToolExecutionCard(
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = statusIcon,
-                    contentDescription = null,
-                    tint = statusTint,
-                    modifier = Modifier.size(15.dp)
-                )
+                if (isInProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = null,
+                        tint = statusTint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = displayToolName,
@@ -294,24 +407,6 @@ fun ToolExecutionCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
-                } else if (diffCounts != null && (diffCounts.first > 0 || diffCounts.second > 0)) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (diffCounts.first > 0) {
-                            Text(
-                                text = "+${diffCounts.first}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = atonColors.success
-                            )
-                        }
-                        if (diffCounts.second > 0) {
-                            Text(
-                                text = "-${diffCounts.second}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE57373)
-                            )
-                        }
-                    }
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
@@ -330,49 +425,6 @@ fun ToolExecutionCard(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val diffText = associatedFileChange?.diffText.orEmpty()
-                    if (diffText.isNotBlank()) {
-                        Text(
-                            text = "diff",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = atonColors.mutedText
-                        )
-                        val annotatedDiff = remember(diffText) {
-                            buildAnnotatedString {
-                                diffText.lines().take(120).forEach { line ->
-                                    val color = when {
-                                        line.startsWith("+") && !line.startsWith("+++") -> atonColors.success
-                                        line.startsWith("-") && !line.startsWith("---") -> Color(0xFFE57373)
-                                        line.startsWith("@@") -> atonColors.planAccent
-                                        else -> Color.Unspecified
-                                    }
-                                    if (color != Color.Unspecified) {
-                                        withStyle(SpanStyle(color = color)) { append(line) }
-                                    } else {
-                                        append(line)
-                                    }
-                                    append("\n")
-                                }
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = atonColors.codeSurface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = annotatedDiff,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontSize = 12.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(10.dp)
-                            )
-                        }
-                    }
                     if (formattedArgs.isNotBlank() && formattedArgs != "{}") {
                         Text(
                             text = "input",
@@ -701,6 +753,23 @@ fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()
     "android_permission_help" -> "Permission help"
     "create_project" -> "Created project"
     else -> toolName
+}
+
+private fun extractCompactArgHint(raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching {
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
+            ?: return@runCatching null
+        val keys = listOf("path", "filePath", "query", "pattern", "command", "url", "name")
+        for (k in keys) {
+            val v = (json[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
+            if (!v.isNullOrBlank()) {
+                return@runCatching v.substringAfterLast('/').ifBlank { v }.take(60)
+            }
+        }
+        null
+    }.getOrNull()
 }
 
 private fun splitTermuxOutputStreams(raw: String): Pair<String?, String?> {

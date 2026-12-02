@@ -150,6 +150,61 @@ class Phase81HardeningAndMigrationTest {
     }
 
     @Test
+    fun `migration 9 to 10 drops agent_tasks and file_changes while preserving sessions messages and tool_executions`() {
+        val executedSql = mutableListOf<String>()
+        val dbProxy = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java)
+        ) { _, method, args ->
+            if (method.name == "execSQL") {
+                val sql = args?.firstOrNull() as? String
+                if (sql != null) executedSql += sql
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        AtonDatabase.MIGRATION_9_10.migrate(dbProxy)
+        assertTrue(executedSql.any { it.contains("DROP TABLE IF EXISTS agent_tasks") })
+        assertTrue(executedSql.any { it.contains("DROP TABLE IF EXISTS file_changes") })
+
+        val sqliteBin = listOf(
+            File("/opt/android/sdk/platform-tools/sqlite3"),
+            File("/usr/bin/sqlite3")
+        ).firstOrNull { it.exists() && it.canExecute() }
+
+        if (sqliteBin != null) {
+            val tempDir = Files.createTempDirectory("aton_mig9_10_test").toFile()
+            val dbFile = File(tempDir, "test_v9_to_v10.db")
+            try {
+                val v9SeedSql = """
+                    CREATE TABLE sessions (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL);
+                    CREATE TABLE messages (id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL, content TEXT NOT NULL);
+                    CREATE TABLE tool_executions (id TEXT NOT NULL PRIMARY KEY, taskId TEXT NOT NULL, toolName TEXT NOT NULL);
+                    CREATE TABLE agent_tasks (id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL);
+                    CREATE TABLE file_changes (id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL);
+                    INSERT INTO sessions (id, title) VALUES ('s1', 'Keep Session');
+                    INSERT INTO messages (id, sessionId, content) VALUES ('m1', 's1', 'Keep Message');
+                    INSERT INTO tool_executions (id, taskId, toolName) VALUES ('te1', 't1', 'read_file');
+                    INSERT INTO agent_tasks (id, sessionId) VALUES ('t1', 's1');
+                    INSERT INTO file_changes (id, sessionId) VALUES ('fc1', 's1');
+                """.trimIndent()
+                runSqlite(sqliteBin, dbFile, v9SeedSql)
+                runSqlite(sqliteBin, dbFile, executedSql.joinToString(";\n") + ";")
+
+                assertEquals("Keep Session", runSqlite(sqliteBin, dbFile, "SELECT title FROM sessions WHERE id='s1';").trim())
+                assertEquals("Keep Message", runSqlite(sqliteBin, dbFile, "SELECT content FROM messages WHERE id='m1';").trim())
+                assertEquals("read_file", runSqlite(sqliteBin, dbFile, "SELECT toolName FROM tool_executions WHERE id='te1';").trim())
+                val remainingTables = runSqlite(sqliteBin, dbFile, "SELECT name FROM sqlite_master WHERE type='table';")
+                    .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                assertFalse("agent_tasks" in remainingTables)
+                assertFalse("file_changes" in remainingTables)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
     fun `agent prompt builder and tool outputs never contain raw github tokens`() {
         val tools = emptyList<com.atoncode.app.core.agent.AgentTool>()
         val context = AgentExecutionContext(

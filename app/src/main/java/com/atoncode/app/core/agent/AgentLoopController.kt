@@ -14,26 +14,25 @@ import com.atoncode.app.core.ai.ProviderErrorClassifier
 import com.atoncode.app.core.ai.ProviderErrorType
 import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.ai.TokenUsage
-import com.atoncode.app.core.database.AgentTaskEntity
-import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolCallingMode
-import com.atoncode.app.data.preferences.FallbackModelTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -43,8 +42,8 @@ import kotlin.math.round
 
 /**
  * Autonomous multi-step AI agent loop controller.
- * Connects real provider adapters (streaming + native tool calls or structured-output fallback)
- * to [AgentToolExecutor] inside a bounded, cancellable, duplicate-guarded execution loop.
+ * Runs until the model produces a final response with no tool calls, the user stops it,
+ * or the silent 5x identical-call safety guard triggers.
  */
 class AgentLoopController(
     private val store: AgentStore,
@@ -62,21 +61,11 @@ class AgentLoopController(
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
         onEvent: suspend (AgentEvent) -> Unit,
         approvalRequester: suspend (PendingApprovalRequest) -> PermissionDecision
-    ): AgentTaskEntity {
+    ): AgentRunResult {
         val session = store.getSession(context.sessionId)
-            ?: return failEarlyTask(context, userPrompt, "Session not found.", ProviderErrorType.BAD_REQUEST.name, onEvent)
+            ?: return failEarly(context, "Session not found.", ProviderErrorType.BAD_REQUEST.name, onEvent)
 
-        val task = AgentTaskEntity(
-            id = context.taskId,
-            sessionId = context.sessionId,
-            projectId = context.projectId,
-            taskDescription = userPrompt.take(500),
-            mode = context.agentMode.name,
-            status = AgentTaskStatus.RUNNING,
-            startedAt = System.currentTimeMillis()
-        )
-        store.upsertAgentTask(task)
-        onEvent(AgentEvent.TaskStarted(task))
+        onEvent(AgentEvent.RunStarted(context.taskId))
 
         val provider = store.getProvider(session.providerId)
         if (provider == null || !provider.isEnabled) {
@@ -85,23 +74,23 @@ class AgentLoopController(
             } else {
                 "Provider '${provider.name}' is disabled. Enable it in Settings → AI Providers."
             }
-            return failWithMessage(task, context, null, null, err, ProviderErrorType.ENDPOINT_ERROR.name, onEvent)
+            return failWithMessage(context, null, null, err, ProviderErrorType.ENDPOINT_ERROR.name, 0, 0, onEvent)
         }
 
         val resolvedModel = session.modelId.ifBlank { provider.customModelId.ifBlank { provider.defaultModelId } }
         if (resolvedModel.isBlank()) {
             return failWithMessage(
-                task, context, provider.id, null,
+                context, provider.id, null,
                 "No model selected for ${provider.name}. Choose a model before running agent tasks.",
-                ProviderErrorType.MODEL_UNAVAILABLE.name, onEvent
+                ProviderErrorType.MODEL_UNAVAILABLE.name, 0, 0, onEvent
             )
         }
 
         val adapter = adapterProvider(provider)
             ?: return failWithMessage(
-                task, context, provider.id, resolvedModel,
+                context, provider.id, resolvedModel,
                 "Protocol '${provider.protocol}' is unsupported.",
-                ProviderErrorType.UNSUPPORTED_PROTOCOL.name, onEvent
+                ProviderErrorType.UNSUPPORTED_PROTOCOL.name, 0, 0, onEvent
             )
 
         val models = store.getModelsForProvider(provider.id)
@@ -112,8 +101,8 @@ class AgentLoopController(
             val imgSupport = ChatImageAttachmentHelper.assessImageSupport(provider, modelEntity, resolvedModel, adapterCaps)
             if (!imgSupport.isSupported) {
                 return failWithMessage(
-                    task, context, provider.id, resolvedModel,
-                    imgSupport.reason, ProviderErrorType.BAD_REQUEST.name, onEvent
+                    context, provider.id, resolvedModel,
+                    imgSupport.reason, ProviderErrorType.BAD_REQUEST.name, 0, 0, onEvent
                 )
             }
         }
@@ -122,9 +111,9 @@ class AgentLoopController(
         val requiresKey = !provider.isLocal && !provider.isCustom
         if (requiresKey && keys.isEmpty()) {
             return failWithMessage(
-                task, context, provider.id, resolvedModel,
+                context, provider.id, resolvedModel,
                 "No enabled API key configured for ${provider.name}. Add an API key in Settings → Providers.",
-                ProviderErrorType.INVALID_API_KEY.name, onEvent
+                ProviderErrorType.INVALID_API_KEY.name, 0, 0, onEvent
             )
         }
 
@@ -159,9 +148,9 @@ class AgentLoopController(
         )
         if (contextBuild.exceedsKnownLimit) {
             return failWithMessage(
-                task, workingContext, provider.id, resolvedModel,
+                workingContext, provider.id, resolvedModel,
                 contextBuild.errorMessage ?: "Prompt exceeds model context window.",
-                ProviderErrorType.PAYLOAD_TOO_LARGE.name, onEvent
+                ProviderErrorType.PAYLOAD_TOO_LARGE.name, 0, 0, onEvent
             )
         }
 
@@ -179,12 +168,12 @@ class AgentLoopController(
 
         val workingMessages = contextBuild.messages.toMutableList()
         val sessionState = ToolExecutionSessionState()
-        val recentCallSignatures = ArrayDeque<String>()
-        var consecutiveDuplicates = 0
+        var lastCallSignature: String? = null
+        var consecutiveIdenticalCount = 0
+        var consecutiveMalformedCount = 0
         var totalToolCalls = 0
         var iterations = 0
         var totalUsage = TokenUsage(0, 0, 0, resolvedModel, provider.id)
-        var currentTask = task
         val assistantMsgId = UUID.randomUUID().toString()
         val assistantCreatedAt = System.currentTimeMillis()
         var assistantPersisted = false
@@ -273,9 +262,9 @@ class AgentLoopController(
                 }
                 if (recovered == null && (activeCandidateIndex == 0 || activeRequiresKey)) {
                     return failWithMessage(
-                        task, context, provider.id, resolvedModel,
+                        context, provider.id, resolvedModel,
                         initSel.blockedReason ?: "No usable API keys available.",
-                        ProviderErrorType.RATE_LIMITED.name, onEvent
+                        ProviderErrorType.RATE_LIMITED.name, 0, 0, onEvent
                     )
                 }
                 recovered
@@ -283,15 +272,14 @@ class AgentLoopController(
         }
 
         try {
-            while (iterations < context.maxIterations) {
+            while (true) {
                 currentCoroutineContext().ensureActive()
                 iterations++
-                currentTask = currentTask.copy(iterationsUsed = iterations, toolCallsCount = totalToolCalls)
-                store.upsertAgentTask(currentTask)
+                compactWorkingMessagesIfNeeded(workingMessages, activeModelEntity)
                 onEvent(
                     AgentEvent.StatusUpdated(
                         phase = AgentPhase.THINKING,
-                        statusText = if (iterations == 1) "Analyzing request…" else "Thinking (step $iterations/${context.maxIterations})…",
+                        statusText = if (iterations == 1) "Analyzing request…" else "Thinking…",
                         iteration = iterations
                     )
                 )
@@ -303,9 +291,9 @@ class AgentLoopController(
                     val rawKey = currentKey?.let { secretRetriever(it.id) }
                     if (currentKey != null && rawKey.isNullOrBlank() && activeRequiresKey) {
                         return failWithMessage(
-                            currentTask, context, activeProvider.id, activeModel,
+                            context, activeProvider.id, activeModel,
                             "Encrypted secret for key '${currentKey.label}' is unavailable.",
-                            ProviderErrorType.INVALID_API_KEY.name, onEvent, fallbackNotices
+                            ProviderErrorType.INVALID_API_KEY.name, iterations, totalToolCalls, onEvent, fallbackNotices
                         )
                     }
 
@@ -379,7 +367,10 @@ class AgentLoopController(
                         }
                         turnResult = SingleTurnOutcome(completedText, turnToolCalls, turnUsage)
                     } else {
-                        val err = turnError ?: ProviderError(ProviderErrorType.NETWORK_ERROR, "Connection closed unexpectedly. The stream ended before the model finished (network/VPN drop, proxy limit or server restart). Text received so far was kept.")
+                        val err = turnError ?: ProviderError(
+                            ProviderErrorType.NETWORK_ERROR,
+                            "Connection closed unexpectedly. The stream ended before the model finished (network/VPN drop, proxy limit or server restart). Text received so far was kept."
+                        )
                         if (accumText.isEmpty() &&
                             workingContext.toolCallingMode == ToolCallingMode.AUTO &&
                             activeNativeToolSupport &&
@@ -480,8 +471,8 @@ class AgentLoopController(
                             if (switched) continue
                         }
                         return failWithMessage(
-                            currentTask, context, activeProvider.id, activeModel,
-                            err.message, err.type.name, onEvent, fallbackNotices
+                            context, activeProvider.id, activeModel,
+                            err.message, err.type.name, iterations, totalToolCalls, onEvent, fallbackNotices
                         )
                     }
                 }
@@ -494,12 +485,14 @@ class AgentLoopController(
                 if (requestedCalls.isEmpty() && activeUseStructuredFallback) {
                     when (val parsed = StructuredToolCallParser.parse(turnResult.text)) {
                         is StructuredToolParseResult.ToolCalls -> {
+                            consecutiveMalformedCount = 0
                             requestedCalls = parsed.calls
                             assistantTextForHistory = parsed.preambleText
                             finalResponseText = parsed.preambleText
                         }
                         is StructuredToolParseResult.MalformedToolEnvelope -> {
-                            if (iterations < context.maxIterations) {
+                            consecutiveMalformedCount++
+                            if (consecutiveMalformedCount < 4) {
                                 workingMessages.add(ProviderChatMessage(role = "assistant", content = turnResult.text))
                                 workingMessages.add(
                                     ProviderChatMessage(
@@ -510,8 +503,12 @@ class AgentLoopController(
                                 continue
                             }
                         }
-                        StructuredToolParseResult.NotAToolCall -> Unit
+                        StructuredToolParseResult.NotAToolCall -> {
+                            consecutiveMalformedCount = 0
+                        }
                     }
+                } else {
+                    consecutiveMalformedCount = 0
                 }
 
                 // No tool calls -> final answer reached!
@@ -519,9 +516,9 @@ class AgentLoopController(
                     val trimmed = finalResponseText.trim()
                     if (trimmed.isEmpty()) {
                         return failWithMessage(
-                            currentTask, context, activeProvider.id, activeModel,
+                            context, activeProvider.id, activeModel,
                             "${activeProvider.name} returned an empty response.",
-                            ProviderErrorType.ENDPOINT_ERROR.name, onEvent, fallbackNotices
+                            ProviderErrorType.ENDPOINT_ERROR.name, iterations, totalToolCalls, onEvent, fallbackNotices
                         )
                     }
                     val finalMsg = MessageEntity(
@@ -544,47 +541,29 @@ class AgentLoopController(
                     refreshSessionSummary(context.sessionId, trimmed)
 
                     val finalStatus = when {
-                        context.agentMode == AgentMode.PLAN -> AgentTaskStatus.PLAN_READY
-                        sessionState.failedOperations > 0 && sessionState.completedOperations > 0 -> AgentTaskStatus.PARTIAL
-                        sessionState.failedOperations > 0 && sessionState.completedOperations == 0 -> AgentTaskStatus.FAILED
-                        else -> AgentTaskStatus.COMPLETED
+                        context.agentMode == AgentMode.PLAN -> AgentRunStatus.PLAN_READY
+                        sessionState.failedOperations > 0 && sessionState.completedOperations > 0 -> AgentRunStatus.PARTIAL
+                        sessionState.failedOperations > 0 && sessionState.completedOperations == 0 -> AgentRunStatus.FAILED
+                        else -> AgentRunStatus.COMPLETED
                     }
 
-                    val completedTask = currentTask.copy(
+                    val runResult = AgentRunResult(
                         status = finalStatus,
-                        planText = if (context.agentMode == AgentMode.PLAN) trimmed else null,
+                        assistantMessageId = assistantMsgId,
                         iterationsUsed = iterations,
                         toolCallsCount = totalToolCalls,
-                        completedAt = System.currentTimeMillis()
+                        inspectedFiles = sessionState.inspectedFiles.toList(),
+                        modifiedFiles = sessionState.modifiedFiles.toList()
                     )
-                    store.upsertAgentTask(completedTask)
                     onEvent(
                         AgentEvent.StatusUpdated(
                             phase = AgentPhase.COMPLETED,
-                            statusText = if (context.agentMode == AgentMode.PLAN) "Plan ready for review" else "Completed",
+                            statusText = if (context.agentMode == AgentMode.PLAN) "Plan ready" else "Completed",
                             iteration = iterations
                         )
                     )
-                    onEvent(AgentEvent.TaskFinished(completedTask, assistantMsgId))
-                    return completedTask
-                }
-
-                // Execute requested tool calls sequentially
-                if (totalToolCalls + requestedCalls.size > context.maxToolCalls) {
-                    return finishWithLimitMessage(
-                        task = currentTask,
-                        context = context,
-                        providerId = activeProvider.id,
-                        modelId = activeModel,
-                        assistantMsgId = assistantMsgId,
-                        createdAt = assistantCreatedAt,
-                        sessionState = sessionState,
-                        iterations = iterations,
-                        totalToolCalls = totalToolCalls,
-                        limitReason = "Reached maximum tool call budget (${context.maxToolCalls}).",
-                        onEvent = onEvent,
-                        fallbackNotices = fallbackNotices
-                    )
+                    onEvent(AgentEvent.RunFinished(runResult))
+                    return runResult
                 }
 
                 // Append assistant message with tool_calls for native providers
@@ -611,48 +590,50 @@ class AgentLoopController(
                 val structuredObservations = mutableListOf<String>()
                 for (call in requestedCalls) {
                     currentCoroutineContext().ensureActive()
-                    totalToolCalls++
-                    val signature = "${call.name}:${call.argumentsJson.trim()}"
-                    val isRepeatedConsecutively = recentCallSignatures.lastOrNull() == signature
-                    recentCallSignatures.addLast(signature)
-                    if (recentCallSignatures.size > 8) recentCallSignatures.removeFirst()
-
-                    if (isRepeatedConsecutively) {
-                        consecutiveDuplicates++
-                        if (consecutiveDuplicates >= 2) {
-                            return finishWithLimitMessage(
-                                task = currentTask,
-                                context = context,
-                                providerId = activeProvider.id,
-                                modelId = activeModel,
-                                assistantMsgId = assistantMsgId,
-                                createdAt = assistantCreatedAt,
-                                sessionState = sessionState,
-                                iterations = iterations,
-                                totalToolCalls = totalToolCalls,
-                                limitReason = "Stopped repeated identical tool call loop (${call.name}).",
-                                onEvent = onEvent,
-                                fallbackNotices = fallbackNotices
-                            )
-                        }
-                        val dupWarning = "Duplicate tool call '${call.name}' with identical arguments was blocked to avoid an infinite loop. Choose a different step or summarize your findings."
-                        if (!activeUseStructuredFallback) {
-                            workingMessages.add(
-                                ProviderChatMessage(
-                                    role = "tool",
-                                    content = dupWarning,
-                                    toolCallId = call.id,
-                                    toolName = call.name
-                                )
-                            )
-                        } else {
-                            structuredObservations.add("Tool ${call.name} SKIPPED: $dupWarning")
-                        }
-                        continue
+                    val signature = normalizeCallSignature(call)
+                    if (signature == lastCallSignature) {
+                        consecutiveIdenticalCount++
                     } else {
-                        consecutiveDuplicates = 0
+                        lastCallSignature = signature
+                        consecutiveIdenticalCount = 1
                     }
 
+                    if (consecutiveIdenticalCount >= MAX_IDENTICAL_CALLS_IN_ROW) {
+                        val stuckText = STUCK_REPEAT_MESSAGE
+                        store.upsertMessage(
+                            MessageEntity(
+                                id = assistantMsgId,
+                                sessionId = context.sessionId,
+                                role = "assistant",
+                                content = stuckText,
+                                isError = false,
+                                status = MessageStatus.COMPLETED,
+                                providerId = activeProvider.id,
+                                modelId = activeModel,
+                                inputTokens = totalUsage.inputTokens.takeIf { it > 0 },
+                                outputTokens = totalUsage.outputTokens.takeIf { it > 0 },
+                                totalTokens = totalUsage.totalTokens.takeIf { it > 0 },
+                                requestMetadataJson = buildFallbackMetadataJson(fallbackNotices),
+                                createdAt = assistantCreatedAt
+                            )
+                        )
+                        assistantPersisted = true
+                        refreshSessionSummary(context.sessionId, stuckText)
+
+                        val stuckResult = AgentRunResult(
+                            status = AgentRunStatus.COMPLETED,
+                            assistantMessageId = assistantMsgId,
+                            iterationsUsed = iterations,
+                            toolCallsCount = totalToolCalls,
+                            inspectedFiles = sessionState.inspectedFiles.toList(),
+                            modifiedFiles = sessionState.modifiedFiles.toList()
+                        )
+                        onEvent(AgentEvent.StatusUpdated(AgentPhase.COMPLETED, "Completed", iterations))
+                        onEvent(AgentEvent.RunFinished(stuckResult))
+                        return stuckResult
+                    }
+
+                    totalToolCalls++
                     val toolMeta = effectiveRegistry.getTool(call.name)
                     val phase = when (toolMeta?.operationKind) {
                         ToolOperationKind.CREATE, ToolOperationKind.EDIT, ToolOperationKind.RENAME, ToolOperationKind.DELETE,
@@ -663,7 +644,7 @@ class AgentLoopController(
                         AgentEvent.StatusUpdated(
                             phase = phase,
                             statusText = toolMeta?.summarizeCall(
-                                runCatching { kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson) as? kotlinx.serialization.json.JsonObject }.getOrNull()
+                                runCatching { Json.parseToJsonElement(call.argumentsJson) as? kotlinx.serialization.json.JsonObject }.getOrNull()
                                     ?: kotlinx.serialization.json.JsonObject(emptyMap())
                             ) ?: "Running ${call.name}…",
                             iteration = iterations,
@@ -697,8 +678,6 @@ class AgentLoopController(
                             if (workingMessages.isNotEmpty() && workingMessages[0].role == "system") {
                                 workingMessages[0] = workingMessages[0].copy(content = activeSystemPrompt)
                             }
-                            currentTask = currentTask.copy(projectId = workingContext.projectId)
-                            store.upsertAgentTask(currentTask)
                         }
                     }
 
@@ -730,36 +709,9 @@ class AgentLoopController(
                         )
                     )
                 }
-
-                currentTask = currentTask.copy(iterationsUsed = iterations, toolCallsCount = totalToolCalls)
-                store.upsertAgentTask(currentTask)
             }
-
-            // Reached maxIterations without natural final response
-            return finishWithLimitMessage(
-                task = currentTask,
-                context = context,
-                providerId = activeProvider.id,
-                modelId = activeModel,
-                assistantMsgId = assistantMsgId,
-                createdAt = assistantCreatedAt,
-                sessionState = sessionState,
-                iterations = iterations,
-                totalToolCalls = totalToolCalls,
-                limitReason = "Reached maximum reasoning iterations (${context.maxIterations}).",
-                onEvent = onEvent,
-                fallbackNotices = fallbackNotices
-            )
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
-                val cancelledTask = currentTask.copy(
-                    status = AgentTaskStatus.CANCELLED,
-                    errorSummary = "Stopped by user.",
-                    iterationsUsed = iterations,
-                    toolCallsCount = totalToolCalls,
-                    completedAt = System.currentTimeMillis()
-                )
-                store.upsertAgentTask(cancelledTask)
                 if (!assistantPersisted) {
                     store.upsertMessage(
                         MessageEntity(
@@ -776,67 +728,28 @@ class AgentLoopController(
                         )
                     )
                 }
+                val cancelledResult = AgentRunResult(
+                    status = AgentRunStatus.CANCELLED,
+                    assistantMessageId = assistantMsgId,
+                    iterationsUsed = iterations,
+                    toolCallsCount = totalToolCalls,
+                    inspectedFiles = sessionState.inspectedFiles.toList(),
+                    modifiedFiles = sessionState.modifiedFiles.toList(),
+                    errorSummary = "Stopped by user."
+                )
                 onEvent(AgentEvent.StatusUpdated(AgentPhase.CANCELLED, "Agent stopped", iterations))
-                onEvent(AgentEvent.TaskFinished(cancelledTask, assistantMsgId))
+                onEvent(AgentEvent.RunFinished(cancelledResult))
             }
             throw ce
         }
     }
 
-    private suspend fun finishWithLimitMessage(
-        task: AgentTaskEntity,
-        context: AgentExecutionContext,
-        providerId: String,
-        modelId: String,
-        assistantMsgId: String,
-        createdAt: Long,
-        sessionState: ToolExecutionSessionState,
-        iterations: Int,
-        totalToolCalls: Int,
-        limitReason: String,
-        onEvent: suspend (AgentEvent) -> Unit,
-        fallbackNotices: List<String> = emptyList()
-    ): AgentTaskEntity {
-        val status = if (sessionState.completedOperations > 0) AgentTaskStatus.PARTIAL else AgentTaskStatus.FAILED
-        val summaryBody = buildString {
-            appendLine(limitReason)
-            if (sessionState.inspectedFiles.isNotEmpty()) {
-                appendLine("Inspected files (${sessionState.inspectedFiles.size}): ${sessionState.inspectedFiles.joinToString(", ")}")
-            }
-            if (sessionState.modifiedFiles.isNotEmpty()) {
-                appendLine("Modified files (${sessionState.modifiedFiles.size}): ${sessionState.modifiedFiles.joinToString(", ")}")
-            }
-            append("Completed tool steps: ${sessionState.completedOperations}, Failed/denied: ${sessionState.failedOperations}.")
-        }
-
-        store.upsertMessage(
-            MessageEntity(
-                id = assistantMsgId,
-                sessionId = context.sessionId,
-                role = "assistant",
-                content = summaryBody,
-                isError = status == AgentTaskStatus.FAILED,
-                status = if (status == AgentTaskStatus.FAILED) MessageStatus.ERROR else MessageStatus.COMPLETED,
-                providerId = providerId,
-                modelId = modelId,
-                errorMessage = if (status == AgentTaskStatus.FAILED) limitReason else null,
-                requestMetadataJson = buildFallbackMetadataJson(fallbackNotices),
-                createdAt = createdAt
-            )
-        )
-        refreshSessionSummary(context.sessionId, summaryBody)
-
-        val updated = task.copy(
-            status = status,
-            errorSummary = limitReason,
-            iterationsUsed = iterations,
-            toolCallsCount = totalToolCalls,
-            completedAt = System.currentTimeMillis()
-        )
-        store.upsertAgentTask(updated)
-        onEvent(AgentEvent.StatusUpdated(if (status == AgentTaskStatus.FAILED) AgentPhase.FAILED else AgentPhase.COMPLETED, limitReason, iterations))
-        onEvent(AgentEvent.TaskFinished(updated, assistantMsgId))
-        return updated
+    private fun normalizeCallSignature(call: ProviderToolCall): String {
+        val normArgs = runCatching {
+            val trimmed = call.argumentsJson.trim()
+            if (trimmed.isEmpty()) "{}" else Json.parseToJsonElement(trimmed).toString()
+        }.getOrElse { call.argumentsJson.trim() }
+        return "${call.name}:$normArgs"
     }
 
     private fun buildStopSummary(state: ToolExecutionSessionState): String = buildString {
@@ -848,38 +761,27 @@ class AgentLoopController(
         }
     }
 
-    private suspend fun failEarlyTask(
+    private suspend fun failEarly(
         context: AgentExecutionContext,
-        prompt: String,
         errorMessage: String,
         errorType: String,
         onEvent: suspend (AgentEvent) -> Unit
-    ): AgentTaskEntity {
-        val task = AgentTaskEntity(
-            id = context.taskId,
-            sessionId = context.sessionId,
-            projectId = context.projectId,
-            taskDescription = prompt.take(500),
-            mode = context.agentMode.name,
-            status = AgentTaskStatus.FAILED,
-            errorSummary = errorMessage,
-            completedAt = System.currentTimeMillis()
-        )
-        store.upsertAgentTask(task)
-        onEvent(AgentEvent.TaskStarted(task))
-        return failWithMessage(task, context, null, null, errorMessage, errorType, onEvent)
+    ): AgentRunResult {
+        onEvent(AgentEvent.RunStarted(context.taskId))
+        return failWithMessage(context, null, null, errorMessage, errorType, 0, 0, onEvent)
     }
 
     private suspend fun failWithMessage(
-        task: AgentTaskEntity,
         context: AgentExecutionContext,
         providerId: String?,
         modelId: String?,
         errorMessage: String,
         errorType: String,
+        iterationsUsed: Int,
+        toolCallsCount: Int,
         onEvent: suspend (AgentEvent) -> Unit,
         fallbackNotices: List<String> = emptyList()
-    ): AgentTaskEntity {
+    ): AgentRunResult {
         val cleanError = ProviderErrorClassifier.sanitizeErrorString(errorMessage, "Request failed.")
         val msgId = UUID.randomUUID().toString()
         store.upsertMessage(
@@ -897,15 +799,16 @@ class AgentLoopController(
                 requestMetadataJson = buildFallbackMetadataJson(fallbackNotices)
             )
         )
-        val failed = task.copy(
-            status = AgentTaskStatus.FAILED,
-            errorSummary = cleanError,
-            completedAt = System.currentTimeMillis()
+        val failedResult = AgentRunResult(
+            status = AgentRunStatus.FAILED,
+            assistantMessageId = msgId,
+            iterationsUsed = iterationsUsed,
+            toolCallsCount = toolCallsCount,
+            errorSummary = cleanError
         )
-        store.upsertAgentTask(failed)
-        onEvent(AgentEvent.StatusUpdated(AgentPhase.FAILED, cleanError, failed.iterationsUsed))
-        onEvent(AgentEvent.TaskFinished(failed, msgId))
-        return failed
+        onEvent(AgentEvent.StatusUpdated(AgentPhase.FAILED, cleanError, iterationsUsed))
+        onEvent(AgentEvent.RunFinished(failedResult))
+        return failedResult
     }
 
     private fun buildFallbackMetadataJson(fallbackNotices: List<String>): String? {
@@ -965,4 +868,45 @@ class AgentLoopController(
         val toolCalls: List<ProviderToolCall>,
         val usage: TokenUsage?
     )
+
+    companion object {
+        const val MAX_IDENTICAL_CALLS_IN_ROW = 5
+        const val STUCK_REPEAT_MESSAGE = "I seem to be stuck repeating the same action. Tell me how to proceed."
+        private const val RECENT_OBSERVATIONS_TO_KEEP = 4
+        private const val OBSERVATION_PREFIX = "Observed tool results:"
+
+        /**
+         * Compacts older tool outputs when multi-step agent runs approach context limits,
+         * keeping system instructions, user messages, and the most recent tool observations intact.
+         */
+        internal fun compactWorkingMessagesIfNeeded(
+            workingMessages: MutableList<ProviderChatMessage>,
+            modelEntity: ModelEntity?
+        ) {
+            val maxChars = modelEntity?.contextWindow?.let { (it * 3).coerceIn(6_000, 180_000) } ?: 96_000
+            var totalChars = workingMessages.sumOf { it.content.length }
+            if (totalChars <= maxChars) return
+
+            val compactableIndices = workingMessages.indices.filter { idx ->
+                val msg = workingMessages[idx]
+                msg.role == "tool" ||
+                    (msg.role == "user" && msg.content.startsWith(OBSERVATION_PREFIX))
+            }
+            if (compactableIndices.size <= RECENT_OBSERVATIONS_TO_KEEP) return
+
+            val candidates = compactableIndices.dropLast(RECENT_OBSERVATIONS_TO_KEEP)
+            for (idx in candidates) {
+                if (totalChars <= maxChars) break
+                val msg = workingMessages[idx]
+                if (msg.content.length <= 240) continue
+                val replacement = if (msg.role == "tool") {
+                    "[Compacted earlier ${msg.toolName ?: "tool"} output (${msg.content.length} chars)]"
+                } else {
+                    "[Compacted earlier tool observations (${msg.content.length} chars)]"
+                }
+                totalChars -= (msg.content.length - replacement.length)
+                workingMessages[idx] = msg.copy(content = replacement)
+            }
+        }
+    }
 }

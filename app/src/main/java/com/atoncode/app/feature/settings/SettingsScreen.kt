@@ -877,10 +877,9 @@ fun SettingsScreen(
         ActiveSettingsDialog.AGENT -> AgentSettingsDialog(
             prefs = prefs,
             onDismiss = { activeDialog = null },
-            onSave = { mode, effort, iters, ctx ->
+            onSave = { mode, effort, ctx ->
                 viewModel.setDefaultAgentMode(mode)
                 viewModel.setReasoningEffort(effort)
-                viewModel.setMaxIterations(iters)
                 viewModel.setContextCompactionLimit(ctx)
             }
         )

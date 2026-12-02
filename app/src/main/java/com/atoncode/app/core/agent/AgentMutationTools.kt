@@ -63,14 +63,12 @@ private class CreateFileTool : AgentTool {
         }
 
         val diff = DiffEngine.generateDiff(path, null, content, "CREATE")
-        val change = buildFileChangeEntity(context, diff, null, content)
         return AgentToolResult(
             toolName = name,
             isSuccess = true,
             summary = "Created $path (+${diff.addedLines} lines)",
             outputText = "Created '$path' (${content.length} chars, +${diff.addedLines} lines).",
-            targetPath = path,
-            fileChange = change
+            targetPath = path
         )
     }
 }
@@ -174,14 +172,12 @@ private class WriteFileTool : AgentTool {
         }
 
         val diff = DiffEngine.generateDiff(path, beforeContent, newContent, op)
-        val change = buildFileChangeEntity(context, diff, beforeContent, newContent)
         return AgentToolResult(
             toolName = name,
             isSuccess = true,
             summary = "${if (op == "CREATE") "Created" else "Updated"} $path (+${diff.addedLines}/-${diff.removedLines}/~${diff.modifiedLines})",
             outputText = "Wrote '$path' (+${diff.addedLines}, -${diff.removedLines}, ~${diff.modifiedLines}).\n${diff.unifiedDiff.take(1500)}",
-            targetPath = path,
-            fileChange = change
+            targetPath = path
         )
     }
 }
@@ -254,14 +250,12 @@ private class ReplaceTextTool : AgentTool {
         }
 
         val diff = DiffEngine.generateDiff(path, read.content, after, "EDIT")
-        val change = buildFileChangeEntity(context, diff, read.content, after)
         return AgentToolResult(
             toolName = name,
             isSuccess = true,
             summary = "Edited $path (+${diff.addedLines}/-${diff.removedLines}/~${diff.modifiedLines})",
             outputText = "Updated '$path' (+${diff.addedLines}, -${diff.removedLines}, ~${diff.modifiedLines}).\n${diff.unifiedDiff.take(1500)}",
-            targetPath = path,
-            fileChange = change
+            targetPath = path
         )
     }
 
@@ -348,14 +342,12 @@ private class InsertTextTool : AgentTool {
         }
 
         val diff = DiffEngine.generateDiff(path, read.content, after, "EDIT")
-        val change = buildFileChangeEntity(context, diff, read.content, after)
         return AgentToolResult(
             toolName = name,
             isSuccess = true,
             summary = "Inserted at L$lineNumber in $path (+${diff.addedLines} lines)",
             outputText = "Inserted text into '$path' at line $lineNumber.\n${diff.unifiedDiff.take(1500)}",
-            targetPath = path,
-            fileChange = change
+            targetPath = path
         )
     }
 
@@ -400,12 +392,9 @@ private class DeleteFileTool : AgentTool {
         }
         val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
             .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
-        val info = storage.getFileInfo(path).getOrElse {
+        storage.getFileInfo(path).getOrElse {
             return AgentToolResult(name, false, "Entry not found: $path", "", targetPath = path, errorMessage = it.message)
         }
-        val snapshot = if (!info.isDirectory) {
-            storage.readFile(path).getOrNull()?.takeIf { !it.isBinary && !it.isTooLarge }?.content
-        } else null
 
         storage.deleteFile(path).getOrElse {
             return AgentToolResult(name, false, "Delete failed: $path", "", targetPath = path, errorMessage = it.message)
@@ -415,15 +404,12 @@ private class DeleteFileTool : AgentTool {
             return AgentToolResult(name, false, "Post-delete verification failed", "", targetPath = path, errorMessage = "'$path' still exists after delete.")
         }
 
-        val diff = DiffEngine.generateDiff(path, snapshot, null, "DELETE")
-        val change = if (!info.isDirectory) buildFileChangeEntity(context, diff, snapshot, null) else null
         return AgentToolResult(
             toolName = name,
             isSuccess = true,
             summary = "Deleted $path",
             outputText = "Deleted '$path'.",
-            targetPath = path,
-            fileChange = change
+            targetPath = path
         )
     }
 }
@@ -471,15 +457,12 @@ private class RenameFileTool : AgentTool {
         val renamed = storage.renameFile(path, newName).getOrElse {
             return AgentToolResult(name, false, "Rename failed: $path", "", targetPath = path, errorMessage = it.message)
         }
-        val diff = DiffEngine.generateDiff(path, null, null, "RENAME", newFilePath = renamed.relativePath)
-        val change = buildFileChangeEntity(context, diff, null, null)
         return AgentToolResult(
             toolName = name,
             isSuccess = true,
             summary = "Renamed $path -> ${renamed.relativePath}",
             outputText = "Renamed '$path' to '${renamed.relativePath}'.",
-            targetPath = renamed.relativePath,
-            fileChange = change
+            targetPath = renamed.relativePath
         )
     }
 }

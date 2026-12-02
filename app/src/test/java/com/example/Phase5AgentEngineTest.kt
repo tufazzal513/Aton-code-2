@@ -5,10 +5,10 @@ import com.atoncode.app.core.agent.AgentExecutionContext
 import com.atoncode.app.core.agent.AgentLoopController
 import com.atoncode.app.core.agent.AgentPermissionManager
 import com.atoncode.app.core.agent.AgentPromptBuilder
+import com.atoncode.app.core.agent.AgentRunStatus
 import com.atoncode.app.core.agent.AgentStore
 import com.atoncode.app.core.agent.AgentToolExecutor
 import com.atoncode.app.core.agent.AgentToolRegistry
-import com.atoncode.app.core.agent.AgentUndoManager
 import com.atoncode.app.core.agent.DiffEngine
 import com.atoncode.app.core.agent.PendingApprovalRequest
 import com.atoncode.app.core.agent.PermissionCheckOutcome
@@ -16,19 +16,16 @@ import com.atoncode.app.core.agent.StructuredToolCallParser
 import com.atoncode.app.core.agent.StructuredToolParseResult
 import com.atoncode.app.core.agent.ToolExecutionSessionState
 import com.atoncode.app.core.agent.ToolOperationKind
-import com.atoncode.app.core.agent.UndoResult
 import com.atoncode.app.core.ai.AiProviderAdapter
 import com.atoncode.app.core.ai.ChatCompletionRequest
 import com.atoncode.app.core.ai.ChatStreamEvent
 import com.atoncode.app.core.ai.DiscoveredModel
 import com.atoncode.app.core.ai.ProviderCapabilities
+import com.atoncode.app.core.ai.ProviderChatMessage
 import com.atoncode.app.core.ai.ProviderConnectionResult
 import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.ai.TokenUsage
-import com.atoncode.app.core.database.AgentTaskEntity
-import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ModelEntity
@@ -83,9 +80,7 @@ class Phase5AgentEngineTest {
         val models = linkedMapOf<String, ModelEntity>()
         val connections = linkedMapOf<String, ProviderConnectionEntity>()
         val rules = linkedMapOf<String, PermissionRuleEntity>()
-        val tasks = linkedMapOf<String, AgentTaskEntity>()
         val toolExecutions = linkedMapOf<String, ToolExecutionEntity>()
-        val fileChanges = linkedMapOf<String, FileChangeEntity>()
 
         override suspend fun getSession(sessionId: String): SessionEntity? = sessions[sessionId]
         override suspend fun upsertSession(session: SessionEntity) { sessions[session.id] = session }
@@ -118,22 +113,9 @@ class Phase5AgentEngineTest {
         override suspend fun getProject(projectId: String): ProjectEntity? = projects[projectId]
         override suspend fun getPermissionRules(): List<PermissionRuleEntity> = rules.values.toList()
         override suspend fun upsertPermissionRule(rule: PermissionRuleEntity) { rules[rule.id] = rule }
-        override suspend fun upsertAgentTask(task: AgentTaskEntity) { tasks[task.id] = task }
-        override suspend fun getAgentTask(taskId: String): AgentTaskEntity? = tasks[taskId]
-        override suspend fun getAgentTasksForSession(sessionId: String): List<AgentTaskEntity> =
-            tasks.values.filter { it.sessionId == sessionId }.sortedByDescending { it.startedAt }
         override suspend fun upsertToolExecution(execution: ToolExecutionEntity) { toolExecutions[execution.id] = execution }
         override suspend fun getToolExecutionsForTask(taskId: String): List<ToolExecutionEntity> =
             toolExecutions.values.filter { it.taskId == taskId }.sortedBy { it.createdAt }
-        override suspend fun insertFileChange(change: FileChangeEntity) { fileChanges[change.id] = change }
-        override suspend fun getFileChangeById(changeId: String): FileChangeEntity? = fileChanges[changeId]
-        override suspend fun getActiveFileChangesForTask(taskId: String): List<FileChangeEntity> =
-            fileChanges.values.filter { it.taskId == taskId && !it.isUndone }.sortedByDescending { it.createdAt }
-        override suspend fun getLatestActiveFileChangeForSession(sessionId: String): FileChangeEntity? =
-            fileChanges.values.filter { it.sessionId == sessionId && !it.isUndone }.maxByOrNull { it.createdAt }
-        override suspend fun setFileChangeUndone(changeId: String, undone: Boolean) {
-            fileChanges[changeId]?.let { fileChanges[changeId] = it.copy(isUndone = undone) }
-        }
     }
 
     private class ScriptedAdapter(
@@ -164,8 +146,7 @@ class Phase5AgentEngineTest {
     private fun seedProjectContext(
         rootDir: File,
         mode: AgentMode = AgentMode.BUILD,
-        permissionMode: PermissionMode = PermissionMode.FULL_PROJECT_ACCESS,
-        maxIterations: Int = 10
+        permissionMode: PermissionMode = PermissionMode.FULL_PROJECT_ACCESS
     ): AgentExecutionContext = AgentExecutionContext(
         sessionId = "sess_1",
         taskId = "task_1",
@@ -175,8 +156,7 @@ class Phase5AgentEngineTest {
         projectDisplayPath = rootDir.absolutePath,
         storage = LocalDirectoryFileStore(rootDir),
         agentMode = mode,
-        permissionMode = permissionMode,
-        maxIterations = maxIterations
+        permissionMode = permissionMode
     )
 
     private fun seedStoreForAgentLoop(
@@ -367,8 +347,6 @@ class Phase5AgentEngineTest {
             ctx
         )
         assertTrue(createRes.isSuccess)
-        assertNotNull(createRes.fileChange)
-        assertEquals("CREATE", createRes.fileChange!!.operationType)
         assertEquals("fun hello() = 1", File(root, "pkg/sub/Hello.kt").readText())
 
         // Second create on same path must fail
@@ -584,9 +562,9 @@ class Phase5AgentEngineTest {
         val ctx = seedProjectContext(root, mode = AgentMode.PLAN, permissionMode = PermissionMode.FULL_PROJECT_ACCESS)
 
         val task = loop.runTask(ctx, "Create a plan", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.PLAN_READY, task.status)
+        assertEquals(AgentRunStatus.PLAN_READY, task.status)
         assertFalse(File(root, "Hack.kt").exists())
-        val toolExecs = store.getToolExecutionsForTask(task.id)
+        val toolExecs = store.getToolExecutionsForTask("task_1")
         assertEquals(ToolExecutionStatus.COMPLETED.name, toolExecs.first { it.toolName == "read_file" }.status)
         assertEquals(ToolExecutionStatus.DENIED.name, toolExecs.first { it.toolName == "create_file" }.status)
     }
@@ -617,7 +595,7 @@ class Phase5AgentEngineTest {
         })
 
         val task = loop.runTask(seedProjectContext(root), "Fix add function", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
+        assertEquals(AgentRunStatus.COMPLETED, task.status)
         assertEquals(3, task.toolCallsCount)
         assertEquals("fun add(a: Int, b: Int) = a + b", File(root, "Math.kt").readText())
         assertEquals(140, store.getSession("sess_1")!!.totalTokensUsed)
@@ -662,7 +640,7 @@ class Phase5AgentEngineTest {
         }
         val loop = AgentLoopController(store, reg, AgentToolExecutor(reg, store, pm), { "sk-test" }, { adapter })
         val task = loop.runTask(seedProjectContext(root), "Update Note.txt", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
+        assertEquals(AgentRunStatus.COMPLETED, task.status)
         assertEquals("updated", File(root, "Note.txt").readText())
     }
 
@@ -693,14 +671,14 @@ class Phase5AgentEngineTest {
         }
         val loop = AgentLoopController(store, reg, AgentToolExecutor(reg, store, pm), { "sk-test" }, { adapter })
         val task = loop.runTask(seedProjectContext(root), "Read two files", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
+        assertEquals(AgentRunStatus.COMPLETED, task.status)
         assertEquals(2, task.toolCallsCount)
-        assertEquals(2, store.getToolExecutionsForTask(task.id).size)
+        assertEquals(2, store.getToolExecutionsForTask("task_1").size)
     }
 
-    // 16. Max iteration protection
+    // 16. Unlimited iterations beyond 15 steps
     @Test
-    fun `16 maximum iteration limit terminates endless tool loops cleanly`() = runTest {
+    fun `16 agent loop continues cleanly past 15 iterations without artificial step limit`() = runTest {
         val root = tempFolder.newFolder("proj16")
         File(root, "A.txt").writeText("a")
         File(root, "B.txt").writeText("b")
@@ -709,19 +687,24 @@ class Phase5AgentEngineTest {
         val pm = AgentPermissionManager({ store.getPermissionRules() }, { store.upsertPermissionRule(it) })
         val reg = AgentToolRegistry()
         val adapter = ScriptedAdapter { turn, _ ->
-            val file = if (turn % 2 == 0) "A.txt" else "B.txt"
-            listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("t$turn", "read_file", """{"path":"$file"}"""))))
+            if (turn <= 18) {
+                val file = if (turn % 2 == 0) "A.txt" else "B.txt"
+                listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("t$turn", "read_file", """{"path":"$file"}"""))))
+            } else {
+                listOf(ChatStreamEvent.Completed("Completed after 18 tool steps."))
+            }
         }
         val loop = AgentLoopController(store, reg, AgentToolExecutor(reg, store, pm), { "sk-test" }, { adapter })
-        val task = loop.runTask(seedProjectContext(root, maxIterations = 3), "Loop forever", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.PARTIAL, task.status)
-        assertEquals(3, task.iterationsUsed)
-        assertTrue(task.errorSummary!!.contains("maximum reasoning iterations", ignoreCase = true))
+        val result = loop.runTask(seedProjectContext(root), "Run 18 steps", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(19, result.iterationsUsed)
+        assertEquals(18, result.toolCallsCount)
+        assertTrue(store.getMessagesForSession("sess_1").last().content.contains("Completed after 18 tool steps"))
     }
 
     // 17. Cancellation
     @Test
-    fun `17 agent cancellation stops execution and marks task CANCELLED`() = runTest {
+    fun `17 agent cancellation stops execution and saves STOPPED summary`() = runTest {
         val root = tempFolder.newFolder("proj17")
         File(root, "Slow.txt").writeText("data")
         val store = InMemoryAgentStore()
@@ -754,14 +737,14 @@ class Phase5AgentEngineTest {
         job.cancel()
         job.join()
 
-        val saved = store.getAgentTask("task_1")!!
-        assertEquals(AgentTaskStatus.CANCELLED, saved.status)
         assertEquals("data", File(root, "Slow.txt").readText())
+        val stoppedMsg = store.getMessagesForSession("sess_1").lastOrNull { it.status == MessageStatus.STOPPED }
+        assertNotNull(stoppedMsg)
     }
 
-    // 18. Duplicate tool call guard
+    // 18. Silent 5x repeat guard
     @Test
-    fun `18 duplicate identical tool calls trigger loop prevention guard`() = runTest {
+    fun `18 five identical consecutive tool calls trigger graceful loop stop`() = runTest {
         val root = tempFolder.newFolder("proj18")
         File(root, "Same.txt").writeText("same")
         val store = InMemoryAgentStore()
@@ -769,14 +752,15 @@ class Phase5AgentEngineTest {
         val pm = AgentPermissionManager({ store.getPermissionRules() }, { store.upsertPermissionRule(it) })
         val reg = AgentToolRegistry()
         val adapter = ScriptedAdapter { turn, _ ->
-            listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("dup$turn", "read_file", """{"path":"Same.txt"}"""))))
+            // Vary whitespace in args on some turns to ensure JSON normalization catches identical args
+            val args = if (turn % 2 == 0) """{ "path" : "Same.txt" }""" else """{"path":"Same.txt"}"""
+            listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("dup$turn", "read_file", args))))
         }
         val loop = AgentLoopController(store, reg, AgentToolExecutor(reg, store, pm), { "sk-test" }, { adapter })
-        val task = loop.runTask(seedProjectContext(root, maxIterations = 10), "Repeat same read", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.PARTIAL, task.status)
-        assertTrue(task.errorSummary!!.contains("loop", ignoreCase = true))
-        // Should stop far earlier than maxIterations=10
-        assertTrue(task.iterationsUsed <= 4)
+        val result = loop.runTask(seedProjectContext(root), "Repeat same read", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(AgentLoopController.MAX_IDENTICAL_CALLS_IN_ROW, result.iterationsUsed)
+        assertEquals(AgentLoopController.STUCK_REPEAT_MESSAGE, store.getMessagesForSession("sess_1").last().content)
     }
 
     // 19. Diff engine
@@ -795,96 +779,44 @@ class Phase5AgentEngineTest {
         assertTrue(diff.unifiedDiff.contains("+line4"))
     }
 
-    // 20. Undo & external conflict detection
+    // 20 & 21. Tool output compaction in long multi-step runs
     @Test
-    fun `20 undo restores edit create delete rename and aborts on external modification conflict`() = runTest {
-        val root = tempFolder.newFolder("proj20")
-        val storage = LocalDirectoryFileStore(root)
-        val store = InMemoryAgentStore()
-        val undoManager = AgentUndoManager(store)
-        val reg = AgentToolRegistry()
-        val ctx = seedProjectContext(root)
+    fun `20 compactWorkingMessagesIfNeeded compacts older tool outputs and keeps recent intact`() {
+        val model = ModelEntity(
+            id = "m",
+            providerId = "openai",
+            modelId = "gpt-test",
+            displayName = "GPT Test",
+            contextWindow = 2000 // maxChars = 6_000
+        )
+        val bigPayload = "X".repeat(1600)
+        val working = mutableListOf(
+            ProviderChatMessage(role = "system", content = "System instructions"),
+            ProviderChatMessage(role = "user", content = "Initial prompt"),
+            ProviderChatMessage(role = "tool", content = bigPayload, toolName = "read_file", toolCallId = "1"),
+            ProviderChatMessage(role = "tool", content = bigPayload, toolName = "read_file", toolCallId = "2"),
+            ProviderChatMessage(role = "tool", content = bigPayload, toolName = "read_file", toolCallId = "3"),
+            ProviderChatMessage(role = "tool", content = bigPayload, toolName = "read_file", toolCallId = "4"),
+            ProviderChatMessage(role = "tool", content = bigPayload, toolName = "read_file", toolCallId = "5"),
+            ProviderChatMessage(role = "tool", content = bigPayload, toolName = "read_file", toolCallId = "6")
+        )
 
-        // Create -> Undo deletes created file
-        val createRes = reg.getTool("create_file")!!.execute(buildJsonObject { put("path", "NewFile.txt"); put("content", "abc") }, ctx)
-        val createChange = createRes.fileChange!!
-        store.insertFileChange(createChange)
-        assertTrue(File(root, "NewFile.txt").exists())
-        val undoCreate = undoManager.undoChange(createChange.id, storage)
-        assertTrue(undoCreate is UndoResult.Success)
-        assertFalse(File(root, "NewFile.txt").exists())
+        AgentLoopController.compactWorkingMessagesIfNeeded(working, model)
 
-        // Edit -> Undo restores original
-        File(root, "EditMe.txt").writeText("v1")
-        val editRes = reg.getTool("write_file")!!.execute(buildJsonObject { put("path", "EditMe.txt"); put("content", "v2") }, ctx)
-        val editChange = editRes.fileChange!!
-        store.insertFileChange(editChange)
-        val undoEdit = undoManager.undoChange(editChange.id, storage)
-        assertTrue(undoEdit is UndoResult.Success)
-        assertEquals("v1", File(root, "EditMe.txt").readText())
-
-        // Edit followed by external user edit -> Undo detects SHA-256 conflict!
-        val editRes2 = reg.getTool("write_file")!!.execute(buildJsonObject { put("path", "EditMe.txt"); put("content", "v3") }, ctx)
-        val editChange2 = editRes2.fileChange!!
-        store.insertFileChange(editChange2)
-        File(root, "EditMe.txt").writeText("user_manual_edit")
-        val conflict = undoManager.undoChange(editChange2.id, storage)
-        assertTrue(conflict is UndoResult.Conflict)
-        assertEquals("user_manual_edit", File(root, "EditMe.txt").readText())
-
-        // Rename -> Undo renames back
-        File(root, "Orig.txt").writeText("r")
-        val renRes = reg.getTool("rename_file")!!.execute(buildJsonObject { put("path", "Orig.txt"); put("new_name", "Moved.txt") }, ctx)
-        val renChange = renRes.fileChange!!
-        store.insertFileChange(renChange)
-        assertTrue(undoManager.undoChange(renChange.id, storage) is UndoResult.Success)
-        assertTrue(File(root, "Orig.txt").exists())
-
-        // Delete -> Undo restores deleted file
-        val delRes = reg.getTool("delete_file")!!.execute(buildJsonObject { put("path", "Orig.txt") }, ctx)
-        val delChange = delRes.fileChange!!
-        store.insertFileChange(delChange)
-        assertFalse(File(root, "Orig.txt").exists())
-        assertTrue(undoManager.undoChange(delChange.id, storage) is UndoResult.Success)
-        assertEquals("r", File(root, "Orig.txt").readText())
+        assertEquals("System instructions", working[0].content)
+        assertEquals("Initial prompt", working[1].content)
+        assertTrue(working[2].content.startsWith("[Compacted earlier read_file output"))
+        assertTrue(working[3].content.startsWith("[Compacted earlier read_file output"))
+        // Last 4 recent tool observations stay intact
+        assertEquals(bigPayload, working[4].content)
+        assertEquals(bigPayload, working[5].content)
+        assertEquals(bigPayload, working[6].content)
+        assertEquals(bigPayload, working[7].content)
     }
 
-    // 21. Full Task Rollback in reverse chronological order
+    // 22. Tool execution persistence
     @Test
-    fun `21 rollback task reverts multi-file edits cleanly in reverse order`() = runTest {
-        val root = tempFolder.newFolder("proj21")
-        val storage = LocalDirectoryFileStore(root)
-        File(root, "Config.kt").writeText("const val VER = 1")
-        val store = InMemoryAgentStore()
-        seedStoreForAgentLoop(store)
-        val pm = AgentPermissionManager({ store.getPermissionRules() }, { store.upsertPermissionRule(it) })
-        val reg = AgentToolRegistry()
-        val loop = AgentLoopController(store, reg, AgentToolExecutor(reg, store, pm), { "sk-test" }, {
-            ScriptedAdapter { turn, _ ->
-                when (turn) {
-                    1 -> listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("t1", "write_file", """{"path":"Config.kt","content":"const val VER = 2"}"""))))
-                    2 -> listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("t2", "replace_text", """{"path":"Config.kt","old_text":"VER = 2","new_text":"VER = 3"}"""))))
-                    3 -> listOf(ChatStreamEvent.Completed("", listOf(ProviderToolCall("t3", "create_file", """{"path":"Extra.kt","content":"class Extra"}"""))))
-                    else -> listOf(ChatStreamEvent.Completed("Done multi-step edits."))
-                }
-            }
-        })
-
-        val task = loop.runTask(seedProjectContext(root), "Bump version and add Extra.kt", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.COMPLETED, task.status)
-        assertEquals("const val VER = 3", File(root, "Config.kt").readText())
-        assertTrue(File(root, "Extra.kt").exists())
-
-        val report = AgentUndoManager(store).rollbackTask(task.id, storage)
-        assertTrue(report.isFullyReverted)
-        assertEquals(3, report.succeededCount)
-        assertEquals("const val VER = 1", File(root, "Config.kt").readText())
-        assertFalse(File(root, "Extra.kt").exists())
-    }
-
-    // 22. Agent task & execution persistence
-    @Test
-    fun `22 agent task tool executions and file changes are persisted in AgentStore`() = runTest {
+    fun `22 tool executions and assistant reply are persisted in AgentStore`() = runTest {
         val root = tempFolder.newFolder("proj22")
         val store = InMemoryAgentStore()
         seedStoreForAgentLoop(store)
@@ -896,12 +828,11 @@ class Phase5AgentEngineTest {
                 else listOf(ChatStreamEvent.Completed("Created Persisted.kt"))
             }
         })
-        val task = loop.runTask(seedProjectContext(root), "Create Persisted.kt", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        val persistedTasks = store.getAgentTasksForSession("sess_1")
-        assertEquals(1, persistedTasks.size)
-        assertEquals(task.id, persistedTasks.first().id)
-        assertEquals(1, store.getToolExecutionsForTask(task.id).size)
-        assertEquals(1, store.getActiveFileChangesForTask(task.id).size)
+        val result = loop.runTask(seedProjectContext(root), "Create Persisted.kt", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(1, store.getToolExecutionsForTask("task_1").size)
+        assertNotNull(result.assistantMessageId)
+        assertEquals("Created Persisted.kt", store.getMessageById(result.assistantMessageId!!)?.content)
     }
 
     // 23. Tool failure recovery
@@ -926,8 +857,8 @@ class Phase5AgentEngineTest {
         }
         val loop = AgentLoopController(store, reg, AgentToolExecutor(reg, store, pm), { "sk-test" }, { adapter })
         val task = loop.runTask(seedProjectContext(root), "Read target file", onEvent = {}, approvalRequester = { PermissionDecision.ALLOW_ONCE })
-        assertEquals(AgentTaskStatus.PARTIAL, task.status) // 1 failed, 1 succeeded -> accurately reflects partial tool count
-        val execs = store.getToolExecutionsForTask(task.id)
+        assertEquals(AgentRunStatus.PARTIAL, task.status)
+        val execs = store.getToolExecutionsForTask("task_1")
         assertEquals(ToolExecutionStatus.FAILED.name, execs[0].status)
         assertEquals(ToolExecutionStatus.COMPLETED.name, execs[1].status)
     }
@@ -970,11 +901,11 @@ class Phase5AgentEngineTest {
             }
         )
 
-        assertEquals(AgentTaskStatus.PARTIAL, task.status)
+        assertEquals(AgentRunStatus.PARTIAL, task.status)
         assertTrue(File(root, "Added.kt").exists())
         assertTrue(File(root, "Target.kt").exists())
         assertTrue(seenRequests.any { it.diffPreview != null })
-        assertTrue(events.any { it is AgentEvent.TaskFinished })
+        assertTrue(events.any { it is AgentEvent.RunFinished })
     }
 
     // 25. Prompt injection resistance & secrets safety

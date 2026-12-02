@@ -3,8 +3,6 @@ package com.atoncode.app.core.agent
 import com.atoncode.app.core.ai.ProviderToolDefinition
 import com.atoncode.app.core.ai.TokenUsage
 import com.atoncode.app.core.commands.ResolvedCommandContext
-import com.atoncode.app.core.database.AgentTaskEntity
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
@@ -51,7 +49,6 @@ data class AgentToolResult(
     val outputText: String,
     val targetPath: String? = null,
     val errorMessage: String? = null,
-    val fileChange: FileChangeEntity? = null,
     val durationMs: Long = 0L
 )
 
@@ -79,8 +76,6 @@ data class AgentExecutionContext(
     val storage: ProjectStorageOperations?,
     val agentMode: AgentMode,
     val permissionMode: PermissionMode,
-    val maxIterations: Int = 15,
-    val maxToolCalls: Int = 40,
     val toolTimeoutMs: Long = 15_000L,
     val autoFallbackEnabled: Boolean = true,
     val maxHistoryMessages: Int = 12,
@@ -143,26 +138,38 @@ enum class AgentPhase {
     CANCELLED
 }
 
+enum class AgentRunStatus {
+    COMPLETED,
+    PLAN_READY,
+    PARTIAL,
+    FAILED,
+    CANCELLED
+}
+
+data class AgentRunResult(
+    val status: AgentRunStatus,
+    val assistantMessageId: String? = null,
+    val iterationsUsed: Int = 0,
+    val toolCallsCount: Int = 0,
+    val inspectedFiles: List<String> = emptyList(),
+    val modifiedFiles: List<String> = emptyList(),
+    val errorSummary: String? = null
+)
+
 data class AgentState(
     val isRunning: Boolean = false,
-    val taskId: String? = null,
     val phase: AgentPhase = AgentPhase.IDLE,
     val statusText: String = "",
     val mode: AgentMode = AgentMode.BUILD,
-    val currentIteration: Int = 0,
-    val maxIterations: Int = 15,
     val activeToolName: String? = null,
     val inspectedFiles: List<String> = emptyList(),
     val modifiedFiles: List<String> = emptyList(),
-    val completedOperationsCount: Int = 0,
-    val failedOperationsCount: Int = 0,
     val pendingApproval: PendingApprovalRequest? = null,
-    val latestPlanTask: AgentTaskEntity? = null,
     val lastUsage: TokenUsage? = null
 )
 
 sealed interface AgentEvent {
-    data class TaskStarted(val task: AgentTaskEntity) : AgentEvent
+    data class RunStarted(val runId: String) : AgentEvent
     data class StatusUpdated(
         val phase: AgentPhase,
         val statusText: String,
@@ -173,15 +180,9 @@ sealed interface AgentEvent {
     data class ApprovalRequested(val request: PendingApprovalRequest) : AgentEvent
     data class ApprovalResolved(val approvalId: String, val decision: PermissionDecision) : AgentEvent
     data class ToolStarted(val execution: ToolExecutionEntity) : AgentEvent
-    data class ToolFinished(val execution: ToolExecutionEntity, val fileChange: FileChangeEntity? = null) : AgentEvent
+    data class ToolFinished(val execution: ToolExecutionEntity) : AgentEvent
     data class TextStreaming(val partialText: String, val assistantMessageId: String) : AgentEvent
     data class FallbackNotice(val message: String) : AgentEvent
     data class UsageReported(val usage: TokenUsage) : AgentEvent
-    data class TaskFinished(val task: AgentTaskEntity, val summaryMessageId: String? = null) : AgentEvent
+    data class RunFinished(val result: AgentRunResult) : AgentEvent
 }
-
-data class AgentTask(
-    val entity: AgentTaskEntity,
-    val toolExecutions: List<ToolExecutionEntity>,
-    val fileChanges: List<FileChangeEntity>
-)

@@ -31,7 +31,7 @@ data class ToolExecutionSessionState(
  * - Registry lookup & strict JSON argument validation
  * - Path safety & Plan Mode enforcement
  * - AgentPermissionManager / TerminalPermissionManager policy & interactive approval suspension
- * - Per-tool execution timeout & Room persistence of ToolExecutionEntity + FileChangeEntity
+ * - Per-tool execution timeout & Room persistence of ToolExecutionEntity
  */
 class AgentToolExecutor(
     private val registry: AgentToolRegistry,
@@ -456,17 +456,12 @@ class AgentToolExecutor(
                 tool.execute(parsedArgs, effectiveContext)
             }
             val finishedAt = System.currentTimeMillis()
-            val persistedChange = toolResult.fileChange?.also { change ->
-                store.insertFileChange(change)
-                sessionState.modifiedFiles.add(change.newFilePath ?: change.filePath)
-            }
             if (toolResult.isSuccess) {
                 sessionState.completedOperations++
                 if (!tool.operationKind.isMutating) {
                     targetPaths.forEach { sessionState.inspectedFiles.add(it) }
-                } else if (persistedChange == null && primaryPath != null) {
-                    // e.g. create_directory
-                    sessionState.modifiedFiles.add(primaryPath)
+                } else {
+                    (toolResult.targetPath ?: primaryPath)?.let { sessionState.modifiedFiles.add(it) }
                 }
             } else {
                 sessionState.failedOperations++
@@ -494,7 +489,7 @@ class AgentToolExecutor(
                     )
                 }
             }
-            onEvent(AgentEvent.ToolFinished(completedExec, persistedChange))
+            onEvent(AgentEvent.ToolFinished(completedExec))
             toolResult.copy(durationMs = finishedAt - startedAt)
         } catch (ce: CancellationException) {
             val cancelledExec = currentExec.copy(

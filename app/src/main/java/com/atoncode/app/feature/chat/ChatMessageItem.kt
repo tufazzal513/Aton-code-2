@@ -3,9 +3,9 @@ package com.atoncode.app.feature.chat
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,24 +19,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,14 +61,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.atoncode.app.core.database.FileChangeEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ToolExecutionEntity
-import com.atoncode.app.core.ui.components.AtonLogoMark
-import com.atoncode.app.core.ui.components.ToolExecutionCard
+import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.example.BuildConfig
 import kotlinx.coroutines.delay
@@ -79,7 +76,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.net.URI
 import java.time.Instant
-import java.util.Date
 import java.util.Locale
 
 private val THINK_REGEX = Regex("<think>([\\s\\S]*?)</think>", RegexOption.IGNORE_CASE)
@@ -95,7 +91,7 @@ fun extractThinkingAndCleanContent(raw: String): Pair<String, String> {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChatMessageItem(
     message: MessageEntity,
@@ -110,7 +106,6 @@ fun ChatMessageItem(
     providerBaseUrl: String? = null,
     errorElapsedSeconds: Long? = null,
     associatedTools: List<ToolExecutionEntity> = emptyList(),
-    associatedFileChanges: List<FileChangeEntity> = emptyList(),
     fallbackNotices: List<String> = emptyList(),
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
@@ -119,6 +114,8 @@ fun ChatMessageItem(
     onRetry: (() -> Unit)? = null,
     onContinue: (() -> Unit)? = null,
     onRegenerate: (() -> Unit)? = null,
+    onEdit: ((String) -> Unit)? = null,
+    onSelectText: ((String) -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onOpenProviders: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -144,16 +141,13 @@ fun ChatMessageItem(
     val atonColors = LocalAtonColors.current
     var copiedMessage by remember { mutableStateOf(false) }
     var showReasoning by remember { mutableStateOf(false) }
+    var showMessageMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(copiedMessage) {
         if (copiedMessage) {
             delay(1800)
             copiedMessage = false
         }
-    }
-
-    val formattedTime = remember(message.createdAt) {
-        DateFormat.format("HH:mm", Date(message.createdAt)).toString()
     }
 
     val parsedFallbackNotices = remember(message.requestMetadataJson, fallbackNotices) {
@@ -181,307 +175,345 @@ fun ChatMessageItem(
         (hasUsage || message.isError || canContinue || (isLatestAssistant && onRegenerate != null))
 
     if (isUser) {
-        // ----------------- USER MESSAGE (Screenshot 49) -----------------
+        // ----------------- USER MESSAGE -----------------
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
             horizontalAlignment = Alignment.End
         ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF1D72F2), // Vibrant Royal Blue
-                modifier = Modifier
-                    .widthIn(max = 340.dp)
-                    .testTag("chat_message_${message.id}")
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White
-                    )
+            Box {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF1D72F2),
+                    modifier = Modifier
+                        .widthIn(max = 340.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { showMessageMenu = true }
+                        )
+                        .testTag("chat_message_${message.id}")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(
+                            text = message.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White
+                        )
 
-                    // Image attachment badge (Screenshot 49)
-                    if (!message.attachmentSummary.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(top = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Image,
-                                contentDescription = null,
-                                tint = Color(0xFFFFD54F),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = message.attachmentSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White
-                            )
+                        if (!message.attachmentSummary.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Image,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFD54F),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = message.attachmentSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
                         }
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = showMessageMenu,
+                    onDismissRequest = { showMessageMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Copy") },
+                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            showMessageMenu = false
+                            clipboard.setText(AnnotatedString(message.content))
+                            onCopied("Message copied to clipboard")
+                        }
+                    )
+                    if (onSelectText != null) {
+                        DropdownMenuItem(
+                            text = { Text("Select text") },
+                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+                            onClick = {
+                                showMessageMenu = false
+                                onSelectText(message.content)
+                            }
+                        )
+                    }
+                    if (onEdit != null) {
+                        DropdownMenuItem(
+                            text = { Text("Edit") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                            onClick = {
+                                showMessageMenu = false
+                                onEdit(message.content)
+                            }
+                        )
                     }
                 }
             }
         }
     } else if (message.isError && (rawDisplayContent == message.errorMessage || message.content.isBlank())) {
-        // ----------------- ASSISTANT ERROR (Screenshot 49) -----------------
-        Column(
+        // ----------------- ASSISTANT ERROR -----------------
+        val cleanErrorText = message.errorMessage
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: message.content.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: "Request failed."
+
+        Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .testTag("chat_message_${message.id}"),
-            horizontalAlignment = Alignment.Start
+                .padding(vertical = 4.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { showMessageMenu = true }
+                    )
+                    .testTag("chat_message_${message.id}"),
+                horizontalAlignment = Alignment.Start
             ) {
-                // Assistant Avatar
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary), CircleShape),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    AtonLogoMark(size = 16.dp)
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    // Crimson Error Container (Screenshot 49)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFA50E0E), // Crimson
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Warning,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = message.errorMessage
-                                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                                    ?: message.content.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                                    ?: "Request failed.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
-                            )
-                        }
-                    }
-
-                    // Model name label underneath (Screenshot 49)
-                    if (!message.modelId.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = message.modelId,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = atonColors.mutedText
-                        )
-                    }
-
-                    // Fallback warning notice (Screenshot 49)
-                    parsedFallbackNotices.forEach { notice ->
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Warning,
-                                contentDescription = null,
-                                tint = atonColors.warning,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = notice,
-                                style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                color = atonColors.warning
-                            )
-                        }
-                    }
-
-                    // Action buttons
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (canContinue) {
-                            TextButton(
-                                onClick = onContinue,
-                                modifier = Modifier.testTag("continue_message_${message.id}")
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Continue", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        if (onRetry != null) {
-                            TextButton(
-                                onClick = onRetry,
-                                modifier = Modifier.testTag("retry_message_${message.id}")
-                            ) {
-                                Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Retry", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        if (onOpenProviders != null) {
-                            TextButton(
-                                onClick = onOpenProviders,
-                                modifier = Modifier.testTag("configure_provider_from_error")
-                            ) {
-                                Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Providers", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = cleanErrorText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                parsedFallbackNotices.forEach { notice ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = atonColors.warning,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                            color = atonColors.warning
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (canContinue) {
                         TextButton(
-                            onClick = {
-                                val details = buildErrorDetailsText(
-                                    message = message,
-                                    providerName = providerDisplayName?.takeIf { it.isNotBlank() } ?: message.providerId ?: "unknown",
-                                    providerHost = extractSafeHost(providerBaseUrl),
-                                    elapsedSeconds = errorElapsedSeconds
-                                )
-                                clipboard.setText(AnnotatedString(details))
-                                onCopied("Copied")
-                            },
-                            modifier = Modifier.testTag("copy_error_details_${message.id}")
+                            onClick = onContinue,
+                            modifier = Modifier.testTag("continue_message_${message.id}")
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy details", style = MaterialTheme.typography.labelMedium)
+                            Text("Continue", style = MaterialTheme.typography.labelMedium)
                         }
                     }
+                    if (onRetry != null) {
+                        TextButton(
+                            onClick = onRetry,
+                            modifier = Modifier.testTag("retry_message_${message.id}")
+                        ) {
+                            Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Retry", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (onOpenProviders != null) {
+                        TextButton(
+                            onClick = onOpenProviders,
+                            modifier = Modifier.testTag("configure_provider_from_error")
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Providers", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            val details = buildErrorDetailsText(
+                                message = message,
+                                providerName = providerDisplayName?.takeIf { it.isNotBlank() } ?: message.providerId ?: "unknown",
+                                providerHost = extractSafeHost(providerBaseUrl),
+                                elapsedSeconds = errorElapsedSeconds
+                            )
+                            clipboard.setText(AnnotatedString(details))
+                            onCopied("Copied")
+                        },
+                        modifier = Modifier.testTag("copy_error_details_${message.id}")
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Copy details", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            DropdownMenu(
+                expanded = showMessageMenu,
+                onDismissRequest = { showMessageMenu = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Copy") },
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        showMessageMenu = false
+                        clipboard.setText(AnnotatedString(cleanErrorText))
+                        onCopied("Copied")
+                    }
+                )
+                if (onSelectText != null) {
+                    DropdownMenuItem(
+                        text = { Text("Select text") },
+                        leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+                        onClick = {
+                            showMessageMenu = false
+                            onSelectText(cleanErrorText)
+                        }
+                    )
+                }
+                if (onRetry != null) {
+                    DropdownMenuItem(
+                        text = { Text("Retry") },
+                        leadingIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
+                        onClick = {
+                            showMessageMenu = false
+                            onRetry()
+                        }
+                    )
                 }
             }
         }
     } else {
-        // ----------------- ASSISTANT NORMAL / STREAMING / SYSTEM MESSAGE (Screenshots 50, 52, 53, 56, 57, 58, 60, 61) -----------------
-        Column(
+        // ----------------- ASSISTANT NORMAL / STREAMING / SYSTEM MESSAGE -----------------
+        Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .testTag("chat_message_${message.id}"),
-            horizontalAlignment = Alignment.Start
+                .padding(vertical = 4.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { if (!isLiveBubble) showMessageMenu = true }
+                    )
+                    .testTag("chat_message_${message.id}"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.Start
             ) {
-                // Assistant Avatar
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AtonLogoMark(size = 16.dp)
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // 1) Collapsible Thinking Block (Screenshots 50, 52, 53, 56, 59, 61)
-                    if (reasoningToShow.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                // 1) Collapsible Thinking Block
+                if (reasoningToShow.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showReasoning = !showReasoning },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showReasoning = !showReasoning },
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Info,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = "Thinking",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
                                     Icon(
-                                        imageVector = if (showReasoning) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = if (showReasoning) "Collapse" else "Expand",
+                                        imageVector = Icons.Rounded.Info,
+                                        contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                }
-                                AnimatedVisibility(visible = showReasoning) {
                                     Text(
-                                        text = reasoningToShow,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                                        text = "Thinking",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                Icon(
+                                    imageVector = if (showReasoning) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (showReasoning) "Collapse" else "Expand",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            AnimatedVisibility(visible = showReasoning) {
+                                Text(
+                                    text = reasoningToShow,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                                )
                             }
                         }
                     }
+                }
 
-                    // 2) Body Content (Markdown flat on background)
-                    if (isLiveBubble && textToRender.isBlank()) {
-                        Text(
-                            text = "Connecting to ${providerDisplayName ?: message.providerId ?: "provider"}…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else if (textToRender.isNotBlank()) {
-                        MarkdownRenderer(
-                            markdown = textToRender,
-                            textColor = MaterialTheme.colorScheme.onBackground,
-                            onCodeCopied = onCopied
-                        )
-                    }
+                // 2) Body Content (Full-width Markdown, no bubble)
+                if (isLiveBubble && textToRender.isBlank()) {
+                    Text(
+                        text = "Thinking…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (textToRender.isNotBlank()) {
+                    MarkdownRenderer(
+                        markdown = textToRender,
+                        textColor = MaterialTheme.colorScheme.onBackground,
+                        onCodeCopied = onCopied
+                    )
+                }
 
-                    // 3) Associated tool executions (Screenshots 50, 52, 57, 58, 60, 61)
-                    associatedTools.forEach { toolExec ->
-                        val matchingChange = associatedFileChanges.firstOrNull { ch ->
-                            ch.taskId == toolExec.taskId &&
-                                !toolExec.targetPath.isNullOrBlank() &&
-                                ch.filePath == toolExec.targetPath
-                        }
-                        ToolExecutionCard(
-                            execution = toolExec,
-                            associatedFileChange = matchingChange,
-                            onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
-                            onOpenInTermux = onOpenInTermux,
-                            onRerunTermuxCommand = onRerunTermuxCommand
-                        )
-                    }
+                // 3) Associated tool executions (grouped & collapsed by default when complete)
+                if (associatedTools.isNotEmpty()) {
+                    GroupedToolExecutionsBlock(
+                        executions = associatedTools,
+                        isRunningGroup = isLiveBubble,
+                        onAnswerQuestion = onAnswerQuestion,
+                        onOpenInTermux = onOpenInTermux,
+                        onRerunTermuxCommand = onRerunTermuxCommand
+                    )
+                }
 
                     // If partial text had a trailing error callout
                     val cleanTrailingError = message.errorMessage
@@ -666,6 +698,45 @@ fun ChatMessageItem(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (!isLiveBubble) {
+                DropdownMenu(
+                    expanded = showMessageMenu,
+                    onDismissRequest = { showMessageMenu = false }
+                ) {
+                    if (textToRender.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("Copy") },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                            onClick = {
+                                showMessageMenu = false
+                                clipboard.setText(AnnotatedString(textToRender))
+                                onCopied("Message copied to clipboard")
+                            }
+                        )
+                        if (onSelectText != null) {
+                            DropdownMenuItem(
+                                text = { Text("Select text") },
+                                leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+                                onClick = {
+                                    showMessageMenu = false
+                                    onSelectText(textToRender)
+                                }
+                            )
+                        }
+                    }
+                    val retryAction = onRetry ?: if (isLatestAssistant) onRegenerate else null
+                    if (retryAction != null) {
+                        DropdownMenuItem(
+                            text = { Text("Retry") },
+                            leadingIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
+                            onClick = {
+                                showMessageMenu = false
+                                retryAction()
+                            }
+                        )
                     }
                 }
             }
