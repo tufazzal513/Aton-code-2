@@ -38,10 +38,16 @@ object StructuredToolCallParser {
     }
 
     private val fencedJsonRegex = Regex("^```(?:json)?\\s*\\n([\\s\\S]*?)\\n```\\s*$", RegexOption.IGNORE_CASE)
+    private val fencedToolBlockRegex = Regex("```tool\\s*\\n([\\s\\S]*?)\\n```", RegexOption.IGNORE_CASE)
 
     fun parse(rawOutput: String): StructuredToolParseResult {
         val trimmed = rawOutput.trim()
         if (trimmed.isEmpty()) return StructuredToolParseResult.NotAToolCall
+
+        val toolBlockMatches = fencedToolBlockRegex.findAll(rawOutput).toList()
+        if (toolBlockMatches.isNotEmpty()) {
+            return parseToolBlocks(rawOutput, toolBlockMatches)
+        }
 
         val candidateJson = when {
             trimmed.startsWith("{") && trimmed.endsWith("}") -> trimmed
@@ -71,30 +77,64 @@ object StructuredToolCallParser {
         callsArray.forEachIndexed { index, item ->
             val obj = item as? JsonObject
                 ?: return StructuredToolParseResult.MalformedToolEnvelope("Tool call entry at index $index must be a JSON object.")
-            val name = (obj["name"] as? JsonPrimitive)?.contentOrNull?.trim()
-                ?: return StructuredToolParseResult.MalformedToolEnvelope("Tool call at index $index is missing a valid string 'name'.")
-            if (name.isBlank()) {
-                return StructuredToolParseResult.MalformedToolEnvelope("Tool call at index $index has a blank 'name'.")
+            when (val single = parseSingleCallObject(obj, "Tool call at index $index")) {
+                is SingleCallParse.Valid -> parsedCalls.add(single.call)
+                is SingleCallParse.Error -> return StructuredToolParseResult.MalformedToolEnvelope(single.reason)
             }
-            val argsElem = obj["arguments"]
-            val argsJson = when (argsElem) {
-                null -> "{}"
-                is JsonObject -> argsElem.toString()
-                is JsonPrimitive -> {
-                    val str = argsElem.contentOrNull?.trim().orEmpty()
-                    if (str.isEmpty()) "{}" else runCatching { json.parseToJsonElement(str).jsonObject.toString() }
-                        .getOrElse {
-                            return StructuredToolParseResult.MalformedToolEnvelope("Tool '$name' has invalid JSON string arguments.")
-                        }
-                }
-                else -> return StructuredToolParseResult.MalformedToolEnvelope("Tool '$name' arguments must be a JSON object.")
-            }
-            val id = (obj["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-                ?: "struct_${UUID.randomUUID().toString().take(8)}"
-            parsedCalls.add(ProviderToolCall(id = id, name = name, argumentsJson = argsJson))
         }
 
         val thought = (rootObj["thought"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         return StructuredToolParseResult.ToolCalls(parsedCalls, thought)
+    }
+
+    private fun parseToolBlocks(
+        rawOutput: String,
+        matches: List<MatchResult>
+    ): StructuredToolParseResult {
+        val parsedCalls = mutableListOf<ProviderToolCall>()
+        matches.forEachIndexed { index, match ->
+            val inner = match.groupValues[1].trim()
+            val obj = runCatching { json.parseToJsonElement(inner) as? JsonObject }
+                .getOrElse {
+                    return StructuredToolParseResult.MalformedToolEnvelope("Malformed JSON inside ```tool block #${index + 1}: ${it.message}")
+                }
+                ?: return StructuredToolParseResult.MalformedToolEnvelope("```tool block #${index + 1} must contain a JSON object.")
+
+            when (val single = parseSingleCallObject(obj, "```tool block #${index + 1}")) {
+                is SingleCallParse.Valid -> parsedCalls.add(single.call)
+                is SingleCallParse.Error -> return StructuredToolParseResult.MalformedToolEnvelope(single.reason)
+            }
+        }
+        val preamble = fencedToolBlockRegex.replace(rawOutput, "").trim()
+        return StructuredToolParseResult.ToolCalls(parsedCalls, preamble)
+    }
+
+    private sealed interface SingleCallParse {
+        data class Valid(val call: ProviderToolCall) : SingleCallParse
+        data class Error(val reason: String) : SingleCallParse
+    }
+
+    private fun parseSingleCallObject(obj: JsonObject, label: String): SingleCallParse {
+        val name = (obj["name"] as? JsonPrimitive)?.contentOrNull?.trim()
+            ?: return SingleCallParse.Error("$label is missing a valid string 'name'.")
+        if (name.isBlank()) {
+            return SingleCallParse.Error("$label has a blank 'name'.")
+        }
+        val argsElem = obj["arguments"] ?: obj["args"]
+        val argsJson = when (argsElem) {
+            null -> "{}"
+            is JsonObject -> argsElem.toString()
+            is JsonPrimitive -> {
+                val str = argsElem.contentOrNull?.trim().orEmpty()
+                if (str.isEmpty()) "{}" else runCatching { json.parseToJsonElement(str).jsonObject.toString() }
+                    .getOrElse {
+                        return SingleCallParse.Error("Tool '$name' has invalid JSON string arguments.")
+                    }
+            }
+            else -> return SingleCallParse.Error("Tool '$name' arguments must be a JSON object.")
+        }
+        val id = (obj["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: "struct_${UUID.randomUUID().toString().take(8)}"
+        return SingleCallParse.Valid(ProviderToolCall(id = id, name = name, argumentsJson = argsJson))
     }
 }

@@ -1,8 +1,6 @@
 package com.atoncode.app.core.files
 
 import android.content.Context
-import android.os.Build
-import android.os.Environment
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
 import kotlinx.coroutines.Dispatchers
@@ -45,32 +43,14 @@ object ProjectWorkspaceManager {
     val IGNORED_INDEX_DIRS = setOf(".git", "build", "node_modules", ".gradle", ".idea", "__pycache__", ".aton-backup")
     private val INVALID_NAME_REGEX = Regex("[/\\\\:*?\"<>|\\u0000]")
 
-    fun hasAllFilesAccess(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
-        } else {
-            true
-        }
-    }
-
     fun resolveWorkspacesRoot(
         context: Context? = null,
         appFilesDir: File? = null,
         appExternalFilesDir: File? = null
     ): File {
-        if (hasAllFilesAccess()) {
-            val sharedRoot = File("/storage/emulated/0/AtonCode")
-            if (sharedRoot.exists() && sharedRoot.isDirectory && sharedRoot.canWrite()) {
-                return sharedRoot
-            }
-            if (!sharedRoot.exists()) {
-                val created = runCatching { sharedRoot.mkdirs() }.getOrDefault(false)
-                if (created && sharedRoot.canWrite()) return sharedRoot
-            }
-        }
         val ext = appExternalFilesDir ?: context?.getExternalFilesDir(null)
-        val base = ext ?: appFilesDir ?: context?.filesDir ?: File(System.getProperty("java.io.tmpdir"), "aton_projects")
-        return File(base, "projects").apply { mkdirs() }
+        val base = ext ?: appFilesDir ?: context?.filesDir ?: File(System.getProperty("java.io.tmpdir"), "aton_workspace")
+        return File(base, "workspace").apply { mkdirs() }
     }
 
     fun validateProjectName(

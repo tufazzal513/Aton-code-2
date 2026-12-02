@@ -39,6 +39,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -102,7 +103,8 @@ data class SessionDetailUiState(
     val pendingAccessLevelRequest: TermuxAccessLevel? = null,
     val isCheckingTermux: Boolean = false,
     val isInstallingTermuxPkgs: Boolean = false,
-    val termuxPackageOutput: String? = null
+    val termuxPackageOutput: String? = null,
+    val activeToolCallingMode: ToolCallingMode = ToolCallingMode.AUTO
 )
 
 private data class StreamingRuntimeState(
@@ -194,7 +196,8 @@ class SessionDetailViewModel(
             termuxConnected = prefs.termuxConnected,
             termuxAccessLevel = prefs.termuxAccessLevel,
             termuxAgentEnabled = prefs.termuxAgentEnabled,
-            appLanguage = prefs.appLanguage
+            appLanguage = prefs.appLanguage,
+            toolCallingModeByModel = prefs.toolCallingModeByModel
         )
     }
 
@@ -363,6 +366,11 @@ class SessionDetailViewModel(
         val effectiveStartedAtMs = if (stream.isStreaming) stream.streamingStartedAtMs else stream.agentStartedAtMs
         val effectiveFirstTokenAtMs = if (stream.isStreaming) stream.firstTokenAtMs else stream.agentFirstTokenAtMs
         val mergedCommands = (cfg.commands + projCommands).distinctBy { it.name.lowercase() }
+        val toolCallingKey = UserPreferencesRepository.toolCallingModeKey(
+            activeProvider?.id ?: session?.providerId.orEmpty(),
+            resolvedModelId
+        )
+        val activeToolCallingMode = cfg.toolCallingModeByModel[toolCallingKey] ?: ToolCallingMode.AUTO
 
         SessionDetailUiState(
             session = session,
@@ -411,7 +419,8 @@ class SessionDetailViewModel(
             pendingAccessLevelRequest = tUi.pendingAccessLevelRequest,
             isCheckingTermux = tUi.isChecking,
             isInstallingTermuxPkgs = tUi.isInstallingPkgs,
-            termuxPackageOutput = tUi.packageOutput
+            termuxPackageOutput = tUi.packageOutput,
+            activeToolCallingMode = activeToolCallingMode
         )
     }.stateIn(
         scope = viewModelScope,
@@ -458,7 +467,8 @@ class SessionDetailViewModel(
         val termuxConnected: Boolean,
         val termuxAccessLevel: TermuxAccessLevel,
         val termuxAgentEnabled: Boolean,
-        val appLanguage: String
+        val appLanguage: String,
+        val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap()
     )
 
     fun sendPrompt(promptText: String) {
@@ -706,15 +716,47 @@ class SessionDetailViewModel(
 
     fun retryMessage(failedMessageId: String) {
         if (uiState.value.isStreaming) return
-        launchStream { prefs ->
-            repository.retryFailedMessage(
+        val currentMessages = uiState.value.messages
+        val failedIdx = currentMessages.indexOfFirst { it.id == failedMessageId }
+        val precedingUser = if (failedIdx > 0) {
+            currentMessages.subList(0, failedIdx).lastOrNull { it.role == "user" }
+        } else {
+            null
+        }
+        if (precedingUser == null) {
+            launchStream { prefs ->
+                repository.retryFailedMessage(
+                    sessionId = sessionId,
+                    failedMessageId = failedMessageId,
+                    autoFallbackEnabled = prefs.autoFallback,
+                    maxHistoryMessages = prefs.contextLimit,
+                    contextStrategy = prefs.contextStrategy,
+                    maxOutputTokens = prefs.maxOutputTokens,
+                    temperature = prefs.temperature
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            repository.deleteMessage(sessionId, failedMessageId)
+            runtimeState.value = runtimeState.value.copy(
+                agentStartedAtMs = System.currentTimeMillis(),
+                agentFirstTokenAtMs = null,
+                pendingAgentFailureTiming = null
+            )
+            val prefs = preferencesRepository.preferencesFlow.first()
+            repository.agentRunManager.startAgentPrompt(
                 sessionId = sessionId,
-                failedMessageId = failedMessageId,
-                autoFallbackEnabled = prefs.autoFallback,
-                maxHistoryMessages = prefs.contextLimit,
+                prompt = precedingUser.content,
+                permissionMode = prefs.permissionMode,
+                maxIterations = prefs.maxAgentIterations,
+                autoFallbackEnabled = prefs.autoKeyFallback,
+                maxHistoryMessages = prefs.contextCompactionLimit,
                 contextStrategy = prefs.contextStrategy,
                 maxOutputTokens = prefs.maxOutputTokens,
-                temperature = prefs.temperature
+                temperature = prefs.temperature,
+                insertUserMessage = false
             )
         }
     }
@@ -1076,6 +1118,20 @@ class SessionDetailViewModel(
             attachmentWarning = null,
             snackbarEvent = "Switched to $providerName ($cleanModel)"
         )
+    }
+
+    fun setToolCallingMode(mode: ToolCallingMode) {
+        val currentSession = uiState.value.session
+        val providerId = currentSession?.providerId.orEmpty()
+        val provider = uiState.value.providers.firstOrNull { it.id == providerId }
+        val modelId = currentSession?.modelId?.ifBlank {
+            provider?.customModelId?.ifBlank { provider.defaultModelId }.orEmpty()
+        }.orEmpty()
+        if (providerId.isBlank() || modelId.isBlank()) return
+        viewModelScope.launch {
+            preferencesRepository.setToolCallingMode(providerId, modelId, mode)
+            postFeedback("Tool calling ($modelId): ${mode.label}")
+        }
     }
 
     fun setContextStrategy(strategy: ContextStrategy) {

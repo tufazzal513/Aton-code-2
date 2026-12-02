@@ -110,12 +110,6 @@ fun TermuxGuidedSetupCard(
         onRecheck()
     }
 
-    val allFilesLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        onRecheck()
-    }
-
     LaunchedEffect(copiedBanner) {
         if (copiedBanner != null) {
             delay(2500L)
@@ -409,44 +403,12 @@ fun TermuxGuidedSetupCard(
                             )
                         }
                     }
-                    if (status?.hasAllFilesAccess == false && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Text(
-                            text = "${copy.allFilesTitle}: ${copy.allFilesBody}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PrimaryButton(
-                                text = copy.openSettingsBtn,
-                                onClick = {
-                                    val primary = Intent(
-                                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                    val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                                    runCatching { allFilesLauncher.launch(primary) }
-                                        .onFailure { runCatching { allFilesLauncher.launch(fallback) } }
-                                },
-                                testTag = "termux_all_files_settings_btn"
-                            )
-                            SecondaryButton(
-                                text = copy.recheckBtn,
-                                onClick = onRecheck,
-                                enabled = !isChecking,
-                                testTag = "termux_storage_recheck_btn"
-                            )
-                        }
-                    } else {
-                        SecondaryButton(
-                            text = copy.recheckBtn,
-                            onClick = onRecheck,
-                            enabled = !isChecking,
-                            testTag = "termux_storage_recheck_btn"
-                        )
-                    }
+                    SecondaryButton(
+                        text = copy.recheckBtn,
+                        onClick = onRecheck,
+                        enabled = !isChecking,
+                        testTag = "termux_storage_recheck_btn"
+                    )
                 }
 
                 TermuxDiagnosisStep.INSTALL_PACKAGES -> {

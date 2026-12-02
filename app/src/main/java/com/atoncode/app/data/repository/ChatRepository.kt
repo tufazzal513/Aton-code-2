@@ -941,20 +941,24 @@ class ChatRepository(
                         if (switched) continue
                     }
 
+                    val cleanErrorMsg = com.atoncode.app.core.ai.ProviderErrorClassifier.sanitizeErrorString(
+                        err.message,
+                        "${err.type.userTitle}."
+                    )
                     val errMsg = finalizeAssistantError(
                         messageId = assistantMsgId,
                         sessionId = sessionId,
                         providerId = activeProvider.id,
                         modelId = activeModel,
                         partialContent = existingPrefix + accumulated.toString(),
-                        errorMessage = err.message,
+                        errorMessage = cleanErrorMsg,
                         errorType = err.type.name,
                         usage = streamUsage,
                         metadataJson = activeMetadataJson,
                         createdAt = assistantCreatedAt
                     )
                     refreshSessionStats(sessionId, triggerUserMessage.content)
-                    emit(SessionStreamUpdate.Failed(err.message))
+                    emit(SessionStreamUpdate.Failed(cleanErrorMsg))
                     emit(SessionStreamUpdate.Finished(errMsg, streamUsage))
                     finalized = true
                 }

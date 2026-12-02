@@ -16,6 +16,7 @@ import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.TerminalApprovalMode
 import com.atoncode.app.domain.model.ThemeMode
+import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -72,7 +73,12 @@ data class UserPreferences(
     val termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
     val termuxAgentEnabled: Boolean = true,
     val appLanguage: String = "system",
-    val lastModelPerProvider: Map<String, String> = emptyMap()
+    val lastModelPerProvider: Map<String, String> = emptyMap(),
+    val customSafWorkspaceUri: String = "",
+    val autoApproveCommands: Boolean = false,
+    val commandTimeoutSeconds: Int = 60,
+    val githubClientId: String = "",
+    val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap()
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -121,6 +127,11 @@ class UserPreferencesRepository(private val context: Context) {
         val TERMUX_AGENT_ENABLED = booleanPreferencesKey("termux_agent_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val LAST_MODEL_PER_PROVIDER_JSON = stringPreferencesKey("last_model_per_provider_json")
+        val CUSTOM_SAF_WORKSPACE_URI = stringPreferencesKey("custom_saf_workspace_uri")
+        val AUTO_APPROVE_COMMANDS = booleanPreferencesKey("auto_approve_commands")
+        val COMMAND_TIMEOUT_SECONDS = intPreferencesKey("command_timeout_seconds")
+        val GITHUB_CLIENT_ID = stringPreferencesKey("github_client_id")
+        val TOOL_CALLING_MODE_BY_MODEL_JSON = stringPreferencesKey("tool_calling_mode_by_model_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.atonDataStore.data.map { prefs ->
@@ -170,7 +181,12 @@ class UserPreferencesRepository(private val context: Context) {
                 ?: TermuxAccessLevel.READ_WRITE,
             termuxAgentEnabled = prefs[Keys.TERMUX_AGENT_ENABLED] ?: true,
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
-            lastModelPerProvider = decodeLastModelPerProvider(prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON])
+            lastModelPerProvider = decodeLastModelPerProvider(prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON]),
+            customSafWorkspaceUri = prefs[Keys.CUSTOM_SAF_WORKSPACE_URI] ?: "",
+            autoApproveCommands = prefs[Keys.AUTO_APPROVE_COMMANDS] ?: false,
+            commandTimeoutSeconds = (prefs[Keys.COMMAND_TIMEOUT_SECONDS] ?: 60).coerceIn(5, 300),
+            githubClientId = prefs[Keys.GITHUB_CLIENT_ID] ?: "",
+            toolCallingModeByModel = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON])
         )
     }
 
@@ -397,6 +413,34 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setCustomSafWorkspaceUri(uri: String) {
+        context.atonDataStore.edit { it[Keys.CUSTOM_SAF_WORKSPACE_URI] = uri.trim() }
+    }
+
+    suspend fun setAutoApproveCommands(enabled: Boolean) {
+        context.atonDataStore.edit { it[Keys.AUTO_APPROVE_COMMANDS] = enabled }
+    }
+
+    suspend fun setCommandTimeoutSeconds(seconds: Int) {
+        context.atonDataStore.edit { it[Keys.COMMAND_TIMEOUT_SECONDS] = seconds.coerceIn(5, 300) }
+    }
+
+    suspend fun setGithubClientId(clientId: String) {
+        context.atonDataStore.edit { it[Keys.GITHUB_CLIENT_ID] = clientId.trim() }
+    }
+
+    suspend fun setToolCallingMode(providerId: String, modelId: String, mode: ToolCallingMode) {
+        val key = toolCallingModeKey(providerId, modelId)
+        if (key == "::") return
+        context.atonDataStore.edit { prefs ->
+            val updated = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON])
+                .mapValues { it.value.name }
+                .toMutableMap()
+            updated[key] = mode.name
+            prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON] = json.encodeToString(updated)
+        }
+    }
+
     private fun decodeFallbackOrder(raw: String?): List<FallbackModelTarget> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<FallbackModelTarget>>(raw) }.getOrDefault(emptyList())
@@ -405,5 +449,19 @@ class UserPreferencesRepository(private val context: Context) {
     private fun decodeLastModelPerProvider(raw: String?): Map<String, String> {
         if (raw.isNullOrBlank()) return emptyMap()
         return runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    private fun decodeToolCallingModes(raw: String?): Map<String, ToolCallingMode> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val decoded = runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+        return decoded.mapNotNull { (key, value) ->
+            val mode = runCatching { ToolCallingMode.valueOf(value) }.getOrNull() ?: return@mapNotNull null
+            key to mode
+        }.toMap()
+    }
+
+    companion object {
+        fun toolCallingModeKey(providerId: String, modelId: String): String =
+            "${providerId.trim()}::${modelId.trim()}"
     }
 }

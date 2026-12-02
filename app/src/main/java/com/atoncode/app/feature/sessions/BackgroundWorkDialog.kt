@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,10 +67,10 @@ import kotlinx.coroutines.launch
 data class BackgroundPermissionStatus(
     val notificationsGranted: Boolean,
     val batteryUnrestricted: Boolean,
-    val allFilesAccessGranted: Boolean
+    val allFilesAccessGranted: Boolean = true
 ) {
     val allDetectableGranted: Boolean
-        get() = notificationsGranted && batteryUnrestricted && allFilesAccessGranted
+        get() = notificationsGranted && batteryUnrestricted
 }
 
 fun readBackgroundPermissionStatus(context: Context): BackgroundPermissionStatus {
@@ -80,15 +79,10 @@ fun readBackgroundPermissionStatus(context: Context): BackgroundPermissionStatus
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
     }.getOrDefault(true)
-    val allFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
-    } else {
-        true
-    }
     return BackgroundPermissionStatus(
         notificationsGranted = notifications,
         batteryUnrestricted = battery,
-        allFilesAccessGranted = allFiles
+        allFilesAccessGranted = true
     )
 }
 
@@ -186,17 +180,6 @@ fun BackgroundWorkDialog(
         launchWithFallback(primary, fallback)
     }
 
-    fun requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val primary = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-            launchWithFallback(primary, fallback)
-        }
-    }
-
     fun openAppSettings() {
         launchWithFallback(
             Intent(
@@ -260,15 +243,6 @@ fun BackgroundWorkDialog(
                     )
 
                     BackgroundPermissionRow(
-                        title = "All files access",
-                        description = "Lets the agent read and write your project folders on internal storage or the SD card.",
-                        granted = status.allFilesAccessGranted,
-                        buttonLabel = "Allow",
-                        testTag = "bg_perm_all_files",
-                        onAction = ::requestAllFilesAccess
-                    )
-
-                    BackgroundPermissionRow(
                         title = "Auto-start / background activity",
                         description = "On Xiaomi, Oppo, Vivo, Realme, Samsung and similar phones also enable Auto-start, set Battery to \"No restrictions\" and keep the app out of \"sleeping apps\". This cannot be detected, so please check it once.",
                         granted = false,
@@ -315,7 +289,6 @@ fun BackgroundWorkDialog(
                             when {
                                 !status.notificationsGranted -> requestNotifications()
                                 !status.batteryUnrestricted -> requestBatteryOptimization()
-                                !status.allFilesAccessGranted -> requestAllFilesAccess()
                                 else -> onCompleted()
                             }
                         },

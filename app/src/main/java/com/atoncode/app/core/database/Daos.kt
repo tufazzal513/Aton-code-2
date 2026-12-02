@@ -39,6 +39,14 @@ interface SessionDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    @Query("UPDATE sessions SET projectId = :projectId, projectName = :projectName, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateProjectLink(
+        id: String,
+        projectId: String?,
+        projectName: String?,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
     @Query("UPDATE sessions SET lastInputTokens = :inputTokens, lastOutputTokens = :outputTokens, totalTokensUsed = totalTokensUsed + :totalTokens, updatedAt = :updatedAt WHERE id = :id")
     suspend fun recordTokenUsage(
         id: String,

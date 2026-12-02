@@ -7,8 +7,10 @@ import com.atoncode.app.core.ai.ChatContextBuilder
 import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ChatImageAttachmentHelper
 import com.atoncode.app.core.ai.ChatStreamEvent
+import com.atoncode.app.core.ai.ProviderCapabilities
 import com.atoncode.app.core.ai.ProviderChatMessage
 import com.atoncode.app.core.ai.ProviderError
+import com.atoncode.app.core.ai.ProviderErrorClassifier
 import com.atoncode.app.core.ai.ProviderErrorType
 import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.ai.TokenUsage
@@ -17,6 +19,7 @@ import com.atoncode.app.core.database.AgentTaskStatus
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
+import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.domain.model.AgentMode
@@ -24,6 +27,7 @@ import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
+import com.atoncode.app.domain.model.ToolCallingMode
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -124,35 +128,38 @@ class AgentLoopController(
             )
         }
 
-        val nativeToolSupport = provider.supportsToolCalling &&
-            adapterCaps.supportsToolCalling &&
-            (modelEntity?.supportsToolCalling != false)
-        val structuredFallbackAllowed = !nativeToolSupport &&
-            (modelEntity?.supportsStructuredOutput == true || adapterCaps.supportsStructuredOutput == true)
-        val useStructuredFallback = !nativeToolSupport && structuredFallbackAllowed
-        val toolsEnabled = nativeToolSupport || useStructuredFallback
+        var workingContext = context
+        val initialStrategy = resolveToolStrategy(
+            mode = workingContext.toolCallingMode,
+            provider = provider,
+            caps = adapterCaps,
+            modelEntity = modelEntity
+        )
+        val nativeToolSupport = initialStrategy.native
+        val useStructuredFallback = initialStrategy.useStructuredFallback
+        val toolsEnabled = initialStrategy.toolsEnabled
 
-        val effectiveRegistry = toolRegistry.withDynamicTools(context.dynamicTools)
-        val activeTools = if (toolsEnabled) effectiveRegistry.toolsForMode(context.agentMode) else emptyList()
+        val effectiveRegistry = toolRegistry.withDynamicTools(workingContext.dynamicTools)
+        val activeTools = if (toolsEnabled) effectiveRegistry.toolsForMode(workingContext.agentMode) else emptyList()
         val providerToolDefs = if (nativeToolSupport) activeTools.map { it.toProviderDefinition() } else emptyList()
         val systemPrompt = AgentPromptBuilder.buildSystemPrompt(
-            context = context,
+            context = workingContext,
             tools = activeTools,
             useStructuredToolFallback = useStructuredFallback
         )
 
-        val persistedMessages = store.getMessagesForSession(context.sessionId)
+        val persistedMessages = store.getMessagesForSession(workingContext.sessionId)
         val contextBuild = ChatContextBuilder.buildContext(
             allMessages = persistedMessages,
             systemPrompt = systemPrompt,
             model = modelEntity,
-            maxHistoryMessages = context.maxHistoryMessages,
+            maxHistoryMessages = workingContext.maxHistoryMessages,
             strategy = contextStrategy,
             latestAttachments = attachments
         )
         if (contextBuild.exceedsKnownLimit) {
             return failWithMessage(
-                task, context, provider.id, resolvedModel,
+                task, workingContext, provider.id, resolvedModel,
                 contextBuild.errorMessage ?: "Prompt exceeds model context window.",
                 ProviderErrorType.PAYLOAD_TOO_LARGE.name, onEvent
             )
@@ -213,18 +220,18 @@ class AgentLoopController(
             val candRequiresKey = !candProvider.isLocal && !candProvider.isCustom
             if (candRequiresKey && candKeys.isEmpty()) return false
 
-            val candNativeTools = candProvider.supportsToolCalling &&
-                candCaps.supportsToolCalling &&
-                (candModelEntity?.supportsToolCalling != false)
-            val candStructured = !candNativeTools &&
-                (candModelEntity?.supportsStructuredOutput == true || candCaps.supportsStructuredOutput == true)
-            val candToolsEnabled = candNativeTools || candStructured
-            val candTools = if (candToolsEnabled) effectiveRegistry.toolsForMode(context.agentMode) else emptyList()
-            val candToolDefs = if (candNativeTools) candTools.map { it.toProviderDefinition() } else emptyList()
+            val candStrategy = resolveToolStrategy(
+                mode = workingContext.toolCallingMode,
+                provider = candProvider,
+                caps = candCaps,
+                modelEntity = candModelEntity
+            )
+            val candTools = if (candStrategy.toolsEnabled) effectiveRegistry.toolsForMode(workingContext.agentMode) else emptyList()
+            val candToolDefs = if (candStrategy.native) candTools.map { it.toProviderDefinition() } else emptyList()
             val candSysPrompt = AgentPromptBuilder.buildSystemPrompt(
-                context = context,
+                context = workingContext,
                 tools = candTools,
-                useStructuredToolFallback = candStructured
+                useStructuredToolFallback = candStrategy.useStructuredFallback
             )
 
             activeCandidateIndex = index
@@ -234,8 +241,8 @@ class AgentLoopController(
             activeModelEntity = candModelEntity
             activeKeys = candKeys
             activeRequiresKey = candRequiresKey
-            activeNativeToolSupport = candNativeTools
-            activeUseStructuredFallback = candStructured
+            activeNativeToolSupport = candStrategy.native
+            activeUseStructuredFallback = candStrategy.useStructuredFallback
             activeProviderToolDefs = candToolDefs
             activeSystemPrompt = candSysPrompt
             return true
@@ -373,6 +380,36 @@ class AgentLoopController(
                         turnResult = SingleTurnOutcome(completedText, turnToolCalls, turnUsage)
                     } else {
                         val err = turnError ?: ProviderError(ProviderErrorType.NETWORK_ERROR, "Connection closed unexpectedly. The stream ended before the model finished (network/VPN drop, proxy limit or server restart). Text received so far was kept.")
+                        if (accumText.isEmpty() &&
+                            workingContext.toolCallingMode == ToolCallingMode.AUTO &&
+                            activeNativeToolSupport &&
+                            isUnsupportedToolCallingError(err, activeProviderToolDefs.isNotEmpty())
+                        ) {
+                            activeNativeToolSupport = false
+                            activeUseStructuredFallback = true
+                            workingContext = workingContext.copy(toolCallingMode = ToolCallingMode.TEXT)
+                            val fallbackTools = effectiveRegistry.toolsForMode(workingContext.agentMode)
+                            activeProviderToolDefs = emptyList()
+                            activeSystemPrompt = AgentPromptBuilder.buildSystemPrompt(
+                                context = workingContext,
+                                tools = fallbackTools,
+                                useStructuredToolFallback = true
+                            )
+                            if (workingMessages.isNotEmpty() && workingMessages[0].role == "system") {
+                                workingMessages[0] = workingMessages[0].copy(content = activeSystemPrompt)
+                            }
+                            runCatching {
+                                workingContext.onAutoSwitchToolCallingMode?.invoke(
+                                    activeProvider.id,
+                                    activeModel,
+                                    ToolCallingMode.TEXT
+                                )
+                            }
+                            val notice = "Switched $activeModel to text tool-calling mode."
+                            fallbackNotices.add(notice)
+                            onEvent(AgentEvent.FallbackNotice(notice))
+                            continue
+                        }
                         val failedKey = currentKey
                         if (failedKey != null) {
                             attemptedKeyIds.add(failedKey.id)
@@ -637,11 +674,33 @@ class AgentLoopController(
                     val result = toolExecutor.execute(
                         call = call,
                         messageId = assistantMsgId,
-                        context = context,
+                        context = workingContext,
                         sessionState = sessionState,
                         onEvent = onEvent,
                         approvalRequester = approvalRequester
                     )
+
+                    if (result.isSuccess && result.toolName == "create_project") {
+                        val refresher = workingContext.contextRefresher
+                        if (refresher != null) {
+                            workingContext = refresher.invoke(workingContext)
+                            val refreshedTools = if (activeNativeToolSupport || activeUseStructuredFallback) {
+                                effectiveRegistry.toolsForMode(workingContext.agentMode)
+                            } else {
+                                emptyList()
+                            }
+                            activeSystemPrompt = AgentPromptBuilder.buildSystemPrompt(
+                                context = workingContext,
+                                tools = refreshedTools,
+                                useStructuredToolFallback = activeUseStructuredFallback
+                            )
+                            if (workingMessages.isNotEmpty() && workingMessages[0].role == "system") {
+                                workingMessages[0] = workingMessages[0].copy(content = activeSystemPrompt)
+                            }
+                            currentTask = currentTask.copy(projectId = workingContext.projectId)
+                            store.upsertAgentTask(currentTask)
+                        }
+                    }
 
                     val toolContentForLlm = if (result.isSuccess) {
                         "[TOOL RESULT ${result.toolName} OK]\n${result.outputText}"
@@ -821,29 +880,30 @@ class AgentLoopController(
         onEvent: suspend (AgentEvent) -> Unit,
         fallbackNotices: List<String> = emptyList()
     ): AgentTaskEntity {
+        val cleanError = ProviderErrorClassifier.sanitizeErrorString(errorMessage, "Request failed.")
         val msgId = UUID.randomUUID().toString()
         store.upsertMessage(
             MessageEntity(
                 id = msgId,
                 sessionId = context.sessionId,
                 role = "assistant",
-                content = errorMessage,
+                content = cleanError,
                 isError = true,
                 status = MessageStatus.ERROR,
                 providerId = providerId,
                 modelId = modelId,
-                errorMessage = errorMessage,
+                errorMessage = cleanError,
                 errorType = errorType,
                 requestMetadataJson = buildFallbackMetadataJson(fallbackNotices)
             )
         )
         val failed = task.copy(
             status = AgentTaskStatus.FAILED,
-            errorSummary = errorMessage,
+            errorSummary = cleanError,
             completedAt = System.currentTimeMillis()
         )
         store.upsertAgentTask(failed)
-        onEvent(AgentEvent.StatusUpdated(AgentPhase.FAILED, errorMessage, failed.iterationsUsed))
+        onEvent(AgentEvent.StatusUpdated(AgentPhase.FAILED, cleanError, failed.iterationsUsed))
         onEvent(AgentEvent.TaskFinished(failed, msgId))
         return failed
     }
@@ -866,6 +926,39 @@ class AgentLoopController(
             )
         )
     }
+
+    private fun resolveToolStrategy(
+        mode: ToolCallingMode,
+        provider: ProviderEntity,
+        caps: ProviderCapabilities,
+        modelEntity: ModelEntity?
+    ): ToolStrategy = when (mode) {
+        ToolCallingMode.OFF -> ToolStrategy(native = false, useStructuredFallback = false, toolsEnabled = false)
+        ToolCallingMode.TEXT -> ToolStrategy(native = false, useStructuredFallback = true, toolsEnabled = true)
+        ToolCallingMode.NATIVE -> ToolStrategy(native = true, useStructuredFallback = false, toolsEnabled = true)
+        ToolCallingMode.AUTO -> {
+            val native = provider.supportsToolCalling &&
+                caps.supportsToolCalling &&
+                (modelEntity?.supportsToolCalling != false)
+            ToolStrategy(native = native, useStructuredFallback = !native, toolsEnabled = true)
+        }
+    }
+
+    private fun isUnsupportedToolCallingError(err: ProviderError, hadNativeTools: Boolean): Boolean {
+        if (err.type == ProviderErrorType.UNSUPPORTED_TOOL_CALLING) return true
+        if (!hadNativeTools) return false
+        if (err.httpCode == 400 || err.httpCode == 422 || err.type == ProviderErrorType.BAD_REQUEST) {
+            val lower = err.message.lowercase()
+            return lower.contains("tool") || lower.contains("function")
+        }
+        return false
+    }
+
+    private data class ToolStrategy(
+        val native: Boolean,
+        val useStructuredFallback: Boolean,
+        val toolsEnabled: Boolean
+    )
 
     private data class SingleTurnOutcome(
         val text: String,

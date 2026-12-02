@@ -14,7 +14,15 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.serialization.json.JsonObject
+
+data class CreatedProjectWorkspaceInfo(
+    val projectId: String,
+    val projectName: String,
+    val projectDescription: String,
+    val projectDisplayPath: String
+)
 
 enum class ToolOperationKind(
     val isMutating: Boolean,
@@ -78,13 +86,19 @@ data class AgentExecutionContext(
     val maxHistoryMessages: Int = 12,
     val maxOutputTokens: Int = 1024,
     val temperature: Float? = 0.2f,
+    val commandTimeoutSeconds: Int = 60,
+    val autoApproveCommands: Boolean = false,
+    val toolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
     val terminalApprovalRequester: (suspend (TerminalApprovalRequest) -> TerminalApprovalDecision)? = null,
     val termuxApprovalRequester: (suspend (PendingApprovalRequest) -> PermissionDecision)? = null,
     val activeSkills: List<ActivatedSkillPrompt> = emptyList(),
     val resolvedCommand: ResolvedCommandContext? = null,
     val dynamicTools: List<AgentTool> = emptyList(),
     val currentExecutionId: String? = null,
-    val questionAnswerer: (suspend (questionId: String, args: JsonObject) -> String)? = null
+    val questionAnswerer: (suspend (questionId: String, args: JsonObject) -> String)? = null,
+    val projectCreator: (suspend (name: String, template: String?, description: String?) -> Result<CreatedProjectWorkspaceInfo>)? = null,
+    val contextRefresher: (suspend (AgentExecutionContext) -> AgentExecutionContext)? = null,
+    val onAutoSwitchToolCallingMode: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null
 )
 
 interface AgentTool {

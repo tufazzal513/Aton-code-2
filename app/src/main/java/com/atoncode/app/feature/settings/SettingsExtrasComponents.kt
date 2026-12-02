@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
@@ -34,22 +35,29 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,6 +72,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,21 +80,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import com.atoncode.app.core.database.BackgroundTaskStatus
 import com.atoncode.app.core.database.CustomCommandEntity
+import com.atoncode.app.core.database.GitHubAccountEntity
 import com.atoncode.app.core.database.McpServerEntity
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.files.ProjectConfigLoader
+import com.atoncode.app.core.github.GitHubDeviceCodeResponse
 import com.atoncode.app.core.mcp.McpConnectionState
 import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.termux.TermuxAccessLevel
@@ -307,17 +325,6 @@ fun BackgroundWorkAndVoiceCard(
         launchWithFallback(primary, fallback)
     }
 
-    fun requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val primary = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-            launchWithFallback(primary, fallback)
-        }
-    }
-
     fun openAppSettings() {
         launchWithFallback(
             Intent(
@@ -361,15 +368,6 @@ fun BackgroundWorkAndVoiceCard(
                     buttonLabel = "Allow",
                     testTag = "settings_perm_battery",
                     onAction = ::requestBatteryOptimization
-                )
-
-                SettingsPermissionRow(
-                    title = "All files access",
-                    description = "Lets the agent read and write your project folders on internal storage or the SD card.",
-                    granted = status.allFilesAccessGranted,
-                    buttonLabel = "Allow",
-                    testTag = "settings_perm_all_files",
-                    onAction = ::requestAllFilesAccess
                 )
 
                 SettingsPermissionRow(
@@ -1523,43 +1521,8 @@ fun ConnectionSectionCard(
     onToggleTermuxAgentEnabled: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val atonColors = LocalAtonColors.current
     val copy = remember(appLanguage) { TermuxStrings.copyFor(appLanguage) }
-    var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
-
-    val settingsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        status = readBackgroundPermissionStatus(context)
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                status = readBackgroundPermissionStatus(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    fun requestStorageAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
-                settingsLauncher.launch(
-                    Intent(
-                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                )
-            }.onFailure {
-                runCatching {
-                    settingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                }
-            }
-        }
-    }
 
     fun openTermuxAppInfo() {
         val intent = Intent(
@@ -1618,46 +1581,6 @@ fun ConnectionSectionCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Storage access",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (status.allFilesAccessGranted) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.testTag("connection_storage_status")
-                        ) {
-                            Text(
-                                text = "ON ✓",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = ::requestStorageAccess,
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.testTag("connection_storage_allow_btn")
-                        ) {
-                            Text("Allow", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
                 }
 
                 OutlinedButton(
@@ -1871,15 +1794,9 @@ fun ConnectionSectionCard(
                     SettingsItemRow(
                         title = "Termux Display over other apps",
                         subtitle = "Required on Android 10+ so Termux sessions can launch reliably in background",
+                        showDivider = false,
                         onClick = ::openTermuxOverlaySettings,
                         testTag = "settings_termux_checklist_overlay"
-                    )
-                    SettingsItemRow(
-                        title = "ATON All files access",
-                        subtitle = if (status.allFilesAccessGranted) "Granted ✓ (shared /storage/emulated/0 ready)" else "Tap to grant Manage All Files",
-                        showDivider = false,
-                        onClick = ::requestStorageAccess,
-                        testTag = "settings_termux_checklist_allfiles"
                     )
                 }
             }
@@ -2050,6 +1967,451 @@ fun AdvancedToolsSectionCard(
                     onClick = onOpenLicenses,
                     testTag = "settings_licenses_row"
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun StorageWorkspaceSectionCard(
+    workspacePath: String,
+    customSafUri: String,
+    onOpenStorage: () -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Storage & Workspace")
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_storage_card"),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            SettingsItemRow(
+                title = "Storage & Workspace",
+                subtitle = if (customSafUri.isNotBlank()) {
+                    "App workspace + linked SAF folder"
+                } else {
+                    workspacePath.ifBlank { "Manage app workspace & SAF folders" }
+                },
+                icon = Icons.Rounded.Folder,
+                showDivider = false,
+                onClick = onOpenStorage,
+                testTag = "settings_storage_row"
+            )
+        }
+    }
+}
+
+@Composable
+fun CommandsExecutionSectionCard(
+    autoApproveCommands: Boolean,
+    commandTimeoutSeconds: Int,
+    onToggleAutoApprove: (Boolean) -> Unit,
+    onSelectTimeoutSeconds: (Int) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    val timeoutOptions = listOf(30, 60, 120, 300)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Commands & Execution")
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_commands_card"),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto-approve commands",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Allow the AI to run shell commands inside your project workspace without asking each time.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = autoApproveCommands,
+                        onCheckedChange = onToggleAutoApprove,
+                        modifier = Modifier.testTag("settings_auto_approve_commands_switch")
+                    )
+                }
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                Text(
+                    text = "Command timeout",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    timeoutOptions.forEach { seconds ->
+                        val selected = commandTimeoutSeconds == seconds
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectTimeoutSeconds(seconds) },
+                            label = { Text("${seconds}s") },
+                            modifier = Modifier.testTag("settings_cmd_timeout_$seconds")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GitHubSettingsSectionCard(
+    activeAccount: GitHubAccountEntity?,
+    savedClientId: String,
+    isVerifyingPat: Boolean,
+    patError: String?,
+    deviceCode: GitHubDeviceCodeResponse?,
+    isPollingDevice: Boolean,
+    authError: String?,
+    onConnectPat: (String) -> Unit,
+    onClientIdChanged: (String) -> Unit,
+    onStartDeviceFlow: (String) -> Unit,
+    onCancelDeviceFlow: () -> Unit,
+    onOpenGitHub: () -> Unit,
+    onDisconnectGitHub: () -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var patInput by remember { mutableStateOf("") }
+    var showPat by remember { mutableStateOf(false) }
+    var clientIdInput by remember(savedClientId) { mutableStateOf(savedClientId) }
+
+    LaunchedEffect(deviceCode?.userCode) {
+        val code = deviceCode?.userCode?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        clipboard.setText(AnnotatedString(code))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("GitHub")
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_github_card"),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (activeAccount != null && activeAccount.isConnected) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            if (activeAccount.avatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = activeAccount.avatarUrl,
+                                    contentDescription = "@${activeAccount.login} avatar",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activeAccount.displayName.ifBlank { activeAccount.login },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "@${activeAccount.login}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenGitHub,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_github_open_btn")
+                        ) {
+                            Text("Open GitHub")
+                        }
+                        OutlinedButton(
+                            onClick = onDisconnectGitHub,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_github_disconnect_btn")
+                        ) {
+                            Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Personal Access Token",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedTextField(
+                        value = patInput,
+                        onValueChange = { patInput = it },
+                        label = { Text("GitHub PAT (classic or fine-grained)") },
+                        placeholder = { Text("ghp_... or github_pat_...") },
+                        singleLine = true,
+                        visualTransformation = if (showPat) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showPat = !showPat },
+                                modifier = Modifier.testTag("settings_github_pat_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (showPat) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showPat) "Hide token" else "Show token"
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_github_pat_input")
+                    )
+                    if (!patError.isNullOrBlank()) {
+                        Text(
+                            text = patError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("settings_github_pat_error")
+                        )
+                    }
+                    Button(
+                        onClick = { onConnectPat(patInput) },
+                        enabled = patInput.isNotBlank() && !isVerifyingPat,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_github_pat_connect_btn")
+                    ) {
+                        if (isVerifyingPat) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (isVerifyingPat) "Verifying…" else "Verify & Connect")
+                    }
+
+                    HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                    Text(
+                        text = "Browser OAuth (Device Flow)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Create at github.com/settings/developers → New OAuth App → Enable Device Flow",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = clientIdInput,
+                        onValueChange = {
+                            clientIdInput = it
+                            onClientIdChanged(it)
+                        },
+                        label = { Text("GitHub OAuth Client ID") },
+                        placeholder = { Text("Ov23li...") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_github_client_id_input")
+                    )
+
+                    if (deviceCode != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Code copied to clipboard — enter it in browser:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = deviceCode.userCode,
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("settings_github_device_user_code")
+                                    )
+                                    TextButton(
+                                        onClick = { clipboard.setText(AnnotatedString(deviceCode.userCode)) },
+                                        modifier = Modifier.testTag("settings_github_copy_code_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = "Copy code",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Copy")
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            val uri = Uri.parse(deviceCode.verificationUri.ifBlank { "https://github.com/login/device" })
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_github_open_device_url_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.OpenInBrowser,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Open github.com/login/device", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    OutlinedButton(
+                                        onClick = onCancelDeviceFlow,
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_github_cancel_device_btn")
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                }
+                                if (isPollingDevice) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        Text(
+                                            text = "Waiting for browser authorization…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = { onStartDeviceFlow(clientIdInput) },
+                            enabled = clientIdInput.isNotBlank() && !isPollingDevice,
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_github_browser_login_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInBrowser,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Login with Browser")
+                        }
+                    }
+
+                    if (!authError.isNullOrBlank()) {
+                        Text(
+                            text = authError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("settings_github_auth_error")
+                        )
+                    }
+                }
             }
         }
     }

@@ -271,7 +271,10 @@ fun ChatMessageItem(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = message.errorMessage ?: message.content,
+                                text = message.errorMessage
+                                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                    ?: message.content.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                    ?: "Request failed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White
                             )
@@ -481,7 +484,9 @@ fun ChatMessageItem(
                     }
 
                     // If partial text had a trailing error callout
-                    if (message.isError && !message.errorMessage.isNullOrBlank() && textToRender != message.errorMessage) {
+                    val cleanTrailingError = message.errorMessage
+                        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                    if (message.isError && cleanTrailingError != null && textToRender != cleanTrailingError) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFFA50E0E),
@@ -499,7 +504,7 @@ fun ChatMessageItem(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = message.errorMessage,
+                                    text = cleanTrailingError,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White
                                 )
@@ -704,7 +709,7 @@ private fun buildErrorDetailsText(
         appendLine("Host: $providerHost")
         appendLine("Model: ${message.modelId?.ifBlank { null } ?: "unknown"}")
         appendLine("Error type: ${message.errorType?.ifBlank { null } ?: "UNKNOWN"}")
-        appendLine("Error message: ${message.errorMessage?.ifBlank { null } ?: "Unknown error"}")
+        appendLine("Error message: ${message.errorMessage?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } ?: "Unknown error"}")
         if (elapsedSeconds != null) {
             appendLine("Elapsed: ${elapsedSeconds}s")
         }

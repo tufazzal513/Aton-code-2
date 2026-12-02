@@ -13,7 +13,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,36 +28,39 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import com.atoncode.app.core.termux.TermuxAccessLevel
-import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.ui.components.TermuxAccessChangeApprovalCard
 import com.atoncode.app.core.ui.components.TermuxGuidedSetupCard
 import com.atoncode.app.core.ui.components.TermuxInteractiveCommandCard
@@ -107,11 +109,17 @@ import com.atoncode.app.domain.model.PermissionDecision
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val EmptyStateSuggestions = listOf(
+private val LinkedProjectSuggestions = listOf(
     "Explain this project",
     "Find and fix bugs",
     "Write tests for this code",
     "/init"
+)
+
+private val UnlinkedChatSuggestions = listOf(
+    "Create a Python project and say hello",
+    "Explain how ATON CODE works",
+    "Connect Termux"
 )
 
 private fun formatTokenCount(tokens: Int): String {
@@ -131,6 +139,7 @@ fun SessionDetailScreen(
     onOpenProviders: () -> Unit,
     onOpenModels: (String) -> Unit,
     onOpenSettings: () -> Unit = onOpenProviders,
+    onOpenProjectFiles: (String) -> Unit = {},
     onOpenInTermux: (command: String, workingDirectory: String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -151,18 +160,16 @@ fun SessionDetailScreen(
     var inputText by remember { mutableStateOf("") }
     var showModelPicker by remember { mutableStateOf(false) }
     var showAdvancedModelDialog by remember { mutableStateOf(false) }
-    var showTermuxAccessMenu by remember { mutableStateOf(false) }
     var showContextDialog by remember { mutableStateOf(false) }
     var showTaskHistory by remember { mutableStateOf(false) }
     var showPermissionModePicker by remember { mutableStateOf(false) }
     var showCopyFromProjectDialog by remember { mutableStateOf(false) }
-    var showSettingsMenu by remember { mutableStateOf(false) }
-    var showAutoApproveMenu by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showAutoApproveDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var promptedNotifPermission by remember { mutableStateOf(false) }
-    var taskHeaderExpanded by rememberSaveable(session?.id) { mutableStateOf(true) }
-    var hasAutoCollapsedHeader by rememberSaveable(session?.id) { mutableStateOf(false) }
+    var taskHeaderExpanded by rememberSaveable(session?.id) { mutableStateOf(false) }
 
     LaunchedEffect(showModelPicker) {
         if (showModelPicker) {
@@ -213,24 +220,10 @@ fun SessionDetailScreen(
         }
     }
 
-    val hasCompletedAssistant = remember(uiState.messages) {
-        uiState.messages.any {
-            it.role == "assistant" &&
-                !it.isError &&
-                it.status == MessageStatus.COMPLETED &&
-                it.content.isNotBlank()
-        }
-    }
-    LaunchedEffect(hasCompletedAssistant) {
-        if (hasCompletedAssistant && !hasAutoCollapsedHeader) {
-            taskHeaderExpanded = false
-            hasAutoCollapsedHeader = true
-        }
-    }
-
     val totalRenderableCount = uiState.messages.size + uiState.toolExecutions.size
     LaunchedEffect(
         uiState.messages.size,
+        uiState.toolExecutions.size,
         uiState.streamingText.length,
         uiState.agentState.pendingApproval?.approvalId,
         uiState.activeTermuxEvent?.eventId,
@@ -295,9 +288,11 @@ fun SessionDetailScreen(
                     }
                 },
                 title = {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    Column(modifier = Modifier.padding(vertical = 2.dp)) {
                         Text(
-                            text = session?.title ?: "Session",
+                            text = session?.projectName?.takeIf { it.isNotBlank() }
+                                ?: session?.title?.takeIf { it.isNotBlank() }
+                                ?: "Chat",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -305,169 +300,118 @@ fun SessionDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showModelPicker = true }
+                                .testTag("model_selector_pill")
                         ) {
-                            // Model dropdown pill (Screenshots 6, 44, 45, 47, 48, 56)
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showModelPicker = true }
-                                    .testTag("model_selector_pill")
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = modelPillLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            // Plan | Act 2-segment switch
-                            PlanActSegmentedSwitch(
-                                currentMode = currentMode,
-                                enabled = !uiState.isStreaming,
-                                onSelectMode = viewModel::setAgentMode
-                            )
-
-                            // Compact Termux access chip
-                            Box {
-                                val termuxChipLabel = when {
-                                    !uiState.termuxAgentEnabled -> "Termux: Off"
-                                    uiState.termuxStatus?.status == TermuxStatus.READY || uiState.termuxConnected ->
-                                        "Termux: ${uiState.termuxAccessLevel.shortChip}"
-                                    else -> "Termux: Setup"
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (!uiState.termuxAgentEnabled) MaterialTheme.colorScheme.surfaceVariant
-                                    else if (uiState.termuxStatus?.status == TermuxStatus.READY || uiState.termuxConnected)
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                    border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { showTermuxAccessMenu = true }
-                                        .testTag("termux_access_pill")
-                                ) {
-                                    Text(
-                                        text = termuxChipLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = showTermuxAccessMenu,
-                                    onDismissRequest = { showTermuxAccessMenu = false }
-                                ) {
-                                    TermuxAccessLevel.entries.forEach { level ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    if (level == uiState.termuxAccessLevel) "${level.label} ✓" else level.label
-                                                )
-                                            },
-                                            onClick = {
-                                                showTermuxAccessMenu = false
-                                                viewModel.setTermuxAccessLevel(level)
-                                            }
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Connect / Check Termux") },
-                                        leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
-                                        onClick = {
-                                            showTermuxAccessMenu = false
-                                            viewModel.recheckTermux(probe = true, showGuidedCard = true)
-                                        }
-                                    )
-                                }
+                                Text(
+                                    text = modelPillLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Choose model",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = { viewModel.startNewTaskSession(onOpenSession) },
-                        enabled = !uiState.isStreaming,
-                        modifier = Modifier.testTag("new_task_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddComment,
-                            contentDescription = "New task",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
                     Box {
                         IconButton(
-                            onClick = { showAutoApproveMenu = true },
-                            modifier = Modifier.testTag("top_auto_approve_button")
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("session_overflow_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Auto-approve options",
-                                tint = if (enabledAutoApproveOptions.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        AutoApproveDropdownMenu(
-                            expanded = showAutoApproveMenu,
-                            enabledOptions = enabledAutoApproveOptions,
-                            onToggleOption = viewModel::toggleAutoApprove,
-                            onDismiss = { showAutoApproveMenu = false }
-                        )
-                    }
-
-                    Box {
-                        IconButton(
-                            onClick = { showSettingsMenu = true },
-                            modifier = Modifier.testTag("session_settings_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Session settings",
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         DropdownMenu(
-                            expanded = showSettingsMenu,
-                            onDismissRequest = { showSettingsMenu = false }
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("New task") },
+                                text = { Text("New chat") },
                                 leadingIcon = { Icon(Icons.Rounded.AddComment, contentDescription = null) },
                                 enabled = !uiState.isStreaming,
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     viewModel.startNewTaskSession(onOpenSession)
+                                }
+                            )
+                            val linkedProjectId = session?.projectId?.takeIf { it.isNotBlank() }
+                            DropdownMenuItem(
+                                text = { Text("Project files") },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                                enabled = linkedProjectId != null,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    linkedProjectId?.let(onOpenProjectFiles)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenSettings()
+                                }
+                            )
+                            HorizontalDivider()
+                            val nextMode = if (currentMode == AgentMode.PLAN) AgentMode.BUILD else AgentMode.PLAN
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (currentMode == AgentMode.PLAN) "Switch to Act Mode"
+                                        else "Switch to Plan Mode"
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
+                                enabled = !uiState.isStreaming,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.setAgentMode(nextMode)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Auto-approve…") },
+                                leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showAutoApproveDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Termux Connection") },
+                                leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.recheckTermux(probe = true, showGuidedCard = true)
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("Conversation Context") },
                                 leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     showContextDialog = true
                                 }
                             )
@@ -475,7 +419,7 @@ fun SessionDetailScreen(
                                 text = { Text("Permission Mode") },
                                 leadingIcon = { Icon(Icons.Rounded.Security, contentDescription = null) },
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     showPermissionModePicker = true
                                 }
                             )
@@ -483,31 +427,15 @@ fun SessionDetailScreen(
                                 text = { Text("Task History") },
                                 leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     showTaskHistory = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Providers & Models") },
-                                leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                                onClick = {
-                                    showSettingsMenu = false
-                                    onOpenProviders()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Termux Connection") },
-                                leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
-                                onClick = {
-                                    showSettingsMenu = false
-                                    viewModel.recheckTermux(probe = true, showGuidedCard = true)
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("Copy from another project…") },
                                 leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     showCopyFromProjectDialog = true
                                 }
                             )
@@ -515,7 +443,7 @@ fun SessionDetailScreen(
                                 text = { Text("Rename Session") },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     showRenameDialog = true
                                 }
                             )
@@ -529,7 +457,7 @@ fun SessionDetailScreen(
                                     )
                                 },
                                 onClick = {
-                                    showSettingsMenu = false
+                                    showOverflowMenu = false
                                     showDeleteDialog = true
                                 }
                             )
@@ -633,7 +561,8 @@ fun SessionDetailScreen(
                     .fillMaxWidth()
             ) {
                 if (uiState.messages.isEmpty() && !uiState.isStreaming) {
-                    // Empty State matching Screenshots 6, 44, 45, 47
+                    val hasLinkedProject = !session?.projectId.isNullOrBlank()
+                    val suggestions = if (hasLinkedProject) LinkedProjectSuggestions else UnlinkedChatSuggestions
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
@@ -642,10 +571,14 @@ fun SessionDetailScreen(
                     ) {
                         item {
                             Spacer(modifier = Modifier.height(18.dp))
-                            AtonLogoBadge(size = 96.dp)
+                            AtonLogoBadge(size = 88.dp)
                             Spacer(modifier = Modifier.height(20.dp))
                             Text(
-                                text = "What do you want to build today?",
+                                text = if (hasLinkedProject) {
+                                    "Working in ${session?.projectName ?: "Project"}"
+                                } else {
+                                    "What do you want to build today?"
+                                },
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
@@ -653,15 +586,19 @@ fun SessionDetailScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Type below or pick a suggestion",
+                                text = if (hasLinkedProject) {
+                                    "Ask a question, edit files, or run commands in this project."
+                                } else {
+                                    "Start chatting or ask me to create a new project workspace for you."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(24.dp))
+                            Spacer(modifier = Modifier.height(20.dp))
                         }
 
-                        items(EmptyStateSuggestions) { suggestion ->
+                        items(suggestions) { suggestion ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1024,6 +961,38 @@ fun SessionDetailScreen(
         )
     }
 
+    // Auto-approve options Dialog
+    if (showAutoApproveDialog) {
+        AlertDialog(
+            onDismissRequest = { showAutoApproveDialog = false },
+            title = { Text("Auto-approve Actions") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AutoApproveOption.entries.forEach { option ->
+                        val enabled = option in enabledAutoApproveOptions
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleAutoApprove(option, !enabled) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = enabled,
+                                onCheckedChange = { checked -> viewModel.toggleAutoApprove(option, checked) }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(option.label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAutoApproveDialog = false }) { Text("Done") }
+            }
+        )
+    }
+
     // Choose Model Modal Bottom Sheet
     if (showModelPicker) {
         ChooseModelBottomSheet(
@@ -1033,6 +1002,7 @@ fun SessionDetailScreen(
             selectedProviderId = selectedProviderId,
             selectedModelId = selectedModelId,
             isRefreshingModels = isRefreshingModels,
+            selectedToolCallingMode = uiState.activeToolCallingMode,
             onSearchQueryChange = viewModel::updateModelSearchQuery,
             onSelectProviderChip = { providerId ->
                 viewModel.selectProviderFromChip(providerId) {
@@ -1044,6 +1014,7 @@ fun SessionDetailScreen(
                     showModelPicker = false
                 }
             },
+            onSelectToolCallingMode = viewModel::setToolCallingMode,
             onManageAdvanced = {
                 showModelPicker = false
                 showAdvancedModelDialog = true
@@ -1149,60 +1120,7 @@ fun SessionDetailScreen(
     }
 }
 
-@Composable
-private fun PlanActSegmentedSwitch(
-    currentMode: AgentMode,
-    enabled: Boolean,
-    onSelectMode: (AgentMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val atonColors = LocalAtonColors.current
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        border = BorderStroke(1.dp, atonColors.subtleBorder),
-        modifier = modifier.testTag("plan_act_switch")
-    ) {
-        Row(
-            modifier = Modifier.padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val isPlan = currentMode == AgentMode.PLAN
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isPlan) atonColors.planAccent else Color.Transparent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = enabled) { onSelectMode(AgentMode.PLAN) }
-                    .testTag("mode_plan_segment")
-            ) {
-                Text(
-                    text = "Plan",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isPlan) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isPlan) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (!isPlan) MaterialTheme.colorScheme.primary else Color.Transparent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = enabled) { onSelectMode(AgentMode.BUILD) }
-                    .testTag("mode_act_segment")
-            ) {
-                Text(
-                    text = "Act",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (!isPlan) FontWeight.Bold else FontWeight.Medium,
-                    color = if (!isPlan) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
-        }
-    }
-}
+
 
 @Composable
 private fun TaskHeaderCard(

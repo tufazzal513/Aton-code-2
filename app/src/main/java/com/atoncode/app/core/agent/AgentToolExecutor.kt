@@ -176,6 +176,7 @@ class AgentToolExecutor(
             val rawCommand = (parsedArgs["command"] as? JsonPrimitive)?.content
                 ?: (parsedArgs["cmd"] as? JsonPrimitive)?.content
             val isTermuxTool = tool.name.startsWith("termux_")
+            val isLocalShellTool = tool.name == "run_command"
             val commandDenyReason = evaluateCommandGate(
                 context = context,
                 rawCommand = rawCommand,
@@ -196,7 +197,90 @@ class AgentToolExecutor(
                 return AgentToolResult(tool.name, false, summary, "", targetPath = primaryPath, errorMessage = commandDenyReason)
             }
 
-            if (isTermuxTool && effectiveContext.termuxApprovalRequester == null) {
+            if (isLocalShellTool) {
+                val rules = store.getPermissionRules()
+                val candidates = (listOfNotNull(rawCommand?.trim()?.takeIf { it.isNotEmpty() }) + targetPaths).distinct()
+                val wildcardShellRule = AgentPermissionManager.findLastMatchingWildcardRule(
+                    rules = rules,
+                    toolKey = "shell",
+                    candidates = candidates,
+                    isPath = false
+                )
+                val wildcardAllow = wildcardShellRule?.decision == PermissionDecision.ALWAYS_ALLOW.name
+                val projectExecRule = context.projectId?.let { pid ->
+                    rules.lastOrNull { it.scope == pid && it.category == PermissionCategory.EXECUTE_COMMANDS.name }
+                }
+                val effectiveExecRule = projectExecRule ?: rules.lastOrNull {
+                    it.scope == "GLOBAL" && it.category == PermissionCategory.EXECUTE_COMMANDS.name
+                }
+                val ruleAllow = effectiveExecRule?.decision == PermissionDecision.ALWAYS_ALLOW.name
+                val isAutoApproved = context.autoApproveCommands ||
+                    PermissionCategory.EXECUTE_COMMANDS in sessionState.sessionApprovedCategories ||
+                    wildcardAllow ||
+                    ruleAllow
+
+                if (!isAutoApproved) {
+                    val approvalId = UUID.randomUUID().toString()
+                    val waitingExec = currentExec.copy(status = ToolExecutionStatus.WAITING_APPROVAL.name)
+                    store.upsertToolExecution(waitingExec)
+                    currentExec = waitingExec
+
+                    val approvalRequest = PendingApprovalRequest(
+                        approvalId = approvalId,
+                        sessionId = context.sessionId,
+                        taskId = context.taskId,
+                        toolName = tool.name,
+                        category = PermissionCategory.EXECUTE_COMMANDS,
+                        actionSummary = summary,
+                        targetPaths = targetPaths,
+                        diffPreview = null,
+                        isSensitivePath = false,
+                        isBulkOperation = false,
+                        allowAlwaysOption = true
+                    )
+                    onEvent(AgentEvent.ApprovalRequested(approvalRequest))
+
+                    val decision = approvalRequester(approvalRequest)
+                    recordedDecision = decision
+                    onEvent(AgentEvent.ApprovalResolved(approvalId, decision))
+
+                    if (decision == PermissionDecision.DENY) {
+                        val deniedExec = currentExec.copy(
+                            status = ToolExecutionStatus.DENIED.name,
+                            errorMessage = "User denied permission to run command.",
+                            approvalDecision = decision.name,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                            completedAt = System.currentTimeMillis()
+                        )
+                        store.upsertToolExecution(deniedExec)
+                        onEvent(AgentEvent.ToolFinished(deniedExec))
+                        sessionState.failedOperations++
+                        return AgentToolResult(
+                            toolName = tool.name,
+                            isSuccess = false,
+                            summary = summary,
+                            outputText = "",
+                            targetPath = primaryPath,
+                            errorMessage = "User denied approval for $summary."
+                        )
+                    }
+
+                    if (decision == PermissionDecision.ALWAYS_ALLOW) {
+                        sessionState.sessionApprovedCategories.add(PermissionCategory.EXECUTE_COMMANDS)
+                        permissionManager.persistRuleDecision(
+                            category = PermissionCategory.EXECUTE_COMMANDS,
+                            scope = context.projectId ?: "GLOBAL",
+                            decision = PermissionDecision.ALWAYS_ALLOW
+                        )
+                    }
+
+                    currentExec = currentExec.copy(
+                        status = initialStatus.name,
+                        approvalDecision = decision.name
+                    )
+                    store.upsertToolExecution(currentExec)
+                }
+            } else if (isTermuxTool && effectiveContext.termuxApprovalRequester == null) {
                 val bridgedTermuxRequester: suspend (PendingApprovalRequest) -> PermissionDecision = { pendingReq ->
                     val waitingExec = currentExec.copy(status = ToolExecutionStatus.WAITING_APPROVAL.name)
                     store.upsertToolExecution(waitingExec)
@@ -361,7 +445,7 @@ class AgentToolExecutor(
         }
 
         val executionTimeoutMs = if (tool.operationKind == ToolOperationKind.COMMAND) {
-            val requestedSec = ((parsedArgs["timeoutSeconds"] as? JsonPrimitive)?.intOrNull ?: 300).coerceIn(5, 300)
+            val requestedSec = ((parsedArgs["timeoutSeconds"] as? JsonPrimitive)?.intOrNull ?: context.commandTimeoutSeconds).coerceIn(5, 300)
             maxOf(context.toolTimeoutMs, (requestedSec * 1000L) + 15_000L)
         } else {
             context.toolTimeoutMs

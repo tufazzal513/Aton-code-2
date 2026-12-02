@@ -87,7 +87,6 @@ private class TermuxStatusTool(private val gateway: TermuxAgentGateway) : AgentT
             if (status.playStoreWarning) {
                 appendLine("WARNING: Google Play Store Termux build is outdated and broken; use F-Droid or GitHub Releases.")
             }
-            appendLine("All Files Access: ${status.hasAllFilesAccess}")
             appendLine("Storage Needs Setup: ${status.storageNeedsSetup}")
             appendLine("Python: ${status.pythonVersion ?: if (status.pythonAvailable) "Available" else "Not found"}")
             appendLine("Agent Shell in Termux Enabled: $agentEnabled")
@@ -234,7 +233,7 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
                 isSuccess = false,
                 summary = "SAF URI unsupported in shell",
                 outputText = "",
-                errorMessage = "Active project uses a SAF content:// URI which Termux bash cannot cd into. Use a local workspace under /storage/emulated/0/AtonCode or ATON's native file tools (read_file, write_file, replace_text)."
+                errorMessage = "Active project uses a SAF content:// URI which Termux bash cannot cd into. Use a local app workspace or ATON's native file tools (read_file, write_file, replace_text)."
             )
         }
 

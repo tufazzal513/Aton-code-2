@@ -69,6 +69,8 @@ import com.atoncode.app.feature.settings.SettingsViewModel
 import com.atoncode.app.feature.github.GitHubControlCenterScreen
 import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
+import com.atoncode.app.feature.storage.StorageScreen
+import com.atoncode.app.feature.storage.StorageViewModel
 
 private data class TopLevelTab(
     val route: Any,
@@ -356,10 +358,30 @@ fun AtonNavHost(
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
                             },
+                            onOpenStorage = {
+                                navController.navigate(StorageRoute)
+                            },
                             onBack = {
                                 if (!navController.popBackStack()) {
                                     navigateTopLevel(SessionsRoute)
                                 }
+                            }
+                        )
+                    }
+
+                    composable<StorageRoute> {
+                        val vm: StorageViewModel = viewModel(
+                            factory = StorageViewModel.Factory(
+                                container.repository,
+                                container.preferencesRepository,
+                                container.projectFileManager
+                            )
+                        )
+                        StorageScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenProject = { projectId ->
+                                navController.navigate(ProjectBrowserRoute(projectId))
                             }
                         )
                     }
@@ -384,6 +406,9 @@ fun AtonNavHost(
                             onOpenProviders = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
                             onOpenSettings = { navigateTopLevel(SettingsRoute) },
+                            onOpenProjectFiles = { projectId ->
+                                navController.navigate(ProjectBrowserRoute(projectId))
+                            },
                             onOpenInTermux = { cmd, cwd ->
                                 openInTermux(command = cmd, workingDirectory = cwd)
                             }

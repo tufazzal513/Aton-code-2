@@ -25,6 +25,13 @@ enum class ContextStrategy(val label: String, val description: String) {
     TOKEN_AWARE("Token-Aware Budget", "Fit recent messages within the model's known context window when available.")
 }
 
+enum class ToolCallingMode(val label: String, val description: String) {
+    AUTO("Auto", "Try native tool calling; fall back to text tool blocks if the endpoint rejects tools."),
+    NATIVE("Native", "Send provider tool definitions via native function calling."),
+    TEXT("Text", "Prompt the model to emit fenced tool blocks without native API tool schemas."),
+    OFF("Off", "Disable all tool calling for this model.")
+}
+
 enum class ApiProtocol(val label: String) {
     OPENAI_CHAT_COMPLETIONS("OpenAI Chat Completions"),
     OPENAI_RESPONSES("OpenAI Responses API"),

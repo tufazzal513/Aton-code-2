@@ -130,7 +130,12 @@ class GeminiAdapter(
             )
         }.sortedBy { it.modelId.lowercase() }
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Gemini models response: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Gemini models response.")
+            )
+        )
     }
 
     override suspend fun completeChat(
@@ -351,6 +356,11 @@ class GeminiAdapter(
             finishReason = first?.get("finishReason")?.jsonPrimitive?.contentOrNull
         )
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Gemini response JSON: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Gemini response JSON.")
+            )
+        )
     }
 }

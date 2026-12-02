@@ -563,17 +563,17 @@ private fun CreateProjectDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Project Workspace") },
+        title = { Text("New project") },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
-                    placeholder = { Text("e.g. MyMobileApp") },
+                    label = { Text("Project name") },
+                    placeholder = { Text("e.g. my-app") },
                     singleLine = true,
                     isError = nameError != null,
                     supportingText = nameError?.let { err ->
@@ -585,8 +585,8 @@ private fun CreateProjectDialog(
                 )
 
                 Text(
-                    text = "STARTER TEMPLATE",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "Template",
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 androidx.compose.foundation.layout.FlowRow(
@@ -606,43 +606,34 @@ private fun CreateProjectDialog(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description (optional)") },
-                    maxLines = 2,
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (pickedUri != null) "External SAF folder selected" else "App workspace",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            text = if (pickedUri != null) "Files saved to chosen folder" else defaultPath,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { folderPicker.launch(null) },
+                        modifier = Modifier.testTag("create_project_pick_folder")
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Location",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = if (pickedUri != null) "Custom folder selected (SAF)" else defaultPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(
-                            onClick = { folderPicker.launch(null) },
-                            modifier = Modifier.testTag("create_project_pick_folder")
-                        ) {
-                            Text(if (pickedUri == null) "Choose another folder" else "Change")
-                        }
+                        Text(if (pickedUri == null) "Pick folder" else "Change")
                     }
                 }
 
@@ -651,7 +642,7 @@ private fun CreateProjectDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Create starter README.md", style = MaterialTheme.typography.bodySmall)
+                    Text("Include README.md", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = createReadme, onCheckedChange = { createReadme = it })
                 }
             }

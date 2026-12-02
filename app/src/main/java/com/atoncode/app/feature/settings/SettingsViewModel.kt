@@ -7,6 +7,7 @@ import com.atoncode.app.core.commands.CommandTemplateParser
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.BackgroundTaskEntity
 import com.atoncode.app.core.database.CustomCommandEntity
+import com.atoncode.app.core.database.GitHubAccountEntity
 import com.atoncode.app.core.database.McpServerEntity
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.PermissionRuleEntity
@@ -15,6 +16,8 @@ import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.files.ProjectLoadedConfig
+import com.atoncode.app.core.github.GitHubDeviceCodeResponse
+import com.atoncode.app.core.github.GitHubSecretRedactor
 import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.core.mcp.McpToolRegistry
@@ -36,6 +39,7 @@ import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ThemeMode
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,7 +74,13 @@ data class SettingsUiState(
     val termuxRelease: TermuxReleaseCheckResult? = null,
     val isCheckingTermux: Boolean = false,
     val isInstallingTermuxPkgs: Boolean = false,
-    val termuxPackageOutput: String? = null
+    val termuxPackageOutput: String? = null,
+    val gitHubActiveAccount: GitHubAccountEntity? = null,
+    val isVerifyingGitHubPat: Boolean = false,
+    val gitHubPatError: String? = null,
+    val gitHubDeviceCode: GitHubDeviceCodeResponse? = null,
+    val isPollingGitHubDevice: Boolean = false,
+    val gitHubAuthError: String? = null
 )
 
 class SettingsViewModel(
@@ -84,6 +94,8 @@ class SettingsViewModel(
     private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
     private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
     private val termuxBundleState = MutableStateFlow(TermuxSettingsBundle())
+    private val githubAuthBundleState = MutableStateFlow(GitHubSettingsBundle())
+    private var gitHubDevicePollJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -136,12 +148,20 @@ class SettingsViewModel(
         Phase7RuntimeBundle(snaps, bgTasks, projects, inspectPair.first, inspectPair.second, fetchingId)
     }
 
+    private val gitHubFlow = combine(
+        repository.gitHubRepository.authManager.activeAccountFlow,
+        githubAuthBundleState
+    ) { activeAccount, authBundle ->
+        activeAccount to authBundle
+    }
+
     private val extraMetaFlow = combine(
         projectConfigState,
         importProgressState,
-        termuxBundleState
-    ) { projCfg, importProgress, termuxBundle ->
-        Triple(projCfg, importProgress, termuxBundle)
+        termuxBundleState,
+        gitHubFlow
+    ) { projCfg, importProgress, termuxBundle, ghPair ->
+        ExtraMetaBundle(projCfg, importProgress, termuxBundle, ghPair.first, ghPair.second)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -150,7 +170,8 @@ class SettingsViewModel(
         phase7RuntimeFlows,
         extraMetaFlow
     ) { cfg, tools, p7, extra ->
-        val (projCfg, importProgress, termux) = extra
+        val termux = extra.termux
+        val ghBundle = extra.gitHubBundle
         SettingsUiState(
             preferences = cfg.prefs,
             providers = cfg.providers,
@@ -164,12 +185,12 @@ class SettingsViewModel(
             mcpSnapshots = p7.mcpSnapshots,
             backgroundTasks = p7.backgroundTasks,
             projects = p7.projects,
-            projectPermissionRules = projCfg.permissionRules,
-            projectCustomCommands = projCfg.commands,
-            projectSkills = projCfg.skills,
+            projectPermissionRules = extra.projectConfig.permissionRules,
+            projectCustomCommands = extra.projectConfig.commands,
+            projectSkills = extra.projectConfig.skills,
             isTestingConnection = tools.isTesting,
             fetchingModelsProviderId = p7.fetchingModelsProviderId,
-            importProgress = importProgress,
+            importProgress = extra.importProgress,
             statusMessage = tools.statusMessage,
             webSearchTestStatus = p7.webSearchTestStatus,
             mcpInspectOutput = p7.mcpInspectOutput,
@@ -177,7 +198,13 @@ class SettingsViewModel(
             termuxRelease = termux.release,
             isCheckingTermux = termux.isChecking,
             isInstallingTermuxPkgs = termux.isInstallingPkgs,
-            termuxPackageOutput = termux.packageOutput
+            termuxPackageOutput = termux.packageOutput,
+            gitHubActiveAccount = extra.gitHubActiveAccount,
+            isVerifyingGitHubPat = ghBundle.isVerifyingPat,
+            gitHubPatError = ghBundle.patError,
+            gitHubDeviceCode = ghBundle.deviceCode,
+            isPollingGitHubDevice = ghBundle.isPollingDevice,
+            gitHubAuthError = ghBundle.authError
         )
     }.stateIn(
         scope = viewModelScope,
@@ -190,6 +217,22 @@ class SettingsViewModel(
 
     val termuxBridge: TermuxBridge?
         get() = repository.termuxBridge
+
+    private data class ExtraMetaBundle(
+        val projectConfig: ProjectLoadedConfig,
+        val importProgress: Pair<Int, Int>?,
+        val termux: TermuxSettingsBundle,
+        val gitHubActiveAccount: GitHubAccountEntity?,
+        val gitHubBundle: GitHubSettingsBundle
+    )
+
+    private data class GitHubSettingsBundle(
+        val isVerifyingPat: Boolean = false,
+        val patError: String? = null,
+        val deviceCode: GitHubDeviceCodeResponse? = null,
+        val isPollingDevice: Boolean = false,
+        val authError: String? = null
+    )
 
     private data class TermuxSettingsBundle(
         val status: TermuxEnvironmentStatus? = null,
@@ -234,6 +277,136 @@ class SettingsViewModel(
 
     fun setAppLanguage(languageCode: String) {
         viewModelScope.launch { preferencesRepository.setAppLanguage(languageCode) }
+    }
+
+    fun setAutoApproveCommands(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoApproveCommands(enabled) }
+    }
+
+    fun setCommandTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesRepository.setCommandTimeoutSeconds(seconds) }
+    }
+
+    fun setGitHubClientId(clientId: String) {
+        viewModelScope.launch { preferencesRepository.setGithubClientId(clientId) }
+    }
+
+    fun connectGitHubWithPat(rawToken: String) {
+        viewModelScope.launch {
+            githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                isVerifyingPat = true,
+                patError = null
+            )
+            val res = repository.gitHubRepository.authManager.connectWithPat(rawToken)
+            res.fold(
+                onSuccess = { authRes ->
+                    githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                        isVerifyingPat = false,
+                        patError = null
+                    )
+                    asyncState.value = asyncState.value.copy(
+                        second = "Connected to GitHub as @${authRes.profile.login}"
+                    )
+                },
+                onFailure = { err ->
+                    val safeMsg = GitHubSecretRedactor.redact(err.message ?: "Unable to verify GitHub token.")
+                    githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                        isVerifyingPat = false,
+                        patError = safeMsg
+                    )
+                }
+            )
+        }
+    }
+
+    fun startGitHubDeviceFlow(clientId: String) {
+        val cleanClientId = clientId.trim()
+        if (cleanClientId.isEmpty()) {
+            githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                authError = "Enter a GitHub OAuth Client ID first."
+            )
+            return
+        }
+        gitHubDevicePollJob?.cancel()
+        gitHubDevicePollJob = viewModelScope.launch {
+            preferencesRepository.setGithubClientId(cleanClientId)
+            githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                isPollingDevice = true,
+                authError = null,
+                deviceCode = null
+            )
+            val codeRes = repository.gitHubRepository.authManager.requestDeviceCode(
+                clientId = cleanClientId,
+                scopes = listOf("repo", "read:user")
+            )
+            if (codeRes.isFailure) {
+                val safeMsg = GitHubSecretRedactor.redact(
+                    codeRes.exceptionOrNull()?.message ?: "Failed to request GitHub device code."
+                )
+                githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                    isPollingDevice = false,
+                    authError = safeMsg
+                )
+                return@launch
+            }
+            val code = codeRes.getOrThrow()
+            githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                deviceCode = code,
+                isPollingDevice = true,
+                authError = null
+            )
+            val pollRes = repository.gitHubRepository.authManager.pollDeviceAccessToken(
+                clientId = cleanClientId,
+                deviceCode = code.deviceCode,
+                initialIntervalSeconds = code.intervalSeconds,
+                expiresInSeconds = code.expiresInSeconds
+            )
+            pollRes.fold(
+                onSuccess = { authRes ->
+                    githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                        deviceCode = null,
+                        isPollingDevice = false,
+                        authError = null
+                    )
+                    asyncState.value = asyncState.value.copy(
+                        second = "Connected to GitHub as @${authRes.profile.login}"
+                    )
+                },
+                onFailure = { err ->
+                    val safeMsg = GitHubSecretRedactor.redact(
+                        err.message ?: "GitHub authorization did not complete."
+                    )
+                    githubAuthBundleState.value = githubAuthBundleState.value.copy(
+                        isPollingDevice = false,
+                        authError = safeMsg
+                    )
+                }
+            )
+        }
+    }
+
+    fun cancelGitHubDeviceFlow() {
+        gitHubDevicePollJob?.cancel()
+        gitHubDevicePollJob = null
+        githubAuthBundleState.value = githubAuthBundleState.value.copy(
+            deviceCode = null,
+            isPollingDevice = false,
+            authError = null
+        )
+    }
+
+    fun disconnectGitHub() {
+        gitHubDevicePollJob?.cancel()
+        gitHubDevicePollJob = null
+        viewModelScope.launch {
+            val activeId = repository.gitHubRepository.authManager.getActiveAccount()?.id
+            if (!activeId.isNullOrBlank()) {
+                repository.gitHubRepository.authManager.disconnectAccount(activeId)
+            }
+            repository.gitHubRepository.clearSelection()
+            githubAuthBundleState.value = GitHubSettingsBundle()
+            asyncState.value = asyncState.value.copy(second = "GitHub disconnected")
+        }
     }
 
     fun recheckTermux(probe: Boolean = true) {

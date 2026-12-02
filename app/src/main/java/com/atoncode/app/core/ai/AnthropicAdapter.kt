@@ -153,7 +153,12 @@ class AnthropicAdapter(
             )
         }.sortedBy { it.modelId.lowercase() }
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Anthropic models response: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Anthropic models response.")
+            )
+        )
     }
 
     override suspend fun completeChat(
@@ -431,6 +436,11 @@ class AnthropicAdapter(
             finishReason = root["stop_reason"]?.jsonPrimitive?.contentOrNull
         )
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Anthropic response JSON: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Anthropic response JSON.")
+            )
+        )
     }
 }

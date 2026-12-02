@@ -102,6 +102,7 @@ fun SettingsScreen(
     onOpenAddProvider: (String?) -> Unit,
     onOpenModels: (String?) -> Unit,
     onOpenGitHub: () -> Unit = {},
+    onOpenStorage: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -669,6 +670,47 @@ fun SettingsScreen(
                             if (enabled) PermissionMode.FULL_PROJECT_ACCESS else PermissionMode.ASK_EVERY_TIME
                         )
                     }
+                )
+            }
+
+            // 4b. STORAGE & WORKSPACE
+            item {
+                val activeWorkspacePath = remember(uiState.projects) {
+                    uiState.projects.maxByOrNull { it.lastOpenedAt }?.displayPath.orEmpty()
+                }
+                StorageWorkspaceSectionCard(
+                    workspacePath = activeWorkspacePath,
+                    customSafUri = prefs.customSafWorkspaceUri,
+                    onOpenStorage = onOpenStorage
+                )
+            }
+
+            // 4c. COMMANDS & EXECUTION
+            item {
+                CommandsExecutionSectionCard(
+                    autoApproveCommands = prefs.autoApproveCommands,
+                    commandTimeoutSeconds = prefs.commandTimeoutSeconds,
+                    onToggleAutoApprove = viewModel::setAutoApproveCommands,
+                    onSelectTimeoutSeconds = viewModel::setCommandTimeoutSeconds
+                )
+            }
+
+            // 4d. GITHUB (PAT & BROWSER DEVICE FLOW)
+            item {
+                GitHubSettingsSectionCard(
+                    activeAccount = uiState.gitHubActiveAccount,
+                    savedClientId = prefs.githubClientId,
+                    isVerifyingPat = uiState.isVerifyingGitHubPat,
+                    patError = uiState.gitHubPatError,
+                    deviceCode = uiState.gitHubDeviceCode,
+                    isPollingDevice = uiState.isPollingGitHubDevice,
+                    authError = uiState.gitHubAuthError,
+                    onConnectPat = viewModel::connectGitHubWithPat,
+                    onClientIdChanged = viewModel::setGitHubClientId,
+                    onStartDeviceFlow = viewModel::startGitHubDeviceFlow,
+                    onCancelDeviceFlow = viewModel::cancelGitHubDeviceFlow,
+                    onOpenGitHub = onOpenGitHub,
+                    onDisconnectGitHub = viewModel::disconnectGitHub
                 )
             }
 

@@ -21,15 +21,17 @@ object ProviderErrorClassifier {
         retryAfterHeader: String? = null,
         isModelDiscoveryRequest: Boolean = false
     ): ProviderError {
-        val parsedMsg = extractProviderErrorMessage(bodyText).orEmpty()
+        val parsedMsg = extractProviderErrorMessage(bodyText)
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            .orEmpty()
         val lower = parsedMsg.lowercase()
         val retryAfter = parseRetryAfterSeconds(retryAfterHeader)
 
         val type = when (httpCode) {
-            400 -> when {
+            400, 422 -> when {
                 lower.contains("model") && (lower.contains("not found") || lower.contains("does not exist") || lower.contains("unsupported")) ->
                     ProviderErrorType.MODEL_UNAVAILABLE
-                lower.contains("tool") && lower.contains("not supported") ->
+                isToolUnsupportedPhrase(lower) ->
                     ProviderErrorType.UNSUPPORTED_TOOL_CALLING
                 lower.contains("stream") && lower.contains("not supported") ->
                     ProviderErrorType.UNSUPPORTED_STREAMING
@@ -80,7 +82,7 @@ object ProviderErrorClassifier {
             ProviderErrorType.INVALID_API_KEY -> "Invalid API key (HTTP $httpCode). Check your credentials in API Keys.$detail"
             ProviderErrorType.EXPIRED_API_KEY -> "API key has expired (HTTP $httpCode). Rotate or update your key.$detail"
             ProviderErrorType.FORBIDDEN -> "Access forbidden (HTTP 403). Verify key permissions or organization access.$detail"
-            ProviderErrorType.BAD_REQUEST -> "Bad request (HTTP 400).$detail"
+            ProviderErrorType.BAD_REQUEST -> "Bad request (HTTP $httpCode).$detail"
             ProviderErrorType.MODEL_UNAVAILABLE -> "Selected model is unavailable or unsupported (HTTP $httpCode).$detail"
             ProviderErrorType.ENDPOINT_ERROR -> "Endpoint returned HTTP $httpCode. Verify Base URL and API protocol.$detail"
             ProviderErrorType.TIMEOUT -> "Provider request timed out (HTTP 408).$detail"
@@ -93,7 +95,7 @@ object ProviderErrorClassifier {
             ProviderErrorType.TEMPORARY_RESTRICTION -> "Temporary provider restriction on this key (HTTP $httpCode).$detail"
             ProviderErrorType.SERVER_ERROR -> "Provider server error (HTTP $httpCode). Try again shortly.$detail"
             ProviderErrorType.UNSUPPORTED_STREAMING -> "Endpoint does not support streaming responses.$detail"
-            ProviderErrorType.UNSUPPORTED_TOOL_CALLING -> "Endpoint or model does not support tool calling.$detail"
+            ProviderErrorType.UNSUPPORTED_TOOL_CALLING -> "Endpoint or model does not support native tool calling (HTTP $httpCode).$detail"
             else -> "Provider returned HTTP $httpCode.$detail"
         }.trim()
 
@@ -103,6 +105,46 @@ object ProviderErrorClassifier {
             httpCode = httpCode,
             retryAfterSeconds = retryAfter
         )
+    }
+
+    fun isToolUnsupportedPhrase(lowerMsg: String): Boolean {
+        if (lowerMsg.isBlank()) return false
+        val hasToolTerm = lowerMsg.contains("tool_use") ||
+            lowerMsg.contains("tool calling") ||
+            lowerMsg.contains("tool-calling") ||
+            lowerMsg.contains("function calling") ||
+            lowerMsg.contains("function_call") ||
+            lowerMsg.contains("tool_choice") ||
+            lowerMsg.contains("tool choice") ||
+            lowerMsg.contains("tools") ||
+            lowerMsg.contains("tool")
+        if (!hasToolTerm) return false
+        return lowerMsg.contains("not support") ||
+            lowerMsg.contains("unsupported") ||
+            lowerMsg.contains("does not support") ||
+            lowerMsg.contains("doesn't support") ||
+            lowerMsg.contains("not enabled") ||
+            lowerMsg.contains("not allowed") ||
+            lowerMsg.contains("unknown field") ||
+            lowerMsg.contains("unrecognized field") ||
+            lowerMsg.contains("extra inputs are not permitted") ||
+            lowerMsg.contains("invalid parameter")
+    }
+
+    fun sanitizeThrowableMessage(t: Throwable, fallback: String): String {
+        val raw = t.message?.trim()
+        val causeMsg = t.cause?.message?.trim()
+        val cleanRaw = raw?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        val cleanCause = causeMsg?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        val chosen = cleanRaw ?: cleanCause
+        if (chosen != null) return chosen
+        val exName = t::class.java.simpleName.takeIf { it.isNotBlank() } ?: "Error"
+        return "$fallback ($exName)"
+    }
+
+    fun sanitizeErrorString(raw: String?, fallback: String): String {
+        val trimmed = raw?.trim()
+        return trimmed?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) } ?: fallback
     }
 
     fun classifyThrowable(t: Throwable): ProviderError {
@@ -124,8 +166,8 @@ object ProviderErrorClassifier {
             ProviderErrorType.DNS_ERROR -> "Could not resolve provider hostname. Check internet connectivity and Base URL."
             ProviderErrorType.SSL_ERROR -> "TLS/SSL certificate validation failed. Ensure a valid HTTPS endpoint."
             ProviderErrorType.MALFORMED_JSON -> "Provider returned malformed JSON that could not be parsed."
-            ProviderErrorType.ENDPOINT_ERROR -> t.message ?: "Invalid provider endpoint configuration."
-            else -> t.message ?: "Network communication failure."
+            ProviderErrorType.ENDPOINT_ERROR -> sanitizeThrowableMessage(t, "Invalid provider endpoint configuration.")
+            else -> sanitizeThrowableMessage(t, "Network communication failure.")
         }
         return ProviderError(type = type, message = msg)
     }

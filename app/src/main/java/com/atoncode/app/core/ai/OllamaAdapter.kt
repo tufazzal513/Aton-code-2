@@ -110,7 +110,12 @@ class OllamaAdapter(
             )
         }.sortedBy { it.modelId.lowercase() }
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Ollama tags response: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Ollama tags response.")
+            )
+        )
     }
 
     override suspend fun completeChat(
@@ -288,6 +293,11 @@ class OllamaAdapter(
             finishReason = if (done) root["done_reason"]?.jsonPrimitive?.contentOrNull ?: "stop" else null
         )
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Ollama JSON: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Ollama JSON.")
+            )
+        )
     }
 }

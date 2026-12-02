@@ -3,5 +3,4 @@
     <files-path name="app_files" path="." />
     <cache-path name="app_cache" path="." />
     <external-files-path name="external_app_files" path="." />
-    <external-path name="external_storage" path="AtonCode/" />
 </paths>

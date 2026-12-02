@@ -40,3 +40,6 @@ data class GitHubRoute(
     val initialSection: String? = null
 )
 
+@Serializable
+data object StorageRoute
+

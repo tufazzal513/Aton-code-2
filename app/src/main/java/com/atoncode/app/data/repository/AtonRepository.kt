@@ -286,7 +286,23 @@ class AtonRepository(
         },
         gitHubRepository = gitHubRepository,
         projectRulesProvider = { projectId -> loadProjectConfig(projectId).permissionRules },
-        projectSkillsProvider = { projectId -> loadProjectConfig(projectId).skills }
+        projectSkillsProvider = { projectId -> loadProjectConfig(projectId).skills },
+        projectCreator = { sessionId, name, template, description ->
+            createProjectForChatSession(sessionId, name, template, description)
+        },
+        commandPrefsProvider = {
+            val prefs = preferencesRepository?.preferencesFlow?.first()
+            if (prefs == null) false to 60
+            else prefs.autoApproveCommands to prefs.commandTimeoutSeconds
+        },
+        toolCallingModeProvider = { providerId, modelId ->
+            val prefs = preferencesRepository?.preferencesFlow?.first()
+            val key = UserPreferencesRepository.toolCallingModeKey(providerId, modelId)
+            prefs?.toolCallingModeByModel?.get(key) ?: com.atoncode.app.domain.model.ToolCallingMode.AUTO
+        },
+        onToolCallingModeAutoSwitched = { providerId, modelId, mode ->
+            preferencesRepository?.setToolCallingMode(providerId, modelId, mode)
+        }
     )
 
     // Terminal History
@@ -732,6 +748,44 @@ class AtonRepository(
         // Background indexing
         indexProjectStats(entity.id)
         entity
+    }
+
+    suspend fun createProjectForChatSession(
+        sessionId: String,
+        name: String,
+        templateName: String? = null,
+        description: String? = null
+    ): Result<com.atoncode.app.core.agent.CreatedProjectWorkspaceInfo> = runCatching {
+        val trimmedName = name.trim()
+        require(trimmedName.isNotEmpty()) { "Project name must not be blank." }
+        val resolvedTemplate = templateName
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { raw ->
+                com.atoncode.app.core.files.ProjectTemplate.entries.firstOrNull {
+                    it.name.equals(raw, ignoreCase = true) ||
+                        it.label.equals(raw, ignoreCase = true)
+                }
+            }
+            ?: com.atoncode.app.core.files.ProjectTemplate.EMPTY
+        val entity = createLocalWorkspaceProject(
+            name = trimmedName,
+            description = description?.trim().orEmpty(),
+            template = resolvedTemplate,
+            createReadme = true
+        )
+        db.sessionDao().updateProjectLink(
+            id = sessionId,
+            projectId = entity.id,
+            projectName = entity.name,
+            updatedAt = System.currentTimeMillis()
+        )
+        com.atoncode.app.core.agent.CreatedProjectWorkspaceInfo(
+            projectId = entity.id,
+            projectName = entity.name,
+            projectDescription = entity.description,
+            projectDisplayPath = entity.displayPath
+        )
     }
 
     suspend fun importZipArchiveProject(

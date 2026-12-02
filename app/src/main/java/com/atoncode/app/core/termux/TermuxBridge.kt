@@ -46,12 +46,7 @@ class TermuxBridge(
         ContextCompat.checkSelfPermission(context, TermuxCommandSpec.PERMISSION_RUN_COMMAND) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun hasAllFilesAccess(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
-        } else {
-            true
-        }
+    fun hasAllFilesAccess(): Boolean = true
 
     fun canRequestInstallPackages(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -249,21 +244,10 @@ class TermuxBridge(
             if (dirCheck == null || dirCheck.exitCode != 0 || dirCheck.internalErr != 0) {
                 storageNeedsSetup = true
             }
-        } else if (!allFiles) {
-            // If no active project yet, check if Termux can list /storage/emulated/0
-            val storageProbe = executeRawCommand(
-                command = "ls /storage/emulated/0 >/dev/null 2>&1 && echo STORAGE_OK || echo STORAGE_DENIED",
-                workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
-                background = true,
-                timeoutSec = 5
-            ).getOrNull()
-            if (storageProbe == null || "STORAGE_DENIED" in storageProbe.stdout) {
-                storageNeedsSetup = true
-            }
         }
 
         val finalStep = when {
-            storageNeedsSetup || !allFiles -> TermuxDiagnosisStep.ALLOW_STORAGE
+            storageNeedsSetup -> TermuxDiagnosisStep.ALLOW_STORAGE
             !pythonAvailable -> TermuxDiagnosisStep.INSTALL_PACKAGES
             else -> TermuxDiagnosisStep.READY
         }
@@ -372,7 +356,7 @@ class TermuxBridge(
                 TermuxException.Kind.NEVER_OPENED ->
                     "Termux has not finished initializing yet. Open Termux once until the prompt (~$) appears."
                 TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE ->
-                    "Termux cannot access working directory '${effectiveWorkDir ?: workDir}'. Run termux-setup-storage and enable All files access."
+                    "Termux cannot access working directory '${effectiveWorkDir ?: workDir}'. Run termux-setup-storage in Termux if the project is in shared storage."
                 TermuxException.Kind.PERMISSION_MISSING ->
                     "Termux RUN_COMMAND permission is missing."
                 else -> result.errorMessage ?: "Termux returned error code ${result.internalErr}."
@@ -403,7 +387,7 @@ class TermuxBridge(
         if (raw.startsWith("content://")) {
             throw TermuxException(
                 TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE,
-                "Active project uses a SAF content:// URI ($raw) which Termux bash cannot cd into directly. Use a workspace path under /storage/emulated/0/AtonCode or app files."
+                "Active project uses a SAF content:// URI ($raw) which shell commands cannot cd into directly. Create or open a local workspace project in ATON's app workspace."
             )
         }
         val dirFile = File(raw)

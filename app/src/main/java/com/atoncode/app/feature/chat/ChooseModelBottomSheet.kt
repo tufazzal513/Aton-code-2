@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.domain.model.ToolCallingMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,9 +64,11 @@ fun ChooseModelBottomSheet(
     selectedProviderId: String,
     selectedModelId: String,
     isRefreshingModels: Boolean,
+    selectedToolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
     onSearchQueryChange: (String) -> Unit,
     onSelectProviderChip: (String) -> Unit,
     onSelectModel: (ModelEntry) -> Unit,
+    onSelectToolCallingMode: ((ToolCallingMode) -> Unit)? = null,
     onManageAdvanced: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
@@ -276,6 +279,67 @@ fun ChooseModelBottomSheet(
                         .fillMaxWidth()
                         .testTag("choose_model_search_input")
                 )
+
+                if (onSelectToolCallingMode != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tool_calling_mode_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Tool calling",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(ToolCallingMode.entries, key = { it.name }) { mode ->
+                                val active = mode == selectedToolCallingMode
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (active) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            atonColors.subtleBorder
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onSelectToolCallingMode(mode) }
+                                        .testTag("tool_calling_mode_chip_${mode.name.lowercase()}")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (active) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 if (filteredModels.isEmpty()) {
                     Column(

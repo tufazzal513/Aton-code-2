@@ -22,6 +22,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -56,11 +57,16 @@ class AgentRunManager(
     private val gitHubRepository: com.atoncode.app.core.github.GitHubRepository? = null,
     private val projectRulesProvider: suspend (String?) -> List<PermissionRuleEntity> = { emptyList() },
     private val projectSkillsProvider: suspend (String?) -> List<SkillEntity> = { emptyList() },
+    private val projectCreator: (suspend (sessionId: String, name: String, template: String?, description: String?) -> Result<CreatedProjectWorkspaceInfo>)? = null,
+    private val commandPrefsProvider: suspend () -> Pair<Boolean, Int> = { false to 60 },
+    private val toolCallingModeProvider: suspend (providerId: String, modelId: String) -> ToolCallingMode = { _, _ -> ToolCallingMode.AUTO },
+    private val onToolCallingModeAutoSwitched: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     val toolRegistry = AgentToolRegistry(
         terminalEngine = terminalEngine,
-        termuxGateway = termuxGateway
+        termuxGateway = termuxGateway,
+        includeWorkspaceShellTools = true
     )
     val permissionManager = AgentPermissionManager(
         rulesProvider = { store.getPermissionRules() },
@@ -131,7 +137,8 @@ class AgentRunManager(
         maxOutputTokens: Int = 1024,
         temperature: Float? = 0.2f,
         visibleUserMessage: String? = null,
-        resolvedCommand: ResolvedCommandContext? = null
+        resolvedCommand: ResolvedCommandContext? = null,
+        insertUserMessage: Boolean = true
     ) {
         if (activeJobs[sessionId]?.isActive == true) return
         val job = scope.launch {
@@ -139,17 +146,19 @@ class AgentRunManager(
             val attachmentSummary = if (attachments.isEmpty()) null else {
                 "${attachments.size} image${if (attachments.size == 1) "" else "s"}: ${attachments.joinToString(", ") { it.displayName }}"
             }
-            store.upsertMessage(
-                MessageEntity(
-                    id = UUID.randomUUID().toString(),
-                    sessionId = sessionId,
-                    role = "user",
-                    content = visibleUserMessage?.takeIf { it.isNotBlank() } ?: prompt,
-                    attachmentSummary = attachmentSummary,
-                    status = MessageStatus.COMPLETED,
-                    createdAt = now
+            if (insertUserMessage) {
+                store.upsertMessage(
+                    MessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        sessionId = sessionId,
+                        role = "user",
+                        content = visibleUserMessage?.takeIf { it.isNotBlank() } ?: prompt,
+                        attachmentSummary = attachmentSummary,
+                        status = MessageStatus.COMPLETED,
+                        createdAt = now
+                    )
                 )
-            )
+            }
             launchLoopInternal(
                 sessionId = sessionId,
                 prompt = prompt,
@@ -339,6 +348,14 @@ class AgentRunManager(
             }
         }
 
+        val (autoApproveCommands, commandTimeoutSeconds) = runCatching { commandPrefsProvider() }.getOrDefault(false to 60)
+        val resolvedModelForMode = session.modelId.ifBlank {
+            store.getProvider(session.providerId)?.let { it.customModelId.ifBlank { it.defaultModelId } }.orEmpty()
+        }
+        val resolvedToolCallingMode = runCatching {
+            toolCallingModeProvider(session.providerId, resolvedModelForMode)
+        }.getOrDefault(ToolCallingMode.AUTO)
+
         val execContext = AgentExecutionContext(
             sessionId = sessionId,
             taskId = taskId,
@@ -354,6 +371,9 @@ class AgentRunManager(
             maxHistoryMessages = maxHistoryMessages,
             maxOutputTokens = maxOutputTokens,
             temperature = temperature,
+            commandTimeoutSeconds = commandTimeoutSeconds,
+            autoApproveCommands = autoApproveCommands,
+            toolCallingMode = resolvedToolCallingMode,
             activeSkills = activeSkills,
             resolvedCommand = resolvedCommand,
             dynamicTools = dynamicTools,
@@ -372,7 +392,42 @@ class AgentRunManager(
                     pendingQuestions.remove(questionId)
                     throw ce
                 }
-            }
+            },
+            projectCreator = projectCreator?.let { creator ->
+                { name, template, description -> creator(sessionId, name, template, description) }
+            },
+            contextRefresher = { prev ->
+                val updatedSession = store.getSession(sessionId)
+                val newProjId = updatedSession?.projectId ?: prev.projectId
+                val newProj = newProjId?.let { store.getProject(it) }
+                val newStorage = newProjId?.let { storageResolver(it) }
+                val newSkillsList = runCatching { projectSkillsProvider(newProj?.id ?: newProjId) }.getOrDefault(emptyList())
+                val newSkillCtx = SkillExecutionContext(
+                    userPrompt = prompt,
+                    projectName = newProj?.name ?: updatedSession?.projectName ?: prev.projectName,
+                    projectDescription = newProj?.description ?: prev.projectDescription
+                )
+                val newActiveSkills = skillRepository?.resolveActiveSkills(
+                    context = newSkillCtx,
+                    extraSkills = newSkillsList
+                )?.activeSkills
+                    ?: if (newSkillsList.isNotEmpty()) {
+                        com.atoncode.app.core.skills.SkillActivationManager()
+                            .selectActiveFromEntities(newSkillsList, newSkillCtx)
+                            .activeSkills
+                    } else {
+                        prev.activeSkills
+                    }
+                prev.copy(
+                    projectId = newProj?.id ?: newProjId,
+                    projectName = newProj?.name ?: updatedSession?.projectName ?: prev.projectName,
+                    projectDescription = newProj?.description ?: prev.projectDescription,
+                    projectDisplayPath = newProj?.displayPath ?: prev.projectDisplayPath,
+                    storage = newStorage ?: prev.storage,
+                    activeSkills = newActiveSkills
+                )
+            },
+            onAutoSwitchToolCallingMode = onToolCallingModeAutoSwitched
         )
 
         val (bgWorkEnabled, bgNotifEnabled) = runCatching { backgroundPrefsProvider() }.getOrDefault(true to true)

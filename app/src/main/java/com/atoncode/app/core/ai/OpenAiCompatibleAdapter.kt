@@ -182,7 +182,12 @@ class OpenAiCompatibleAdapter(
             )
         }
         return parseModelsResponse(resp.body).recoverCatching {
-            throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Failed to parse models JSON: ${it.message}"))
+            throw ProviderException(
+                ProviderError(
+                    ProviderErrorType.MALFORMED_JSON,
+                    ProviderErrorClassifier.sanitizeThrowableMessage(it, "Failed to parse models JSON.")
+                )
+            )
         }
     }
 
@@ -536,7 +541,12 @@ class OpenAiCompatibleAdapter(
         val usage = parseOpenAiUsage(root["usage"] as? JsonObject, providerId, modelId)
         ChatStreamEvent.Completed(fullText = content, toolCalls = calls, usage = usage, finishReason = finish)
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed OpenAI response JSON: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed OpenAI response JSON.")
+            )
+        )
     }
 
     fun parseResponsesCompletion(providerId: String, modelId: String, bodyText: String): Result<ChatStreamEvent.Completed> = runCatching {
@@ -581,7 +591,12 @@ class OpenAiCompatibleAdapter(
             finishReason = root["status"]?.jsonPrimitive?.contentOrNull
         )
     }.recoverCatching {
-        throw ProviderException(ProviderError(ProviderErrorType.MALFORMED_JSON, "Malformed Responses API JSON: ${it.message}"))
+        throw ProviderException(
+            ProviderError(
+                ProviderErrorType.MALFORMED_JSON,
+                ProviderErrorClassifier.sanitizeThrowableMessage(it, "Malformed Responses API JSON.")
+            )
+        )
     }
 
     private fun parseChatCompletionsSse(
