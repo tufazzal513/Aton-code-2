@@ -1501,48 +1501,9 @@ fun AppearanceSectionCard(
 @Composable
 fun ConnectionSectionCard(
     projectFolderPath: String,
-    onDisconnect: () -> Unit,
-    termuxConnected: Boolean = false,
-    termuxLastCheckedAt: Long = 0L,
-    termuxLastError: String = "",
-    termuxStatus: TermuxEnvironmentStatus? = null,
-    termuxRelease: TermuxReleaseCheckResult? = null,
-    termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
-    termuxAgentEnabled: Boolean = true,
-    appLanguage: String = "system",
-    isCheckingTermux: Boolean = false,
-    termuxBridge: TermuxBridge? = null,
-    onOpenTermuxWizard: () -> Unit = {},
-    onOpenTermuxApp: () -> Unit = {},
-    onDisconnectTermux: () -> Unit = {},
-    onCheckTermuxUpdate: () -> Unit = {},
-    onDismissTermuxRelease: () -> Unit = {},
-    onSelectTermuxAccessLevel: (TermuxAccessLevel) -> Unit = {},
-    onToggleTermuxAgentEnabled: (Boolean) -> Unit = {}
+    onDisconnect: () -> Unit
 ) {
-    val context = LocalContext.current
     val atonColors = LocalAtonColors.current
-    val copy = remember(appLanguage) { TermuxStrings.copyFor(appLanguage) }
-
-    fun openTermuxAppInfo() {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:${TermuxCommandSpec.TERMUX_PACKAGE_NAME}")
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
-    }
-
-    fun openTermuxOverlaySettings() {
-        val primary = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${TermuxCommandSpec.TERMUX_PACKAGE_NAME}")
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(primary) }
-            .onFailure { runCatching { context.startActivity(fallback) } }
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeadingText("Connection")
         Surface(
@@ -1601,12 +1562,112 @@ fun ConnectionSectionCard(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+            }
+        }
+    }
+}
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+@Composable
+fun TermuxSectionCard(
+    termuxLastCheckedAt: Long = 0L,
+    termuxLastError: String = "",
+    termuxStatus: TermuxEnvironmentStatus? = null,
+    termuxRelease: TermuxReleaseCheckResult? = null,
+    termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
+    termuxAgentEnabled: Boolean = true,
+    appLanguage: String = "system",
+    isCheckingTermux: Boolean = false,
+    termuxBridge: TermuxBridge? = null,
+    onTestConnection: () -> Unit = {},
+    onOpenTermuxApp: () -> Unit = {},
+    onDisconnectTermux: () -> Unit = {},
+    onCheckTermuxUpdate: () -> Unit = {},
+    onDismissTermuxRelease: () -> Unit = {},
+    onSelectTermuxAccessLevel: (TermuxAccessLevel) -> Unit = {},
+    onToggleTermuxAgentEnabled: (Boolean) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val atonColors = LocalAtonColors.current
+    val copy = remember(appLanguage) { TermuxStrings.copyFor(appLanguage) }
+    var copiedSetupCmd by remember { mutableStateOf(false) }
 
-                // Termux integration block
-                val effectiveConnected = termuxStatus?.status == TermuxStatus.READY ||
-                    (termuxStatus == null && termuxConnected)
+    fun openAtonAppPermissions() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    val runCommandPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onTestConnection()
+        } else {
+            openAtonAppPermissions()
+        }
+    }
+
+    fun openTermuxAppInfo() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${TermuxCommandSpec.TERMUX_PACKAGE_NAME}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openTermuxOverlaySettings() {
+        val primary = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${TermuxCommandSpec.TERMUX_PACKAGE_NAME}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(primary) }
+            .onFailure { runCatching { context.startActivity(fallback) } }
+    }
+
+    val currentStatus = termuxStatus?.status
+    val isConnected = currentStatus == TermuxStatus.READY
+    val chipLabel = when (currentStatus) {
+        TermuxStatus.READY -> "Connected"
+        TermuxStatus.NOT_INSTALLED -> "Not installed"
+        TermuxStatus.INSTALLED_NO_PERMISSION -> "Permission missing"
+        TermuxStatus.INSTALLED_NOT_ALLOWED -> "External apps disabled"
+        null -> if (isCheckingTermux) "Checking…" else "External apps disabled"
+    }
+    val chipBgColor = when (currentStatus) {
+        TermuxStatus.READY -> atonColors.successContainer
+        TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.errorContainer
+        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> atonColors.warningContainer
+    }
+    val chipTextColor = when (currentStatus) {
+        TermuxStatus.READY -> atonColors.success
+        TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.onErrorContainer
+        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> atonColors.warning
+    }
+    val dotColor = when (currentStatus) {
+        TermuxStatus.READY -> atonColors.success
+        TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.error
+        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> atonColors.warning
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeadingText("Termux")
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_termux_card"),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, atonColors.subtleBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1628,8 +1689,6 @@ fun ConnectionSectionCard(
                         val meta = buildString {
                             if (termuxStatus?.versionName != null) {
                                 append("${termuxStatus.versionName} • ${termuxStatus.installSource.label}")
-                            } else if (termuxLastCheckedAt > 0L) {
-                                append(if (effectiveConnected) "Ready" else termuxLastError.ifBlank { "Needs setup" })
                             } else {
                                 append("External shell runner (Python, Git, Node, pkg)")
                             }
@@ -1643,21 +1702,73 @@ fun ConnectionSectionCard(
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (effectiveConnected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(50),
+                        color = chipBgColor,
                         modifier = Modifier.testTag("settings_termux_status_badge")
                     ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Text(
+                                text = chipLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = chipTextColor
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = when {
-                                effectiveConnected -> "Connected"
-                                termuxStatus?.status == TermuxStatus.NOT_INSTALLED -> "Not installed"
-                                else -> "Setup needed"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (effectiveConnected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            text = "Enable Termux",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "When off, Termux tools are hidden from the agent. Turning on tests the connection right away.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = termuxAgentEnabled,
+                        onCheckedChange = onToggleTermuxAgentEnabled,
+                        modifier = Modifier.testTag("settings_termux_agent_switch")
+                    )
+                }
+
+                val statusDetailText = termuxStatus?.detailMessage
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                    ?: termuxLastError.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                if (statusDetailText != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isConnected) atonColors.successContainer.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.testTag("settings_termux_detail_box")
+                    ) {
+                        Text(
+                            text = statusDetailText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(10.dp)
                         )
                     }
                 }
@@ -1676,6 +1787,23 @@ fun ConnectionSectionCard(
                     }
                 }
 
+                if (currentStatus == TermuxStatus.INSTALLED_NO_PERMISSION) {
+                    Button(
+                        onClick = {
+                            runCommandPermissionLauncher.launch(TermuxCommandSpec.PERMISSION_RUN_COMMAND)
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_termux_grant_permission_btn")
+                    ) {
+                        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Grant permission")
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1683,14 +1811,24 @@ fun ConnectionSectionCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = onOpenTermuxWizard,
+                        onClick = onTestConnection,
                         enabled = !isCheckingTermux,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("settings_termux_connect_btn")
                     ) {
-                        Text(if (isCheckingTermux) "Checking…" else "Connect / Re-check")
+                        if (isCheckingTermux) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Testing…")
+                        } else {
+                            Text("Test connection")
+                        }
                     }
                     OutlinedButton(
                         onClick = onOpenTermuxApp,
@@ -1713,7 +1851,7 @@ fun ConnectionSectionCard(
                     ) {
                         Text("Check for update")
                     }
-                    if (effectiveConnected || termuxLastCheckedAt > 0L) {
+                    if (isConnected || termuxLastCheckedAt > 0L) {
                         OutlinedButton(
                             onClick = onDisconnectTermux,
                             shape = RoundedCornerShape(50),
@@ -1723,6 +1861,83 @@ fun ConnectionSectionCard(
                                 .testTag("settings_termux_disconnect_btn")
                         ) {
                             Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                if (!isConnected) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_termux_setup_steps")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Setup steps",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "1. Open Termux and run:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = atonColors.codeSurface,
+                                border = BorderStroke(1.dp, atonColors.subtleBorder)
+                            ) {
+                                Text(
+                                    text = TermuxCommandSpec.EXTERNAL_APPS_ENABLE_CMD,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(TermuxCommandSpec.EXTERNAL_APPS_ENABLE_CMD))
+                                        copiedSetupCmd = true
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_termux_copy_cmd_btn")
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (copiedSetupCmd) "Copied" else "Copy command")
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenTermuxApp,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("Open Termux")
+                                }
+                            }
+                            Text(
+                                text = "2. Fully close Termux (swipe away) and reopen it.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "3. Come back and tap Test connection.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }
@@ -1745,32 +1960,6 @@ fun ConnectionSectionCard(
                     note = copy.accessEnforcementNote,
                     onSelect = onSelectTermuxAccessLevel
                 )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Run agent shell commands in Termux",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "When off, shell tools are disabled while native file read/edit tools still work.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = termuxAgentEnabled,
-                        onCheckedChange = onToggleTermuxAgentEnabled,
-                        modifier = Modifier.testTag("settings_termux_agent_switch")
-                    )
-                }
 
                 HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
                 Text(

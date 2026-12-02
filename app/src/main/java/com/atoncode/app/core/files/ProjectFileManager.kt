@@ -3,7 +3,6 @@ package com.atoncode.app.core.files
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -78,10 +77,8 @@ class ProjectFileManager(private val context: Context) {
             ?: "Project Folder"
     }
 
-    fun formatDisplayPath(treeUri: Uri): String {
-        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
-        return docId?.replace("primary:", "~/") ?: (treeUri.lastPathSegment ?: treeUri.toString())
-    }
+    fun formatDisplayPath(treeUri: Uri): String =
+        ProjectPathResolver.formatTreeUriDisplayPath(treeUri)
 
     /**
      * Validates a project-relative path and rejects traversal attempts (.., leading /, null bytes).

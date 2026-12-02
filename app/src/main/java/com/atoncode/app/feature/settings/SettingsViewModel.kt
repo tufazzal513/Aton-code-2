@@ -99,9 +99,8 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            repository.refreshTermuxStatus(workDir = null, probe = false)?.let { st ->
-                termuxBundleState.value = termuxBundleState.value.copy(status = st)
-            }
+            val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
+            repository.refreshTermuxStatus(workDir = null, probe = canProbe)
         }
         viewModelScope.launch {
             combine(
@@ -159,9 +158,10 @@ class SettingsViewModel(
         projectConfigState,
         importProgressState,
         termuxBundleState,
-        gitHubFlow
-    ) { projCfg, importProgress, termuxBundle, ghPair ->
-        ExtraMetaBundle(projCfg, importProgress, termuxBundle, ghPair.first, ghPair.second)
+        gitHubFlow,
+        repository.termuxRuntimeState
+    ) { projCfg, importProgress, termuxBundle, ghPair, termuxRuntime ->
+        ExtraMetaBundle(projCfg, importProgress, termuxBundle, ghPair.first, ghPair.second, termuxRuntime)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -171,6 +171,7 @@ class SettingsViewModel(
         extraMetaFlow
     ) { cfg, tools, p7, extra ->
         val termux = extra.termux
+        val termuxRuntime = extra.termuxRuntime
         val ghBundle = extra.gitHubBundle
         SettingsUiState(
             preferences = cfg.prefs,
@@ -194,9 +195,9 @@ class SettingsViewModel(
             statusMessage = tools.statusMessage,
             webSearchTestStatus = p7.webSearchTestStatus,
             mcpInspectOutput = p7.mcpInspectOutput,
-            termuxStatus = termux.status,
+            termuxStatus = termuxRuntime.status,
             termuxRelease = termux.release,
-            isCheckingTermux = termux.isChecking,
+            isCheckingTermux = termuxRuntime.isChecking || termux.isChecking,
             isInstallingTermuxPkgs = termux.isInstallingPkgs,
             termuxPackageOutput = termux.packageOutput,
             gitHubActiveAccount = extra.gitHubActiveAccount,
@@ -223,7 +224,8 @@ class SettingsViewModel(
         val importProgress: Pair<Int, Int>?,
         val termux: TermuxSettingsBundle,
         val gitHubActiveAccount: GitHubAccountEntity?,
-        val gitHubBundle: GitHubSettingsBundle
+        val gitHubBundle: GitHubSettingsBundle,
+        val termuxRuntime: com.atoncode.app.data.repository.TermuxRuntimeState
     )
 
     private data class GitHubSettingsBundle(
@@ -235,7 +237,6 @@ class SettingsViewModel(
     )
 
     private data class TermuxSettingsBundle(
-        val status: TermuxEnvironmentStatus? = null,
         val release: TermuxReleaseCheckResult? = null,
         val isChecking: Boolean = false,
         val isInstallingPkgs: Boolean = false,
@@ -411,9 +412,18 @@ class SettingsViewModel(
 
     fun recheckTermux(probe: Boolean = true) {
         viewModelScope.launch {
-            termuxBundleState.value = termuxBundleState.value.copy(isChecking = true)
-            val status = repository.refreshTermuxStatus(workDir = null, probe = probe)
-            termuxBundleState.value = termuxBundleState.value.copy(status = status, isChecking = false)
+            repository.refreshTermuxStatus(workDir = null, probe = probe)
+        }
+    }
+
+    fun testTermuxConnection() {
+        recheckTermux(probe = true)
+    }
+
+    fun refreshTermuxOnResume() {
+        viewModelScope.launch {
+            val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
+            repository.refreshTermuxStatus(workDir = null, probe = canProbe)
         }
     }
 
@@ -425,8 +435,8 @@ class SettingsViewModel(
 
     fun disconnectTermux() {
         viewModelScope.launch {
-            preferencesRepository.clearTermuxConnection()
-            termuxBundleState.value = termuxBundleState.value.copy(status = null, release = null, packageOutput = null)
+            repository.disconnectTermux()
+            termuxBundleState.value = termuxBundleState.value.copy(release = null, packageOutput = null)
             asyncState.value = asyncState.value.copy(second = "Termux disconnected from ATON")
         }
     }
@@ -440,6 +450,9 @@ class SettingsViewModel(
     fun setTermuxAgentEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setTermuxAgentEnabled(enabled)
+            if (enabled) {
+                repository.refreshTermuxStatus(workDir = null, probe = true)
+            }
         }
     }
 
@@ -461,9 +474,8 @@ class SettingsViewModel(
             } else {
                 res.errorMessage ?: res.stderr.ifBlank { "Package install failed." }
             }
-            val updatedStatus = repository.refreshTermuxStatus(workDir = null, probe = true)
+            repository.refreshTermuxStatus(workDir = null, probe = true)
             termuxBundleState.value = termuxBundleState.value.copy(
-                status = updatedStatus,
                 isInstallingPkgs = false,
                 packageOutput = msg
             )

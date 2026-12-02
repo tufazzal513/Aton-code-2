@@ -144,9 +144,8 @@ class SessionDetailViewModel(
         get() = repository.termuxBridge
 
     private data class TermuxChatUiBundle(
-        val status: TermuxEnvironmentStatus? = null,
         val pendingAccessLevelRequest: TermuxAccessLevel? = null,
-        val isChecking: Boolean = false,
+        val isCheckingLocal: Boolean = false,
         val isInstallingPkgs: Boolean = false,
         val packageOutput: String? = null
     )
@@ -198,9 +197,10 @@ class SessionDetailViewModel(
         projectCommands,
         projectFiles,
         repository.observeTermuxChatEvent(sessionId),
-        termuxChatUiState
-    ) { cmds, files, event, tUi ->
-        ProjectAndTermuxBundle(cmds, files, event, tUi)
+        termuxChatUiState,
+        repository.termuxRuntimeState
+    ) { cmds, files, event, tUi, termuxRuntime ->
+        ProjectAndTermuxBundle(cmds, files, event, tUi, termuxRuntime)
     }
 
     private val agentRuntimeBundle = combine(
@@ -252,6 +252,9 @@ class SessionDetailViewModel(
         )
 
     init {
+        viewModelScope.launch {
+            refreshTermuxOnResume()
+        }
         viewModelScope.launch {
             combine(
                 repository.observeSession(sessionId).map { it?.projectId }.distinctUntilChanged(),
@@ -334,6 +337,7 @@ class SessionDetailViewModel(
         val projFiles = projExtras.files
         val activeTermuxEvent = projExtras.event
         val tUi = projExtras.termuxUi
+        val termuxRuntime = projExtras.termuxRuntime
         val session = sess.session
         val agentState = agentPair.first
         val agentStreamPreview = agentPair.second
@@ -405,10 +409,10 @@ class SessionDetailViewModel(
             termuxAccessLevel = cfg.termuxAccessLevel,
             termuxAgentEnabled = cfg.termuxAgentEnabled,
             appLanguage = cfg.appLanguage,
-            termuxStatus = tUi.status ?: (activeTermuxEvent as? TermuxChatEvent.GuidedConnect)?.status,
+            termuxStatus = termuxRuntime.status ?: (activeTermuxEvent as? TermuxChatEvent.GuidedConnect)?.status,
             activeTermuxEvent = activeTermuxEvent,
             pendingAccessLevelRequest = tUi.pendingAccessLevelRequest,
-            isCheckingTermux = tUi.isChecking,
+            isCheckingTermux = termuxRuntime.isChecking || tUi.isCheckingLocal,
             isInstallingTermuxPkgs = tUi.isInstallingPkgs,
             termuxPackageOutput = tUi.packageOutput,
             activeToolCallingMode = activeToolCallingMode
@@ -423,7 +427,8 @@ class SessionDetailViewModel(
         val commands: List<CustomCommandEntity>,
         val files: List<String>,
         val event: TermuxChatEvent?,
-        val termuxUi: TermuxChatUiBundle
+        val termuxUi: TermuxChatUiBundle,
+        val termuxRuntime: com.atoncode.app.data.repository.TermuxRuntimeState
     )
 
     private data class SessionBundle(
@@ -1157,13 +1162,19 @@ class SessionDetailViewModel(
 
     fun recheckTermux(probe: Boolean = true, showGuidedCard: Boolean = true) {
         viewModelScope.launch {
-            termuxChatUiState.value = termuxChatUiState.value.copy(isChecking = true)
             val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
             val status = repository.refreshTermuxStatus(workDir = workDir, probe = probe)
-            termuxChatUiState.value = termuxChatUiState.value.copy(status = status, isChecking = false)
             if (showGuidedCard && status != null) {
                 repository.postTermuxChatEvent(TermuxChatEvent.GuidedConnect(sessionId = sessionId, status = status))
             }
+        }
+    }
+
+    fun refreshTermuxOnResume() {
+        viewModelScope.launch {
+            val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
+            val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
+            repository.refreshTermuxStatus(workDir = workDir, probe = canProbe)
         }
     }
 
@@ -1188,7 +1199,6 @@ class SessionDetailViewModel(
             val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
             val updated = repository.refreshTermuxStatus(workDir = workDir, probe = true)
             termuxChatUiState.value = termuxChatUiState.value.copy(
-                status = updated,
                 isInstallingPkgs = false,
                 packageOutput = msg
             )
@@ -1201,9 +1211,9 @@ class SessionDetailViewModel(
     fun checkTermuxUpdateInChat() {
         val bridge = repository.termuxBridge ?: return
         viewModelScope.launch {
-            termuxChatUiState.value = termuxChatUiState.value.copy(isChecking = true)
+            termuxChatUiState.value = termuxChatUiState.value.copy(isCheckingLocal = true)
             val release = bridge.checkForTermuxAppUpdate()
-            termuxChatUiState.value = termuxChatUiState.value.copy(isChecking = false)
+            termuxChatUiState.value = termuxChatUiState.value.copy(isCheckingLocal = false)
             repository.postTermuxChatEvent(TermuxChatEvent.UpdateCheck(sessionId = sessionId, release = release))
         }
     }
@@ -1212,8 +1222,9 @@ class SessionDetailViewModel(
         viewModelScope.launch {
             val bridge = repository.termuxBridge ?: return@launch
             val fallbackDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val effectiveDir = workingDirectory?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
-                ?: fallbackDir?.takeIf { !it.startsWith("content://") }
+            val effectiveDir = com.atoncode.app.core.files.ProjectPathResolver
+                .resolveTermuxWorkDir(fallbackDir, workingDirectory)
+                .resolvedPath
             val result = if (!command.isNullOrBlank()) {
                 bridge.openTermuxWithCommand(command, effectiveDir)
             } else if (!effectiveDir.isNullOrBlank() && bridge.hasRunCommandPermission()) {
@@ -1240,8 +1251,9 @@ class SessionDetailViewModel(
                 return@launch
             }
             val projectDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val effectiveDir = workingDirectory?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
-                ?: projectDir?.takeIf { !it.startsWith("content://") }
+            val effectiveDir = com.atoncode.app.core.files.ProjectPathResolver
+                .resolveTermuxWorkDir(projectDir, workingDirectory)
+                .resolvedPath
             if (TermuxCommandDetector.isInteractiveCommand(command)) {
                 repository.postTermuxChatEvent(
                     TermuxChatEvent.InteractiveCommand(sessionId, command, effectiveDir)

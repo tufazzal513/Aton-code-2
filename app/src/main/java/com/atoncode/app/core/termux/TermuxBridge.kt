@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Environment
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.atoncode.app.core.files.ProjectPathResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -39,6 +40,25 @@ class TermuxBridge(
     private val requestCodeCounter = AtomicInteger(4000)
     private val lastReadyTimestampMs = AtomicLong(0L)
     private val json = Json { ignoreUnknownKeys = true }
+
+    fun clearVerifiedCache() {
+        lastReadyTimestampMs.set(0L)
+    }
+
+    private fun formatSafeError(errorCode: Int?, rawMessage: String?, fallback: String): String {
+        val cleaned = rawMessage
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        return when {
+            errorCode != null && errorCode != 0 && cleaned != null -> {
+                if (cleaned.contains("error code", ignoreCase = true)) cleaned
+                else "Error code $errorCode: $cleaned"
+            }
+            errorCode != null && errorCode != 0 -> "Error code $errorCode: $fallback"
+            cleaned != null -> cleaned
+            else -> fallback
+        }
+    }
 
     fun isInstalled(): Boolean = getTermuxPackageInfo() != null
 
@@ -96,15 +116,17 @@ class TermuxBridge(
         workDir: String? = null,
         probeExternalApps: Boolean = true
     ): TermuxEnvironmentStatus = withContext(Dispatchers.IO) {
+        val normalizedCheckedWorkDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath ?: workDir
         val pkgInfo = getTermuxPackageInfo()
         val allFiles = hasAllFilesAccess()
         if (pkgInfo == null) {
+            lastReadyTimestampMs.set(0L)
             return@withContext TermuxEnvironmentStatus(
                 status = TermuxStatus.NOT_INSTALLED,
                 diagnosisStep = TermuxDiagnosisStep.INSTALL_TERMUX,
                 detailMessage = "Termux is not installed. Install it from F-Droid or GitHub Releases (never Google Play Store).",
                 hasAllFilesAccess = allFiles,
-                checkedWorkDir = workDir
+                checkedWorkDir = normalizedCheckedWorkDir
             )
         }
 
@@ -127,6 +149,7 @@ class TermuxBridge(
         }
 
         if (!hasRunCommandPermission()) {
+            lastReadyTimestampMs.set(0L)
             return@withContext TermuxEnvironmentStatus(
                 status = TermuxStatus.INSTALLED_NO_PERMISSION,
                 diagnosisStep = TermuxDiagnosisStep.GRANT_PERMISSION,
@@ -136,9 +159,9 @@ class TermuxBridge(
                 installSource = source,
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
-                detailMessage = "Grant Termux RUN_COMMAND permission to run commands.",
+                detailMessage = "Permission com.termux.permission.RUN_COMMAND is not granted to ATON CODE.",
                 hasAllFilesAccess = allFiles,
-                checkedWorkDir = workDir
+                checkedWorkDir = normalizedCheckedWorkDir
             )
         }
 
@@ -153,9 +176,9 @@ class TermuxBridge(
                 installSource = source,
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
-                detailMessage = if (cachedReady) "Termux ready" else "Tap Re-check to test Termux connection.",
+                detailMessage = if (cachedReady) "Connected (verified in this session)." else "Tap Test connection to verify Termux RUN_COMMAND.",
                 hasAllFilesAccess = allFiles,
-                checkedWorkDir = workDir
+                checkedWorkDir = normalizedCheckedWorkDir
             )
         }
 
@@ -163,10 +186,11 @@ class TermuxBridge(
             command = TermuxCommandSpec.TEST_PROBE_CMD,
             workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
             background = true,
-            timeoutSec = 7
+            timeoutSec = 10
         )
 
         if (probeOutcome.isFailure) {
+            lastReadyTimestampMs.set(0L)
             val err = probeOutcome.exceptionOrNull()
             val kind = (err as? TermuxException)?.kind
             val step = when (kind) {
@@ -189,17 +213,22 @@ class TermuxBridge(
                 installSource = source,
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
-                detailMessage = err?.message ?: "Termux setup incomplete.",
+                detailMessage = formatSafeError(null, err?.message, "Termux test command timed out or failed."),
                 hasAllFilesAccess = allFiles,
-                checkedWorkDir = workDir
+                checkedWorkDir = normalizedCheckedWorkDir
             )
         }
 
         val probeRes = probeOutcome.getOrThrow()
-        if (probeRes.internalErr != 0) {
+        val probeFailed = probeRes.internalErr != 0 ||
+            (probeRes.exitCode != null && probeRes.exitCode != 0) ||
+            !probeRes.stdout.contains("aton_ok")
+        if (probeFailed) {
+            lastReadyTimestampMs.set(0L)
+            val errCode = probeRes.internalErr.takeIf { it != 0 } ?: probeRes.exitCode
             val failKind = TermuxOutputProcessor.classifyCommandFailure(
                 internalErr = probeRes.internalErr,
-                errmsg = probeRes.errorMessage,
+                errmsg = probeRes.errorMessage ?: probeRes.stderr,
                 timedOut = false
             )
             val step = when (failKind) {
@@ -207,6 +236,9 @@ class TermuxBridge(
                 TermuxException.Kind.PERMISSION_MISSING -> TermuxDiagnosisStep.GRANT_PERMISSION
                 else -> TermuxDiagnosisStep.ALLOW_EXTERNAL_APPS
             }
+            val rawErr = probeRes.errorMessage
+                ?: probeRes.stderr.takeIf { it.isNotBlank() }
+                ?: probeRes.stdout.takeIf { it.isNotBlank() }
             return@withContext TermuxEnvironmentStatus(
                 status = if (failKind == TermuxException.Kind.PERMISSION_MISSING) {
                     TermuxStatus.INSTALLED_NO_PERMISSION
@@ -220,23 +252,36 @@ class TermuxBridge(
                 installSource = source,
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
-                detailMessage = probeRes.errorMessage ?: "Termux external apps access is disabled.",
+                detailMessage = formatSafeError(
+                    errorCode = errCode,
+                    rawMessage = rawErr,
+                    fallback = "Termux external apps access is disabled (allow-external-apps = true not active)."
+                ),
+                errorCode = errCode,
                 hasAllFilesAccess = allFiles,
-                checkedWorkDir = workDir
+                checkedWorkDir = normalizedCheckedWorkDir
             )
         }
 
         lastReadyTimestampMs.set(System.currentTimeMillis())
 
-        val lines = probeRes.stdout.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val pythonLine = lines.firstOrNull { it.startsWith("Python ", ignoreCase = true) }
+        val pythonProbe = executeRawCommand(
+            command = "python --version 2>&1 | head -1",
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            background = true,
+            timeoutSec = 5
+        ).getOrNull()
+        val pythonLine = pythonProbe?.stdout
+            ?.lines()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.startsWith("Python ", ignoreCase = true) }
         val pythonAvailable = pythonLine != null
 
         var storageNeedsSetup = false
-        val normalizedWorkDir = workDir?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
-        if (normalizedWorkDir != null && normalizedWorkDir.startsWith("/storage/emulated/0")) {
+        val resolvedDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath
+        if (resolvedDir != null && (resolvedDir.startsWith("/storage/") || resolvedDir.startsWith("/sdcard"))) {
             val dirCheck = executeRawCommand(
-                command = "cd ${TermuxCommandDetector.shellSingleQuote(normalizedWorkDir)} && pwd",
+                command = "cd ${TermuxCommandDetector.shellSingleQuote(resolvedDir)} && pwd",
                 workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
                 background = true,
                 timeoutSec = 5
@@ -262,15 +307,15 @@ class TermuxBridge(
             playStoreWarning = playStoreWarn,
             sourceNote = sourceNote,
             detailMessage = if (storageNeedsSetup) {
-                "Termux is ready, but shared storage permission is needed for /storage/emulated/0."
+                "Connected (echo aton_ok passed). Run termux-setup-storage in Termux to access shared storage."
             } else if (!pythonAvailable) {
-                "Termux is connected. Python is not installed yet."
+                "Connected (echo aton_ok passed). Python is not installed yet."
             } else {
-                "Termux connected (${pythonLine ?: "shell ready"})."
+                "Connected (echo aton_ok passed · ${pythonLine})."
             },
             hasAllFilesAccess = allFiles,
             storageNeedsSetup = storageNeedsSetup,
-            checkedWorkDir = workDir,
+            checkedWorkDir = normalizedCheckedWorkDir,
             pythonAvailable = pythonAvailable,
             pythonVersion = pythonLine
         )
@@ -301,12 +346,12 @@ class TermuxBridge(
         if (lastReadyTimestampMs.get() == 0L || (now - lastReadyTimestampMs.get()) > staleMs) {
             // Silently wake/ping Termux once before executing the command
             executeRawCommand(
-                command = "echo ok",
+                command = TermuxCommandSpec.TEST_PROBE_CMD,
                 workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
                 background = true,
-                timeoutSec = 6
+                timeoutSec = 10
             ).onSuccess { res ->
-                if (res.internalErr == 0 && res.exitCode == 0) {
+                if (res.internalErr == 0 && (res.exitCode == null || res.exitCode == 0) && res.stdout.contains("aton_ok")) {
                     lastReadyTimestampMs.set(System.currentTimeMillis())
                 }
             }
@@ -322,10 +367,10 @@ class TermuxBridge(
         if (shouldRetryAfterAutoWake(attemptResult)) {
             delay(400L)
             executeRawCommand(
-                command = "echo ok",
+                command = TermuxCommandSpec.TEST_PROBE_CMD,
                 workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
                 background = true,
-                timeoutSec = 6
+                timeoutSec = 10
             )
             delay(300L)
             attemptResult = executeRawCommand(
@@ -339,7 +384,7 @@ class TermuxBridge(
         val result = attemptResult.getOrElse { err ->
             throw (err as? TermuxException ?: TermuxException(
                 TermuxException.Kind.EXECUTION_FAILED,
-                err.message ?: "Failed to communicate with Termux.",
+                formatSafeError(null, err.message, "Failed to communicate with Termux."),
                 err
             ))
         }
@@ -352,14 +397,14 @@ class TermuxBridge(
             )
             val clearMsg = when (kind) {
                 TermuxException.Kind.EXTERNAL_APPS_OFF ->
-                    "Termux 'allow-external-apps=true' is disabled. Add it to ~/.termux/termux.properties and run termux-reload-settings."
+                    "Error code ${result.internalErr}: Termux allow-external-apps is disabled. Add 'allow-external-apps = true' to ~/.termux/termux.properties and restart Termux."
                 TermuxException.Kind.NEVER_OPENED ->
-                    "Termux has not finished initializing yet. Open Termux once until the prompt (~$) appears."
+                    "Error code ${result.internalErr}: Termux has not finished initializing yet. Open Termux once until the prompt (~$) appears."
                 TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE ->
-                    "Termux cannot access working directory '${effectiveWorkDir ?: workDir}'. Run termux-setup-storage in Termux if the project is in shared storage."
+                    "Error code ${result.internalErr}: Termux cannot access working directory '${effectiveWorkDir ?: workDir}'. Run termux-setup-storage in Termux if the project is in shared storage."
                 TermuxException.Kind.PERMISSION_MISSING ->
-                    "Termux RUN_COMMAND permission is missing."
-                else -> result.errorMessage ?: "Termux returned error code ${result.internalErr}."
+                    "Error code ${result.internalErr}: Termux RUN_COMMAND permission is missing."
+                else -> formatSafeError(result.internalErr, result.errorMessage, "Termux returned an execution error.")
             }
             throw TermuxException(kind, clearMsg)
         }
@@ -382,22 +427,28 @@ class TermuxBridge(
     }
 
     private fun resolveUsableWorkDir(requestedWorkDir: String?): String? {
-        val raw = requestedWorkDir?.trim().orEmpty()
-        if (raw.isBlank()) return TermuxCommandSpec.TERMUX_HOME_PATH
-        if (raw.startsWith("content://")) {
-            throw TermuxException(
-                TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE,
-                "Active project uses a SAF content:// URI ($raw) which shell commands cannot cd into directly. Create or open a local workspace project in ATON's app workspace."
-            )
+        val resolution = ProjectPathResolver.resolveTermuxWorkDir(requestedWorkDir, null)
+        val raw = resolution.resolvedPath
+        if (raw.isNullOrBlank()) {
+            if (resolution.isOpaqueContentUri) {
+                throw TermuxException(
+                    TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE,
+                    "Active project uses a SAF content:// URI (${requestedWorkDir?.trim()}) which shell commands cannot cd into directly. Create or open a local workspace project in ATON's app workspace."
+                )
+            }
+            return TermuxCommandSpec.TERMUX_HOME_PATH
         }
+        if (raw.startsWith("/data/data/com.termux")) return raw
         val dirFile = File(raw)
         if (!dirFile.exists()) {
-            // Allow Termux home paths even if ATON's sandbox cannot stat /data/data/com.termux
-            if (raw.startsWith("/data/data/com.termux")) return raw
-            throw TermuxException(
-                TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE,
-                "Working directory does not exist: $raw"
-            )
+            val parentOk = dirFile.parentFile?.let { it.exists() || it.mkdirs() } == true
+            val created = if (parentOk) runCatching { dirFile.mkdirs() }.getOrDefault(false) || dirFile.isDirectory else false
+            if (!created) {
+                throw TermuxException(
+                    TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE,
+                    "Working directory does not exist: $raw"
+                )
+            }
         }
         return raw
     }
@@ -453,7 +504,11 @@ class TermuxBridge(
                 return Result.failure(
                     TermuxException(
                         TermuxException.Kind.PERMISSION_MISSING,
-                        "Termux refused RunCommandService start (missing RUN_COMMAND permission): ${sec.message}",
+                        formatSafeError(
+                            null,
+                            sec.message,
+                            "Termux refused RunCommandService start (missing RUN_COMMAND permission)."
+                        ),
                         sec
                     )
                 )
@@ -461,7 +516,11 @@ class TermuxBridge(
                 return Result.failure(
                     TermuxException(
                         TermuxException.Kind.TERMUX_CRASHED,
-                        "Could not start Termux service: ${t.message}",
+                        formatSafeError(
+                            null,
+                            t.message,
+                            "Could not start Termux service (${t::class.java.simpleName})."
+                        ),
                         t
                     )
                 )
@@ -496,7 +555,7 @@ class TermuxBridge(
             throw TermuxException(TermuxException.Kind.NOT_INSTALLED, "Termux is not installed.")
         }
         val cleanCmd = command.trim().ifBlank { "exec bash" }
-        val effectiveDir = workDir?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
+        val effectiveDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath
         val spec = TermuxCommandSpec.forShellCommand(
             command = cleanCmd,
             workDir = effectiveDir,

@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.background.VoiceCompletionHelper
 import com.atoncode.app.core.database.BackgroundTaskStatus
@@ -84,7 +88,6 @@ import com.atoncode.app.feature.providers.ConnectedProviderCard
 import com.atoncode.app.feature.providers.CustomProviderDialog
 import com.atoncode.app.feature.providers.FallbackModelChoice
 import com.atoncode.app.feature.providers.ProviderKeysDialog
-import com.atoncode.app.core.ui.components.TermuxSetupModalDialog
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 
@@ -115,7 +118,7 @@ fun SettingsScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var activeDialog by remember { mutableStateOf<ActiveSettingsDialog?>(null) }
-    var showTermuxWizard by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showChooseProviderSheet by remember { mutableStateOf(false) }
     var showCustomProviderDialog by remember { mutableStateOf(false) }
     var customDialogEditingProvider by remember { mutableStateOf<ProviderEntity?>(null) }
@@ -209,6 +212,20 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshTermuxOnResume()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshTermuxOnResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(uiState.statusMessage) {
@@ -831,7 +848,7 @@ fun SettingsScreen(
                 )
             }
 
-            // 12. CONNECTION (Screens 42-43)
+            // 12. CONNECTION & TERMUX
             item {
                 val activeProjectPath = remember(uiState.projects, prefs.terminalDefaultWorkingDir) {
                     prefs.terminalDefaultWorkingDir.ifBlank {
@@ -840,8 +857,12 @@ fun SettingsScreen(
                 }
                 ConnectionSectionCard(
                     projectFolderPath = activeProjectPath,
-                    onDisconnect = viewModel::disconnectWorkspace,
-                    termuxConnected = prefs.termuxConnected,
+                    onDisconnect = viewModel::disconnectWorkspace
+                )
+            }
+
+            item {
+                TermuxSectionCard(
                     termuxLastCheckedAt = prefs.termuxLastCheckedAt,
                     termuxLastError = prefs.termuxLastError,
                     termuxStatus = uiState.termuxStatus,
@@ -851,10 +872,7 @@ fun SettingsScreen(
                     appLanguage = prefs.appLanguage,
                     isCheckingTermux = uiState.isCheckingTermux,
                     termuxBridge = viewModel.termuxBridge,
-                    onOpenTermuxWizard = {
-                        viewModel.recheckTermux(probe = true)
-                        showTermuxWizard = true
-                    },
+                    onTestConnection = viewModel::testTermuxConnection,
                     onOpenTermuxApp = viewModel::openTermuxApp,
                     onDisconnectTermux = viewModel::disconnectTermux,
                     onCheckTermuxUpdate = viewModel::checkForTermuxUpdate,
@@ -954,22 +972,6 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close") } }
         )
         null -> Unit
-    }
-
-    if (showTermuxWizard) {
-        TermuxSetupModalDialog(
-            status = uiState.termuxStatus,
-            accessLevel = prefs.termuxAccessLevel,
-            appLanguage = prefs.appLanguage,
-            isChecking = uiState.isCheckingTermux,
-            isInstallingPackages = uiState.isInstallingTermuxPkgs,
-            packageInstallMessage = uiState.termuxPackageOutput,
-            onRecheck = { viewModel.recheckTermux(probe = true) },
-            onOpenTermux = viewModel::openTermuxApp,
-            onInstallPackages = viewModel::installDefaultTermuxPackages,
-            onSelectAccessLevel = viewModel::setTermuxAccessLevel,
-            onDismiss = { showTermuxWizard = false }
-        )
     }
 
     if (showAddMcpDialog) {

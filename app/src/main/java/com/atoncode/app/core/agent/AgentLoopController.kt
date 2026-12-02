@@ -129,7 +129,7 @@ class AgentLoopController(
         val toolsEnabled = initialStrategy.toolsEnabled
 
         val effectiveRegistry = toolRegistry.withDynamicTools(workingContext.dynamicTools)
-        val activeTools = if (toolsEnabled) effectiveRegistry.toolsForMode(workingContext.agentMode) else emptyList()
+        val activeTools = activeToolsForContext(effectiveRegistry, workingContext, toolsEnabled)
         val providerToolDefs = if (nativeToolSupport) activeTools.map { it.toProviderDefinition() } else emptyList()
         val systemPrompt = AgentPromptBuilder.buildSystemPrompt(
             context = workingContext,
@@ -215,7 +215,7 @@ class AgentLoopController(
                 caps = candCaps,
                 modelEntity = candModelEntity
             )
-            val candTools = if (candStrategy.toolsEnabled) effectiveRegistry.toolsForMode(workingContext.agentMode) else emptyList()
+            val candTools = activeToolsForContext(effectiveRegistry, workingContext, candStrategy.toolsEnabled)
             val candToolDefs = if (candStrategy.native) candTools.map { it.toProviderDefinition() } else emptyList()
             val candSysPrompt = AgentPromptBuilder.buildSystemPrompt(
                 context = workingContext,
@@ -379,7 +379,7 @@ class AgentLoopController(
                             activeNativeToolSupport = false
                             activeUseStructuredFallback = true
                             workingContext = workingContext.copy(toolCallingMode = ToolCallingMode.TEXT)
-                            val fallbackTools = effectiveRegistry.toolsForMode(workingContext.agentMode)
+                            val fallbackTools = activeToolsForContext(effectiveRegistry, workingContext, true)
                             activeProviderToolDefs = emptyList()
                             activeSystemPrompt = AgentPromptBuilder.buildSystemPrompt(
                                 context = workingContext,
@@ -665,11 +665,11 @@ class AgentLoopController(
                         val refresher = workingContext.contextRefresher
                         if (refresher != null) {
                             workingContext = refresher.invoke(workingContext)
-                            val refreshedTools = if (activeNativeToolSupport || activeUseStructuredFallback) {
-                                effectiveRegistry.toolsForMode(workingContext.agentMode)
-                            } else {
-                                emptyList()
-                            }
+                            val refreshedTools = activeToolsForContext(
+                                effectiveRegistry,
+                                workingContext,
+                                activeNativeToolSupport || activeUseStructuredFallback
+                            )
                             activeSystemPrompt = AgentPromptBuilder.buildSystemPrompt(
                                 context = workingContext,
                                 tools = refreshedTools,
@@ -874,6 +874,20 @@ class AgentLoopController(
         const val STUCK_REPEAT_MESSAGE = "I seem to be stuck repeating the same action. Tell me how to proceed."
         private const val RECENT_OBSERVATIONS_TO_KEEP = 4
         private const val OBSERVATION_PREFIX = "Observed tool results:"
+
+        internal fun activeToolsForContext(
+            registry: AgentToolRegistry,
+            context: AgentExecutionContext,
+            toolsEnabled: Boolean
+        ): List<AgentTool> {
+            if (!toolsEnabled) return emptyList()
+            val base = registry.toolsForMode(context.agentMode)
+            return if (context.termuxToolsEnabled) {
+                base
+            } else {
+                base.filterNot { it.name in TERMUX_TOOL_NAMES }
+            }
+        }
 
         /**
          * Compacts older tool outputs when multi-step agent runs approach context limits,

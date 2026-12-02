@@ -66,6 +66,18 @@ data class PendingApprovalRequest(
     val allowAlwaysOption: Boolean = true
 )
 
+val TERMUX_TOOL_NAMES = setOf(
+    "termux_status",
+    "termux_connect",
+    "termux_open",
+    "termux_run",
+    "termux_logs",
+    "termux_stop",
+    "termux_update_packages",
+    "termux_check_app_update",
+    "android_permission_help"
+)
+
 data class AgentExecutionContext(
     val sessionId: String,
     val taskId: String,
@@ -83,6 +95,7 @@ data class AgentExecutionContext(
     val temperature: Float? = 0.2f,
     val commandTimeoutSeconds: Int = 60,
     val autoApproveCommands: Boolean = false,
+    val termuxToolsEnabled: Boolean = true,
     val toolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
     val terminalApprovalRequester: (suspend (TerminalApprovalRequest) -> TerminalApprovalDecision)? = null,
     val termuxApprovalRequester: (suspend (PendingApprovalRequest) -> PermissionDecision)? = null,

@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets
 enum class TermuxStatus(val label: String) {
     NOT_INSTALLED("Not installed"),
     INSTALLED_NO_PERMISSION("Permission missing"),
-    INSTALLED_NOT_ALLOWED("Needs setup"),
+    INSTALLED_NOT_ALLOWED("External apps disabled"),
     READY("Connected")
 }
 
@@ -59,6 +59,7 @@ data class TermuxEnvironmentStatus(
     val playStoreWarning: Boolean = false,
     val sourceNote: String? = null,
     val detailMessage: String = "",
+    val errorCode: Int? = null,
     val hasAllFilesAccess: Boolean = false,
     val storageNeedsSetup: Boolean = false,
     val checkedWorkDir: String? = null,
@@ -126,10 +127,10 @@ data class TermuxCommandSpec(
         const val EXTRA_PENDING_INTENT = "com.termux.RUN_COMMAND_PENDING_INTENT"
 
         const val EXTERNAL_APPS_ENABLE_CMD =
-            """mkdir -p ~/.termux && (grep -q '^allow-external-apps' ~/.termux/termux.properties 2>/dev/null || echo "allow-external-apps=true" >> ~/.termux/termux.properties)"""
+            """mkdir -p ~/.termux && echo "allow-external-apps = true" >> ~/.termux/termux.properties"""
         const val STORAGE_SETUP_CMD = "termux-setup-storage"
         const val DEFAULT_DEV_PACKAGES_CMD = "pkg install -y python git nodejs"
-        const val TEST_PROBE_CMD = "echo ok && python --version 2>&1 | head -1"
+        const val TEST_PROBE_CMD = "echo aton_ok"
 
         fun forShellCommand(
             command: String,
@@ -231,11 +232,14 @@ object TermuxOutputProcessor {
     ): TermuxRunResult {
         val (outText, outTrunc) = processOutput(stdout)
         val (errText, errTrunc) = processOutput(stderr)
-        val cleanedMsg = errmsg?.let { redactSecrets(stripAnsi(it.trim())) }?.takeIf { it.isNotBlank() }
+        val cleanedMsg = errmsg
+            ?.let { redactSecrets(stripAnsi(it.trim())) }
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
 
         val finalErr = when {
+            cleanedMsg != null && internalErr != 0 -> "Error code $internalErr: $cleanedMsg"
             cleanedMsg != null -> cleanedMsg
-            internalErr != 0 -> "Termux internal error code $internalErr"
+            internalErr != 0 -> "Error code $internalErr: Termux did not complete the command."
             else -> null
         }
 

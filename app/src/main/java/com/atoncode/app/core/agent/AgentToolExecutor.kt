@@ -60,7 +60,8 @@ class AgentToolExecutor(
     ): AgentToolResult {
         val startedAt = System.currentTimeMillis()
         val executionId = UUID.randomUUID().toString()
-        val tool = context.dynamicTools.firstOrNull { it.name == call.name } ?: registry.getTool(call.name)
+        val rawTool = context.dynamicTools.firstOrNull { it.name == call.name } ?: registry.getTool(call.name)
+        val tool = if (!context.termuxToolsEnabled && call.name in TERMUX_TOOL_NAMES) null else rawTool
 
         if (tool == null) {
             val err = "Unknown tool '${call.name}'. Only registered project tools may be invoked."

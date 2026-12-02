@@ -152,12 +152,7 @@ fun CopyFromProjectChatDialog(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            val docId = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
-            sourceFolder = if (!docId.isNullOrBlank()) {
-                if (docId.startsWith("primary:")) "/storage/emulated/0/${docId.removePrefix("primary:")}" else docId
-            } else {
-                uri.lastPathSegment?.substringAfterLast(':')?.let { "/storage/emulated/0/$it" } ?: uri.toString()
-            }
+            sourceFolder = com.atoncode.app.core.files.ProjectPathResolver.formatTreeUriDisplayPath(uri)
         }
     }
 

@@ -37,6 +37,7 @@ import com.atoncode.app.core.files.LocalDirectoryFileStore
 import com.atoncode.app.core.files.ProjectConfigLoader
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.files.ProjectLoadedConfig
+import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.files.SafProjectStorageBackend
 import com.atoncode.app.core.mcp.McpServerManager
@@ -110,6 +111,12 @@ sealed interface TermuxChatEvent {
         override val eventId: String = UUID.randomUUID().toString()
     ) : TermuxChatEvent
 }
+
+data class TermuxRuntimeState(
+    val status: TermuxEnvironmentStatus? = null,
+    val isChecking: Boolean = false,
+    val lastError: String = ""
+)
 
 class AtonRepository(
     private val db: AtonDatabase,
@@ -191,18 +198,54 @@ class AtonRepository(
         _termuxChatEvents.update { it - sessionId }
     }
 
+    private val _termuxRuntimeState = MutableStateFlow(TermuxRuntimeState())
+    val termuxRuntimeState: StateFlow<TermuxRuntimeState> = _termuxRuntimeState.asStateFlow()
+
     suspend fun refreshTermuxStatus(
         workDir: String? = null,
         probe: Boolean = true
     ): TermuxEnvironmentStatus? {
         val bridge = termuxBridge ?: return null
-        val status = bridge.status(workDir = workDir, probeExternalApps = probe)
+        val resolvedWorkDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath
+        _termuxRuntimeState.update { it.copy(isChecking = true) }
+        return try {
+            val status = bridge.status(workDir = resolvedWorkDir, probeExternalApps = probe)
+            val errMsg = if (status.status == TermuxStatus.READY) "" else status.detailMessage
+            preferencesRepository?.setTermuxStatusSnapshot(
+                connected = status.status == TermuxStatus.READY,
+                checkedAtMs = status.checkedAtMs,
+                lastError = errMsg
+            )
+            _termuxRuntimeState.value = TermuxRuntimeState(
+                status = status,
+                isChecking = false,
+                lastError = errMsg
+            )
+            status
+        } catch (t: Throwable) {
+            val safeErr = t.message
+                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                ?: "Unable to verify Termux status."
+            _termuxRuntimeState.update { prev ->
+                prev.copy(isChecking = false, lastError = safeErr)
+            }
+            null
+        }
+    }
+
+    suspend fun disconnectTermux() {
+        termuxBridge?.clearVerifiedCache()
         preferencesRepository?.setTermuxStatusSnapshot(
-            connected = status.status == TermuxStatus.READY,
-            checkedAtMs = status.checkedAtMs,
-            lastError = if (status.status == TermuxStatus.READY) "" else status.detailMessage
+            connected = false,
+            checkedAtMs = 0L,
+            lastError = ""
         )
-        return status
+        val refreshed = termuxBridge?.status(workDir = null, probeExternalApps = false)
+        _termuxRuntimeState.value = TermuxRuntimeState(
+            status = refreshed,
+            isChecking = false,
+            lastError = ""
+        )
     }
 
     val termuxAgentGateway: TermuxAgentGateway? = termuxBridge?.let { bridge ->
@@ -398,7 +441,8 @@ class AtonRepository(
 
     suspend fun getProjectDisplayPath(projectId: String?): String? {
         if (projectId.isNullOrBlank()) return null
-        return db.projectDao().getById(projectId)?.displayPath?.takeIf { it.isNotBlank() }
+        val raw = db.projectDao().getById(projectId)?.displayPath?.takeIf { it.isNotBlank() } ?: return null
+        return ProjectPathResolver.resolveAbsolutePath(raw) ?: raw
     }
 
     suspend fun appendUserMessageAndCheckProvider(
@@ -568,22 +612,29 @@ class AtonRepository(
         customName: String,
         createReadme: Boolean = true
     ): ProjectEntity? {
-        val cleanPath = displayPath.trim()
+        val rawTrimmed = displayPath.trim()
+        val cleanPath = if (rawTrimmed.isBlank()) {
+            ""
+        } else {
+            ProjectPathResolver.resolveAbsolutePath(rawTrimmed) ?: rawTrimmed
+        }
         val cleanName = customName.trim().ifBlank {
-            cleanPath.trimEnd('/').substringAfterLast('/').substringAfterLast(':').trim()
+            ProjectPathResolver.extractFolderName(cleanPath)
         }
         if (cleanPath.isBlank() && cleanName.isBlank()) return null
 
         val allExisting = db.projectDao().observeAll().first()
         val matched = allExisting.firstOrNull { project ->
-            (cleanPath.isNotBlank() && project.displayPath.equals(cleanPath, ignoreCase = true)) ||
+            val existingNorm = ProjectPathResolver.resolveAbsolutePath(project.displayPath) ?: project.displayPath
+            (cleanPath.isNotBlank() && existingNorm.equals(cleanPath, ignoreCase = true)) ||
                 (cleanName.isNotBlank() && project.name.equals(cleanName, ignoreCase = true))
         }
         val now = System.currentTimeMillis()
         if (matched != null) {
+            val existingNorm = ProjectPathResolver.resolveAbsolutePath(matched.displayPath) ?: matched.displayPath
             val updated = matched.copy(
                 name = cleanName.ifBlank { matched.name },
-                displayPath = cleanPath.ifBlank { matched.displayPath },
+                displayPath = cleanPath.ifBlank { existingNorm },
                 lastOpenedAt = now
             )
             db.projectDao().upsert(updated)
@@ -667,7 +718,8 @@ class AtonRepository(
         if (uri != null && runCatching { fileManager.hasPersistedPermission(uri) }.getOrDefault(false)) {
             return SafProjectStorageBackend(fileManager, uri)
         }
-        val localDir = project.displayPath.takeIf { it.isNotBlank() }?.let(::File)
+        val normalizedPath = ProjectPathResolver.resolveAbsolutePath(project.displayPath)
+        val localDir = normalizedPath?.let(::File)
         if (localDir != null && localDir.exists() && localDir.isDirectory && localDir.canRead()) {
             return LocalDirectoryFileStore(localDir)
         }
@@ -824,8 +876,10 @@ class AtonRepository(
     suspend fun deleteProject(projectId: String, deleteLocalFiles: Boolean = false) {
         if (deleteLocalFiles) {
             val project = db.projectDao().getById(projectId)
-            if (project != null && project.displayPath.isNotBlank() && project.treeUri.isBlank()) {
-                val dir = File(project.displayPath)
+            val resolvedPath = project?.displayPath?.takeIf { it.isNotBlank() && project.treeUri.isBlank() }
+                ?.let { ProjectPathResolver.resolveAbsolutePath(it) ?: it }
+            if (resolvedPath != null) {
+                val dir = File(resolvedPath)
                 if (dir.exists() && dir.isDirectory) {
                     runCatching { dir.deleteRecursively() }
                 }

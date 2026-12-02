@@ -1,6 +1,7 @@
 package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.database.PermissionRuleEntity
+import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.core.termux.TermuxAccessPolicy
 import com.atoncode.app.core.termux.TermuxCommandDetector
@@ -51,15 +52,25 @@ fun createTermuxTools(gateway: TermuxAgentGateway): List<AgentTool> = listOf(
 )
 
 internal fun resolveProjectWorkDir(requestedWorkDir: String?, context: AgentExecutionContext): String? {
-    val explicit = requestedWorkDir?.trim()?.takeIf { it.isNotBlank() }
-    val base = context.projectDisplayPath?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
-    if (explicit == null) return base ?: TermuxCommandSpec.TERMUX_HOME_PATH
-    if (explicit.startsWith("/")) return explicit
-    if (base != null) {
-        val cleanRel = explicit.trimStart('/').removePrefix("./")
-        return if (cleanRel.isBlank() || cleanRel == ".") base else "${base.trimEnd('/')}/$cleanRel"
+    val explicitRaw = requestedWorkDir?.trim()?.takeIf { it.isNotBlank() }
+    val baseResolved = ProjectPathResolver.resolveTermuxWorkDir(context.projectDisplayPath, null).resolvedPath
+    if (explicitRaw == null) {
+        return baseResolved ?: TermuxCommandSpec.TERMUX_HOME_PATH
     }
-    return explicit
+    if (explicitRaw.startsWith("/") ||
+        explicitRaw.startsWith("~") ||
+        explicitRaw.startsWith("primary:", ignoreCase = true) ||
+        explicitRaw.startsWith("content://", ignoreCase = true)
+    ) {
+        return ProjectPathResolver.resolveTermuxWorkDir(context.projectDisplayPath, explicitRaw).resolvedPath
+            ?: TermuxCommandSpec.TERMUX_HOME_PATH
+    }
+    if (baseResolved != null) {
+        val cleanRel = explicitRaw.trimStart('/').removePrefix("./")
+        val combined = if (cleanRel.isBlank() || cleanRel == ".") baseResolved else "${baseResolved.trimEnd('/')}/$cleanRel"
+        return ProjectPathResolver.normalizePosixPath(combined)
+    }
+    return ProjectPathResolver.normalizePosixPath(explicitRaw)
 }
 
 private class TermuxStatusTool(private val gateway: TermuxAgentGateway) : AgentTool {
@@ -224,10 +235,9 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
             )
         }
 
-        val workDir = resolveProjectWorkDir(args.str("workingDirectory"), context)
-        if (context.projectDisplayPath?.startsWith("content://") == true &&
-            (args.str("workingDirectory").isNullOrBlank())
-        ) {
+        val explicitArgWorkDir = args.str("workingDirectory")?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedBaseDir = ProjectPathResolver.resolveTermuxWorkDir(context.projectDisplayPath, explicitArgWorkDir)
+        if (resolvedBaseDir.isOpaqueContentUri && explicitArgWorkDir == null) {
             return AgentToolResult(
                 toolName = name,
                 isSuccess = false,
@@ -236,6 +246,7 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
                 errorMessage = "Active project uses a SAF content:// URI which Termux bash cannot cd into. Use a local app workspace or ATON's native file tools (read_file, write_file, replace_text)."
             )
         }
+        val workDir = resolveProjectWorkDir(explicitArgWorkDir, context)
 
         // 1. Detect interactive commands — refuse background execution & show Open in Termux card
         if (TermuxCommandDetector.isInteractiveCommand(rawCommand)) {
@@ -339,13 +350,44 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
 
         val timeoutSec = args.optInt("timeoutSeconds", default = 120, min = 5, max = 300)
 
+        var effectiveRunDir = workDir
+        var fallbackNote: String? = resolvedBaseDir.note
+
         return try {
-            val res = gateway.runCommand(
-                command = effectiveCommand,
-                workDir = workDir,
-                background = true,
-                timeoutSec = timeoutSec
-            )
+            val res = try {
+                gateway.runCommand(
+                    command = effectiveCommand,
+                    workDir = effectiveRunDir,
+                    background = true,
+                    timeoutSec = timeoutSec
+                )
+            } catch (te: TermuxException) {
+                val isSharedStorageWorkDir = effectiveRunDir != null &&
+                    (effectiveRunDir.startsWith("/storage/", ignoreCase = true) ||
+                        effectiveRunDir.startsWith("/sdcard", ignoreCase = true))
+                val canFallBackToTermuxHome = te.kind == TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE &&
+                    isSharedStorageWorkDir &&
+                    TermuxAccessPolicy.evaluate(
+                        command = rawCommand,
+                        accessLevel = accessLevel,
+                        permissionMode = context.permissionMode,
+                        rules = rules,
+                        workDir = TermuxCommandSpec.TERMUX_HOME_PATH
+                    ).outcome == PermissionCheckOutcome.ALLOW
+
+                if (canFallBackToTermuxHome) {
+                    fallbackNote = "Shared storage path '$effectiveRunDir' is unavailable in Termux (run '${TermuxCommandSpec.STORAGE_SETUP_CMD}' in Termux to grant shared storage access). Executed in Termux home: ${TermuxCommandSpec.TERMUX_HOME_PATH}"
+                    effectiveRunDir = TermuxCommandSpec.TERMUX_HOME_PATH
+                    gateway.runCommand(
+                        command = effectiveCommand,
+                        workDir = effectiveRunDir,
+                        background = true,
+                        timeoutSec = timeoutSec
+                    )
+                } else {
+                    throw te
+                }
+            }
             val parsedPid = if (isBgProcess) {
                 res.stdout.lines().lastOrNull { it.trim().all(Char::isDigit) && it.trim().isNotEmpty() }?.trim()?.toIntOrNull()
             } else {
@@ -353,7 +395,8 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
             }
             val formattedOut = buildString {
                 appendLine("Command: $rawCommand")
-                if (!workDir.isNullOrBlank()) appendLine("Working Directory: $workDir")
+                if (!effectiveRunDir.isNullOrBlank()) appendLine("Working Directory: $effectiveRunDir")
+                if (!fallbackNote.isNullOrBlank()) appendLine("Note: $fallbackNote")
                 appendLine("Exit Code: ${res.exitCode ?: 0}")
                 if (parsedPid != null) appendLine("PID: $parsedPid")
                 if (logRelPath != null) appendLine("Log File: $logRelPath")
@@ -382,7 +425,7 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
                 isSuccess = succeeded,
                 summary = summaryMsg,
                 outputText = formattedOut,
-                targetPath = workDir,
+                targetPath = effectiveRunDir,
                 errorMessage = if (!succeeded) {
                     res.errorMessage ?: res.stderr.takeIf { it.isNotBlank() }?.take(300)
                         ?: "Command exited with code ${res.exitCode ?: res.internalErr}"
@@ -397,16 +440,21 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
                     TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE
                 )
             ) {
-                val envStatus = gateway.checkStatus(workDir, probe = false)
+                val envStatus = gateway.checkStatus(effectiveRunDir, probe = false)
                 gateway.notifyGuidedConnect(context.sessionId, envStatus)
+            }
+            val friendlyMsg = if (te.kind == TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE) {
+                "${te.message} If the folder is on shared storage, run '${TermuxCommandSpec.STORAGE_SETUP_CMD}' in Termux."
+            } else {
+                "Termux not connected: ${te.message}"
             }
             AgentToolResult(
                 toolName = name,
                 isSuccess = false,
-                summary = "Termux not ready",
+                summary = if (te.kind == TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE) "Working directory unavailable" else "Termux not ready",
                 outputText = "",
-                targetPath = workDir,
-                errorMessage = "Termux not connected: ${te.message}"
+                targetPath = effectiveRunDir,
+                errorMessage = friendlyMsg
             )
         }
     }

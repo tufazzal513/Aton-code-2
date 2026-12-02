@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -62,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -79,8 +82,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.database.MessageStatus
+import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.ui.components.AtonLogoBadge
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.components.TermuxAccessChangeApprovalCard
@@ -137,6 +144,7 @@ fun SessionDetailScreen(
     val isRefreshingModels by viewModel.isRefreshingModels.collectAsStateWithLifecycle()
     val session = uiState.session
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val atonColors = LocalAtonColors.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -155,6 +163,16 @@ fun SessionDetailScreen(
     var selectTextContent by remember { mutableStateOf<String?>(null) }
     var editingMessage by remember { mutableStateOf<Pair<String, String>?>(null) }
     var promptedNotifPermission by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshTermuxOnResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(showModelPicker) {
         if (showModelPicker) {
@@ -399,8 +417,70 @@ fun SessionDetailScreen(
                                     showAutoApproveDialog = true
                                 }
                             )
+                            val termuxEnvStatus = uiState.termuxStatus?.status
+                            val termuxDotColor = when (termuxEnvStatus) {
+                                TermuxStatus.READY -> atonColors.success
+                                TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.error
+                                TermuxStatus.INSTALLED_NO_PERMISSION,
+                                TermuxStatus.INSTALLED_NOT_ALLOWED,
+                                null -> atonColors.warning
+                            }
+                            val termuxBadgeBg = when (termuxEnvStatus) {
+                                TermuxStatus.READY -> atonColors.successContainer
+                                TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.errorContainer
+                                TermuxStatus.INSTALLED_NO_PERMISSION,
+                                TermuxStatus.INSTALLED_NOT_ALLOWED,
+                                null -> atonColors.warningContainer
+                            }
+                            val termuxBadgeFg = when (termuxEnvStatus) {
+                                TermuxStatus.READY -> atonColors.success
+                                TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.onErrorContainer
+                                TermuxStatus.INSTALLED_NO_PERMISSION,
+                                TermuxStatus.INSTALLED_NOT_ALLOWED,
+                                null -> atonColors.warning
+                            }
+                            val termuxBadgeText = when (termuxEnvStatus) {
+                                TermuxStatus.READY -> "Connected"
+                                TermuxStatus.NOT_INSTALLED -> "Not installed"
+                                TermuxStatus.INSTALLED_NO_PERMISSION -> "Permission"
+                                TermuxStatus.INSTALLED_NOT_ALLOWED, null -> "Setup needed"
+                            }
                             DropdownMenuItem(
-                                text = { Text("Termux Connection") },
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Termux Connection",
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = termuxBadgeBg,
+                                            modifier = Modifier.testTag("overflow_termux_status_pill")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(termuxDotColor)
+                                                )
+                                                Text(
+                                                    text = termuxBadgeText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = termuxBadgeFg
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
                                 leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false

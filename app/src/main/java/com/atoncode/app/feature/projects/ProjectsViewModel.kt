@@ -762,7 +762,9 @@ class ProjectBrowserViewModel(
             runCatching {
                 val safeSegments = com.atoncode.app.core.files.PathSanitizer.sanitizeRelativePath(node.relativePath)
                     ?: error("Invalid file path")
-                val localRoot = proj.displayPath.takeIf { it.isNotBlank() && proj.treeUri.isBlank() }
+                val localRoot = proj.displayPath
+                    .takeIf { it.isNotBlank() && proj.treeUri.isBlank() }
+                    ?.let { com.atoncode.app.core.files.ProjectPathResolver.resolveAbsolutePath(it) ?: it }
                 val shareUri = if (localRoot != null) {
                     val file = java.io.File(localRoot, safeSegments.joinToString("/"))
                     require(file.exists() && file.isFile) { "File not found on disk" }

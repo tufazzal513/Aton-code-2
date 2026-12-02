@@ -265,6 +265,7 @@ class AgentRunManager(
         }
 
         val (autoApproveCommands, commandTimeoutSeconds) = runCatching { commandPrefsProvider() }.getOrDefault(false to 60)
+        val termuxAgentEnabled = runCatching { termuxGateway?.currentPrefs()?.second ?: true }.getOrDefault(true)
         val resolvedModelForMode = session.modelId.ifBlank {
             store.getProvider(session.providerId)?.let { it.customModelId.ifBlank { it.defaultModelId } }.orEmpty()
         }
@@ -288,6 +289,7 @@ class AgentRunManager(
             temperature = temperature,
             commandTimeoutSeconds = commandTimeoutSeconds,
             autoApproveCommands = autoApproveCommands,
+            termuxToolsEnabled = termuxAgentEnabled,
             toolCallingMode = resolvedToolCallingMode,
             activeSkills = activeSkills,
             resolvedCommand = resolvedCommand,
@@ -333,12 +335,14 @@ class AgentRunManager(
                     } else {
                         prev.activeSkills
                     }
+                val refreshedTermuxEnabled = runCatching { termuxGateway?.currentPrefs()?.second ?: prev.termuxToolsEnabled }.getOrDefault(prev.termuxToolsEnabled)
                 prev.copy(
                     projectId = newProj?.id ?: newProjId,
                     projectName = newProj?.name ?: updatedSession?.projectName ?: prev.projectName,
                     projectDescription = newProj?.description ?: prev.projectDescription,
                     projectDisplayPath = newProj?.displayPath ?: prev.projectDisplayPath,
                     storage = newStorage ?: prev.storage,
+                    termuxToolsEnabled = refreshedTermuxEnabled,
                     activeSkills = newActiveSkills
                 )
             },

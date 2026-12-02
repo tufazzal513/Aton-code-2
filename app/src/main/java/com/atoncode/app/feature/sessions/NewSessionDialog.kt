@@ -1,7 +1,6 @@
 package com.atoncode.app.feature.sessions
 
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,27 +57,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.atoncode.app.core.database.ProjectEntity
+import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.example.R
 
-private fun formatPickedTreePath(uri: Uri): String {
-    val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
-    if (!docId.isNullOrBlank()) {
-        return if (docId.startsWith("primary:")) {
-            "/storage/emulated/0/${docId.removePrefix("primary:")}"
-        } else {
-            docId
-        }
-    }
-    return uri.lastPathSegment?.substringAfterLast(':')?.let { "/storage/emulated/0/$it" } ?: uri.toString()
-}
+private fun formatPickedTreePath(uri: Uri): String =
+    ProjectPathResolver.formatTreeUriDisplayPath(uri)
 
-private fun extractFolderName(pathOrUri: String): String {
-    return pathOrUri.trimEnd('/')
-        .substringAfterLast('/')
-        .substringAfterLast(':')
-        .trim()
-}
+private fun extractFolderName(pathOrUri: String): String =
+    ProjectPathResolver.extractFolderName(pathOrUri)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

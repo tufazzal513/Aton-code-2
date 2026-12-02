@@ -1,5 +1,7 @@
 package com.atoncode.app.core.agent
 
+import com.atoncode.app.core.files.ProjectPathResolver
+import com.atoncode.app.core.files.WorkingDirResolution
 import com.atoncode.app.core.termux.TermuxOutputProcessor
 import com.atoncode.app.domain.model.AgentMode
 import kotlinx.coroutines.CancellationException
@@ -150,71 +152,26 @@ private class RunCommandTool : AgentTool {
                 errorMessage = "No active project is linked to this chat. Create or attach a project before calling run_command."
             )
         }
-        if (displayPath.startsWith("content://", ignoreCase = true)) {
-            return AgentToolResult(
-                toolName = name,
-                isSuccess = false,
-                summary = "SAF folder cannot execute local shell",
-                outputText = "",
-                errorMessage = "This project uses a Storage Access Framework (content://) folder and does not expose a direct filesystem path for run_command. Create an app-managed workspace project or use native file tools."
-            )
-        }
-
-        val projectRoot = runCatching { File(displayPath).canonicalFile }.getOrElse { err ->
-            return AgentToolResult(
-                toolName = name,
-                isSuccess = false,
-                summary = "Invalid project path",
-                outputText = "",
-                errorMessage = err.message ?: "Unable to resolve project directory."
-            )
-        }
-        if (!projectRoot.exists() || !projectRoot.isDirectory) {
-            return AgentToolResult(
-                toolName = name,
-                isSuccess = false,
-                summary = "Project folder missing",
-                outputText = "",
-                errorMessage = "Active project folder does not exist: ${projectRoot.absolutePath}"
-            )
-        }
 
         val requestedSubdir = args.str("workingDirectory")?.trim().orEmpty()
-        val workingDir = if (requestedSubdir.isEmpty() || requestedSubdir == ".") {
-            projectRoot
-        } else {
-            if (requestedSubdir.startsWith("/") || requestedSubdir.startsWith("\\")) {
+        val workingDir = when (
+            val resolved = ProjectPathResolver.resolveLocalWorkingDirectory(
+                projectDisplayPath = displayPath,
+                requestedSubdir = requestedSubdir,
+                createProjectRootIfMissing = true
+            )
+        ) {
+            is WorkingDirResolution.Ready -> resolved.directory
+            is WorkingDirResolution.Failure -> {
                 return AgentToolResult(
                     toolName = name,
                     isSuccess = false,
-                    summary = "Unsafe workingDirectory",
+                    summary = resolved.summary,
                     outputText = "",
-                    errorMessage = "workingDirectory must be a relative path inside the active project root."
+                    targetPath = resolved.attemptedPath,
+                    errorMessage = resolved.errorMessage
                 )
             }
-            val candidate = runCatching { File(projectRoot, requestedSubdir).canonicalFile }.getOrNull()
-                ?: return AgentToolResult(name, false, "Invalid workingDirectory", "", errorMessage = "Invalid workingDirectory '$requestedSubdir'.")
-            val insideProject = candidate.path == projectRoot.path ||
-                candidate.path.startsWith(projectRoot.path + File.separator)
-            if (!insideProject) {
-                return AgentToolResult(
-                    toolName = name,
-                    isSuccess = false,
-                    summary = "workingDirectory escaped project root",
-                    outputText = "",
-                    errorMessage = "workingDirectory '$requestedSubdir' resolves outside the active project folder."
-                )
-            }
-            if (!candidate.exists() || !candidate.isDirectory) {
-                return AgentToolResult(
-                    toolName = name,
-                    isSuccess = false,
-                    summary = "Subdirectory not found",
-                    outputText = "",
-                    errorMessage = "Subdirectory '$requestedSubdir' does not exist inside the project."
-                )
-            }
-            candidate
         }
 
         val timeoutSeconds = ((args["timeoutSeconds"] as? JsonPrimitive)?.intOrNull
