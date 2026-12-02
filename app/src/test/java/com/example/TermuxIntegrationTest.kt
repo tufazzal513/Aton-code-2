@@ -139,7 +139,7 @@ class TermuxIntegrationTest {
             background = true
         )
         assertEquals(TermuxCommandSpec.TERMUX_BASH_PATH, specBg.executablePath)
-        assertEquals(listOf("-lc", "python --version"), specBg.arguments)
+        assertEquals(listOf("-c", "python --version"), specBg.arguments)
         assertEquals("/storage/emulated/0/AtonCode/app", specBg.workDir)
         assertTrue(specBg.background)
         assertNull(specBg.sessionAction)

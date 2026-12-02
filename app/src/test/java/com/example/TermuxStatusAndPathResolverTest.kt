@@ -23,11 +23,13 @@ import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.WorkingDirResolution
 import com.atoncode.app.core.termux.TermuxAccessLevel
+import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.core.termux.TermuxCommandSpec
 import com.atoncode.app.core.termux.TermuxDiagnosisStep
 import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.core.termux.TermuxException
 import com.atoncode.app.core.termux.TermuxInstallSource
+import com.atoncode.app.core.termux.TermuxLastSendDebug
 import com.atoncode.app.core.termux.TermuxOutputProcessor
 import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.core.termux.TermuxRunResult
@@ -337,5 +339,43 @@ class TermuxStatusAndPathResolverTest {
         )
         assertFalse(execResult.isSuccess)
         assertTrue(execResult.errorMessage.orEmpty().contains("Unknown tool"))
+    }
+
+    @Test
+    fun termuxBridge_diagnostics_timeouts_andDebugSummary_areClearAndNeverNull() {
+        assertEquals(30, TermuxBridge.TEST_CONNECTION_TIMEOUT_SEC)
+        assertEquals(120, TermuxBridge.DEFAULT_AGENT_TIMEOUT_SEC)
+
+        val spec = TermuxCommandSpec.forShellCommand(TermuxCommandSpec.TEST_PROBE_CMD, TermuxCommandSpec.TERMUX_HOME_PATH)
+        assertEquals(listOf("-c", "echo aton_ok"), spec.arguments)
+        assertEquals("/data/data/com.termux/files/home", spec.workDir)
+
+        val secMsg = TermuxBridge.formatExceptionWithClass(SecurityException())
+        assertTrue(secMsg.startsWith("SecurityException"))
+        assertFalse(secMsg.contains("null"))
+
+        val iseMsg = TermuxBridge.formatExceptionWithClass(IllegalStateException("Not allowed to start service"))
+        assertEquals("IllegalStateException: Not allowed to start service", iseMsg)
+
+        val timeoutMsg = TermuxBridge.buildTimeoutDiagnosticsMessage(
+            timeoutSec = 30,
+            serviceStartAccepted = true,
+            callbackReceived = false
+        )
+        assertTrue(timeoutMsg.contains("Command was sent but no result came back"))
+        assertTrue(timeoutMsg.contains("startForegroundService accepted: yes"))
+        assertTrue(timeoutMsg.contains("PendingIntent callback received: no"))
+
+        val idleSummary = TermuxLastSendDebug().formatSummary()
+        assertEquals("Last send: none yet", idleSummary)
+
+        val successSummary = TermuxLastSendDebug(
+            commandPreview = "echo aton_ok",
+            sentAccepted = true,
+            callbackReceived = true,
+            exitCode = 0,
+            timestampMs = 1234L
+        ).formatSummary()
+        assertEquals("Last send: sent=yes · callback=yes · exit=0", successSummary)
     }
 }

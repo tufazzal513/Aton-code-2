@@ -54,8 +54,8 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <receiver
-            android:name="com.atoncode.app.core.termux.TermuxResultReceiver"
+        <service
+            android:name="com.atoncode.app.core.termux.TermuxResultService"
             android:exported="false" />
 
         <provider

@@ -95,6 +95,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.atoncode.app.core.database.BackgroundTaskStatus
 import com.atoncode.app.core.database.CustomCommandEntity
@@ -110,6 +111,7 @@ import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.core.termux.TermuxCommandSpec
 import com.atoncode.app.core.termux.TermuxEnvironmentStatus
+import com.atoncode.app.core.termux.TermuxLastSendDebug
 import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.termux.TermuxStrings
@@ -1591,6 +1593,13 @@ fun TermuxSectionCard(
     val atonColors = LocalAtonColors.current
     val copy = remember(appLanguage) { TermuxStrings.copyFor(appLanguage) }
     var copiedSetupCmd by remember { mutableStateOf(false) }
+    val liveSendDebug by (termuxBridge?.lastSendDebug?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(TermuxLastSendDebug()) })
+    val effectiveSendDebug = if (liveSendDebug.timestampMs > 0L) {
+        liveSendDebug
+    } else {
+        termuxStatus?.lastSendDebug ?: liveSendDebug
+    }
 
     fun openAtonAppPermissions() {
         val intent = Intent(
@@ -1772,6 +1781,15 @@ fun TermuxSectionCard(
                         )
                     }
                 }
+
+                Text(
+                    text = effectiveSendDebug.formatSummary(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_termux_debug_line")
+                )
 
                 if (termuxStatus?.playStoreWarning == true) {
                     Surface(

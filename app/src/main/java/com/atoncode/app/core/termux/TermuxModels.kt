@@ -49,6 +49,26 @@ enum class TermuxDiagnosisStep {
     READY
 }
 
+data class TermuxLastSendDebug(
+    val commandPreview: String = "",
+    val sentAccepted: Boolean = false,
+    val sendError: String? = null,
+    val callbackReceived: Boolean = false,
+    val exitCode: Int? = null,
+    val internalErr: Int? = null,
+    val errmsg: String? = null,
+    val timestampMs: Long = 0L
+) {
+    fun formatSummary(): String {
+        if (timestampMs <= 0L) return "Last send: none yet"
+        val sentPart = if (sentAccepted) "yes" else "no${sendError?.let { " ($it)" } ?: ""}"
+        val callbackPart = if (callbackReceived) "yes" else "no"
+        val exitPart = exitCode?.toString() ?: "none"
+        val errPart = internalErr?.takeIf { it != 0 }?.let { " · err=$it" } ?: ""
+        return "Last send: sent=$sentPart · callback=$callbackPart · exit=$exitPart$errPart"
+    }
+}
+
 data class TermuxEnvironmentStatus(
     val status: TermuxStatus,
     val diagnosisStep: TermuxDiagnosisStep,
@@ -65,6 +85,7 @@ data class TermuxEnvironmentStatus(
     val checkedWorkDir: String? = null,
     val pythonAvailable: Boolean = false,
     val pythonVersion: String? = null,
+    val lastSendDebug: TermuxLastSendDebug? = null,
     val checkedAtMs: Long = System.currentTimeMillis()
 )
 
@@ -117,6 +138,7 @@ data class TermuxCommandSpec(
         const val ACTION_RUN_COMMAND = "com.termux.RUN_COMMAND"
         const val PERMISSION_RUN_COMMAND = "com.termux.permission.RUN_COMMAND"
         const val TERMUX_BASH_PATH = "/data/data/com.termux/files/usr/bin/bash"
+        const val TERMUX_SH_PATH = "/data/data/com.termux/files/usr/bin/sh"
         const val TERMUX_HOME_PATH = "/data/data/com.termux/files/home"
 
         const val EXTRA_COMMAND_PATH = "com.termux.RUN_COMMAND_PATH"
@@ -138,7 +160,7 @@ data class TermuxCommandSpec(
             background: Boolean = true
         ): TermuxCommandSpec {
             return TermuxCommandSpec(
-                arguments = listOf("-lc", command),
+                arguments = listOf("-c", command),
                 workDir = workDir?.takeIf { it.isNotBlank() && !it.startsWith("content://") },
                 background = background,
                 sessionAction = if (background) null else "0"
