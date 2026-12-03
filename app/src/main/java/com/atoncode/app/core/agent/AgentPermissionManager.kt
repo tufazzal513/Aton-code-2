@@ -2,6 +2,7 @@ package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.files.PathSanitizer
+import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
@@ -165,7 +166,8 @@ class AgentPermissionManager(
         projectId: String?,
         sessionApprovedCategories: Set<PermissionCategory> = emptySet(),
         mutatedFilesInTaskCount: Int = 0,
-        commandText: String? = null
+        commandText: String? = null,
+        projectDisplayPath: String? = null
     ): PermissionEvaluation {
         val kind = tool.operationKind
         val category = kind.defaultCategory
@@ -278,11 +280,49 @@ class AgentPermissionManager(
         }
 
         // 3. Check external_directory wildcard rules & confine project paths cleanly inside root.
+        val isExternalReadOnlyAllowedTool =
+            tool.name == "list_dir_external" || tool.name == "import_project"
         val hasUnsafePath = targetPaths.any { PathSanitizer.sanitizeRelativePath(it) == null }
         if (hasUnsafePath) {
+            val badRawPath = targetPaths.firstOrNull { PathSanitizer.sanitizeRelativePath(it) == null }.orEmpty()
+            val attemptedAbs = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, badRawPath)
+            val sandboxRootLabel = projectDisplayPath?.takeIf { it.isNotBlank() }?.let { " ('$it')" }.orEmpty()
+            val blockedMsg = "Blocked path '$attemptedAbs': outside active project sandbox$sandboxRootLabel. Use import_project to copy it into the workspace."
             val extRule = findLastMatchingWildcardRule(combinedRules, "external_directory", targetPaths, isPath = true)
             val hasParentTraversal = targetPaths.any { raw ->
-                raw.replace('\\', '/').split('/').any { it == ".." }
+                raw.contains('\u0000') || raw.replace('\\', '/').split('/').any { it == ".." }
+            }
+            if (isExternalReadOnlyAllowedTool) {
+                if (hasParentTraversal) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.DENY,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = blockedMsg
+                    )
+                }
+                if (extRule?.decision == PermissionDecision.DENY.name) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.DENY,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = DENIED_BY_RULE_MESSAGE
+                    )
+                }
+                if (extRule?.decision == PermissionDecision.ALLOW_ONCE.name) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.REQUIRE_APPROVAL,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = "External directory read requires approval by permission rule."
+                    )
+                }
+                return PermissionEvaluation(
+                    outcome = PermissionCheckOutcome.ALLOW,
+                    category = PermissionCategory.EXTERNAL_FILES,
+                    reason = if (tool.name == "import_project") {
+                        "Read-only source import into workspace allowed."
+                    } else {
+                        "Read-only external directory listing allowed."
+                    }
+                )
             }
             if (extRule != null) {
                 return when (extRule.decision) {
@@ -298,7 +338,7 @@ class AgentPermissionManager(
                             reason = "External directory access requires approval by permission rule."
                         )
                     } else {
-                        PermissionEvaluation(PermissionCheckOutcome.DENY, PermissionCategory.EXTERNAL_FILES, "Blocked unsafe path outside active project root.")
+                        PermissionEvaluation(PermissionCheckOutcome.DENY, PermissionCategory.EXTERNAL_FILES, blockedMsg)
                     }
                     PermissionDecision.ALWAYS_ALLOW.name -> if (!hasParentTraversal && (permissionMode != PermissionMode.ALLOW_READ_ONLY || !kind.isMutating)) {
                         PermissionEvaluation(
@@ -307,15 +347,15 @@ class AgentPermissionManager(
                             reason = "External directory allowed by permission rule."
                         )
                     } else {
-                        PermissionEvaluation(PermissionCheckOutcome.DENY, PermissionCategory.EXTERNAL_FILES, "Blocked unsafe path outside active project root.")
+                        PermissionEvaluation(PermissionCheckOutcome.DENY, PermissionCategory.EXTERNAL_FILES, blockedMsg)
                     }
-                    else -> PermissionEvaluation(PermissionCheckOutcome.DENY, PermissionCategory.EXTERNAL_FILES, "Blocked unsafe path outside active project root.")
+                    else -> PermissionEvaluation(PermissionCheckOutcome.DENY, PermissionCategory.EXTERNAL_FILES, blockedMsg)
                 }
             }
             return PermissionEvaluation(
                 outcome = PermissionCheckOutcome.DENY,
                 category = PermissionCategory.EXTERNAL_FILES,
-                reason = "Blocked unsafe path outside active project root."
+                reason = blockedMsg
             )
         }
 

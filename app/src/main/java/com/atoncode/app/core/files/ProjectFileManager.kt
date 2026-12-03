@@ -1,9 +1,17 @@
 package com.atoncode.app.core.files
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.atoncode.app.domain.model.FileNode
@@ -19,17 +27,117 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 
 /**
- * Safe Storage Access Framework (SAF) file manager.
- * Enforces project-relative path confinement via PathSanitizer and prevents path traversal.
+ * Safe Storage Access Framework (SAF) & local workspace file manager.
+ * Enforces project-relative path confinement via PathSanitizer and provides MANAGE_EXTERNAL_STORAGE /
+ * default `/storage/emulated/0/AtonCodeProjects` lifecycle helpers with fallback to `getExternalFilesDir("projects")`.
  */
 class ProjectFileManager(private val context: Context) {
+
+    fun hasAllFilesAccess(): Boolean {
+        val sdkInt = Build.VERSION.SDK_INT
+        val isManager = if (sdkInt >= Build.VERSION_CODES.R) {
+            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+        } else {
+            true
+        }
+        val legacyWrite = if (sdkInt < Build.VERSION_CODES.R) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        return ProjectPathResolver.hasAllFilesAccessForSdk(
+            sdkInt = sdkInt,
+            isExternalStorageManager = isManager,
+            hasLegacyWriteStorage = legacyWrite
+        )
+    }
+
+    fun fallbackProjectsRoot(): File =
+        context.getExternalFilesDir("projects") ?: File(context.filesDir, "projects")
 
     fun defaultWorkspacesRoot(): File =
         ProjectWorkspaceManager.resolveWorkspacesRoot(
             context = context,
             appFilesDir = context.filesDir,
-            appExternalFilesDir = context.getExternalFilesDir(null)
+            appExternalFilesDir = context.getExternalFilesDir(null),
+            hasAllFilesAccess = hasAllFilesAccess()
         )
+
+    fun ensureDefaultWorkspacesRoot(): WorkspaceRootEnsureResult {
+        val target = ProjectPathResolver.resolveWorkspaceRoot(
+            hasAllFilesAccess = hasAllFilesAccess(),
+            fallbackProjectsDir = fallbackProjectsRoot()
+        )
+        return ProjectPathResolver.ensureWorkspaceRootDirectory(target)
+    }
+
+    fun legacyWorkspaceDirectory(): File =
+        File(ProjectPathResolver.LEGACY_WORKSPACE_ROOT_PATH)
+
+    fun getAvailableSpaceBytes(directory: File): Long = runCatching {
+        val probe = when {
+            directory.exists() -> directory
+            directory.parentFile?.exists() == true -> directory.parentFile!!
+            else -> context.filesDir
+        }
+        StatFs(probe.absolutePath).availableBytes
+    }.getOrDefault(0L)
+
+    fun buildAllFilesAccessIntent(): Intent {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun buildAllFilesAccessFallbackIntent(): Intent {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun openFolderInSystemFiles(folderPath: String): Result<Unit> = runCatching {
+        val cleanPath = ProjectPathResolver.resolveAbsolutePath(folderPath) ?: folderPath
+        val primaryRoot = ProjectPathResolver.DEFAULT_EXTERNAL_STORAGE_ROOT.trimEnd('/')
+        val relSubpath = if (cleanPath.startsWith("$primaryRoot/")) {
+            cleanPath.removePrefix("$primaryRoot/")
+        } else {
+            null
+        }
+        val launched = if (relSubpath != null) {
+            val docId = "primary:$relSubpath"
+            val docUri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(viewIntent); true }.getOrDefault(false)
+        } else false
+
+        if (!launched) {
+            val browseIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(
+                    DocumentsContract.buildRootUri("com.android.externalstorage.documents", "primary"),
+                    DocumentsContract.Document.MIME_TYPE_DIR
+                )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(browseIntent)
+        }
+    }
 
     fun openInputStream(uri: Uri): InputStream? =
         runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()

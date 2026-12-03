@@ -77,7 +77,9 @@ data class UserPreferences(
     val autoApproveCommands: Boolean = false,
     val commandTimeoutSeconds: Int = 60,
     val githubClientId: String = "",
-    val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap()
+    val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap(),
+    val storageOnboardingDismissed: Boolean = false,
+    val legacyMigrationDismissed: Boolean = false
 )
 
 class UserPreferencesRepository internal constructor(
@@ -138,6 +140,8 @@ class UserPreferencesRepository internal constructor(
         val COMMAND_TIMEOUT_SECONDS = intPreferencesKey("command_timeout_seconds")
         val GITHUB_CLIENT_ID = stringPreferencesKey("github_client_id")
         val TOOL_CALLING_MODE_BY_MODEL_JSON = stringPreferencesKey("tool_calling_mode_by_model_json")
+        val STORAGE_ONBOARDING_DISMISSED = booleanPreferencesKey("storage_onboarding_dismissed")
+        val LEGACY_MIGRATION_DISMISSED = booleanPreferencesKey("legacy_migration_dismissed")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -191,7 +195,9 @@ class UserPreferencesRepository internal constructor(
             autoApproveCommands = prefs[Keys.AUTO_APPROVE_COMMANDS] ?: false,
             commandTimeoutSeconds = (prefs[Keys.COMMAND_TIMEOUT_SECONDS] ?: 60).coerceIn(5, 300),
             githubClientId = prefs[Keys.GITHUB_CLIENT_ID] ?: "",
-            toolCallingModeByModel = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON])
+            toolCallingModeByModel = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON]),
+            storageOnboardingDismissed = prefs[Keys.STORAGE_ONBOARDING_DISMISSED] ?: false,
+            legacyMigrationDismissed = prefs[Keys.LEGACY_MIGRATION_DISMISSED] ?: false
         )
     }
 
@@ -325,6 +331,14 @@ class UserPreferencesRepository internal constructor(
 
     suspend fun setBackgroundOnboardingDismissed(dismissed: Boolean) {
         dataStore.edit { it[Keys.BACKGROUND_ONBOARDING_DISMISSED] = dismissed }
+    }
+
+    suspend fun setStorageOnboardingDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.STORAGE_ONBOARDING_DISMISSED] = dismissed }
+    }
+
+    suspend fun setLegacyMigrationDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.LEGACY_MIGRATION_DISMISSED] = dismissed }
     }
 
     suspend fun setFallbackOrder(order: List<FallbackModelTarget>) {

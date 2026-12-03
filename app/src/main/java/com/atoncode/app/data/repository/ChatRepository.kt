@@ -45,7 +45,8 @@ sealed interface SessionStreamUpdate {
     data class StreamingText(
         val partialText: String,
         val reasoningText: String = "",
-        val assistantMessageId: String = ""
+        val assistantMessageId: String = "",
+        val thinkingElapsedSeconds: Int = 0
     ) : SessionStreamUpdate
     data class ContextPrepared(
         val includedCount: Int,
@@ -737,16 +738,28 @@ class ChatRepository(
 
                 accumulated.clear()
                 val reasoningAccum = StringBuilder()
+                var thinkingStartMs: Long? = null
                 var streamUsage: TokenUsage? = null
                 var streamError: ProviderError? = null
                 var lastDbFlushMs = 0L
+
+                fun currentThinkingSec(): Int = thinkingStartMs?.let {
+                    ((System.currentTimeMillis() - it).coerceAtLeast(0L) / 1000L).toInt()
+                } ?: 0
 
                 activeAdapter.streamChat(activeProvider, rawKey, activeRequest).collect { ev ->
                     when (ev) {
                         is ChatStreamEvent.TextDelta -> {
                             accumulated.append(ev.text)
                             val partial = existingPrefix + accumulated.toString()
-                            emit(SessionStreamUpdate.StreamingText(partial, reasoningAccum.toString(), assistantMsgId))
+                            emit(
+                                SessionStreamUpdate.StreamingText(
+                                    partialText = partial,
+                                    reasoningText = reasoningAccum.toString(),
+                                    assistantMessageId = assistantMsgId,
+                                    thinkingElapsedSeconds = currentThinkingSec()
+                                )
+                            )
                             val t = System.currentTimeMillis()
                             if (t - lastDbFlushMs >= DB_FLUSH_INTERVAL_MS) {
                                 store.updateStreamingContent(assistantMsgId, partial, MessageStatus.STREAMING)
@@ -754,8 +767,18 @@ class ChatRepository(
                             }
                         }
                         is ChatStreamEvent.ReasoningDelta -> {
+                            if (ev.text.isNotEmpty() && thinkingStartMs == null) {
+                                thinkingStartMs = System.currentTimeMillis()
+                            }
                             reasoningAccum.append(ev.text)
-                            emit(SessionStreamUpdate.StreamingText(existingPrefix + accumulated.toString(), reasoningAccum.toString(), assistantMsgId))
+                            emit(
+                                SessionStreamUpdate.StreamingText(
+                                    partialText = existingPrefix + accumulated.toString(),
+                                    reasoningText = reasoningAccum.toString(),
+                                    assistantMessageId = assistantMsgId,
+                                    thinkingElapsedSeconds = currentThinkingSec()
+                                )
+                            )
                         }
                         is ChatStreamEvent.ToolCallDelta -> Unit
                         is ChatStreamEvent.Usage -> {
@@ -820,6 +843,19 @@ class ChatRepository(
                                 } else {
                                     continueTargetMessage?.totalTokens
                                 }
+                                val savedThinkingText = reasoningAccum.toString().trim().takeIf { it.isNotEmpty() }
+                                val savedThinkingSec = currentThinkingSec().takeIf { it > 0 }
+                                val finalizedMetadataJson = buildNonSecretMetadataJson(
+                                    providerId = activeProvider.id,
+                                    modelId = activeModel,
+                                    protocol = activeProvider.protocol,
+                                    includedMessages = activeContextBuild.includedCount,
+                                    omittedMessages = activeContextBuild.omittedCount,
+                                    attachmentCount = attachments.size,
+                                    fallbackNotices = fallbackNotices,
+                                    thinkingText = savedThinkingText,
+                                    thinkingSeconds = savedThinkingSec
+                                )
                                 val assistantMsg = MessageEntity(
                                     id = assistantMsgId,
                                     sessionId = sessionId,
@@ -832,7 +868,7 @@ class ChatRepository(
                                     inputTokens = mergedInput,
                                     outputTokens = mergedOutput,
                                     totalTokens = mergedTotal,
-                                    requestMetadataJson = activeMetadataJson,
+                                    requestMetadataJson = finalizedMetadataJson,
                                     createdAt = assistantCreatedAt
                                 )
                                 store.upsertMessage(assistantMsg)
@@ -1089,7 +1125,9 @@ class ChatRepository(
         includedMessages: Int,
         omittedMessages: Int,
         attachmentCount: Int,
-        fallbackNotices: List<String> = emptyList()
+        fallbackNotices: List<String> = emptyList(),
+        thinkingText: String? = null,
+        thinkingSeconds: Int? = null
     ): String {
         val obj = buildJsonObject {
             put("providerId", providerId)
@@ -1100,6 +1138,12 @@ class ChatRepository(
             put("attachments", attachmentCount)
             if (fallbackNotices.isNotEmpty()) {
                 put("fallbackNotices", JsonArray(fallbackNotices.map { JsonPrimitive(it) }))
+            }
+            if (!thinkingText.isNullOrBlank()) {
+                put("thinkingText", thinkingText)
+            }
+            if (thinkingSeconds != null && thinkingSeconds > 0) {
+                put("thinkingSeconds", thinkingSeconds)
             }
         }
         return obj.toString()

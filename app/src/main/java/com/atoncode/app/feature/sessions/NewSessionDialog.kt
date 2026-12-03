@@ -71,6 +71,7 @@ private fun extractFolderName(pathOrUri: String): String =
 @Composable
 fun NewSessionDialog(
     projects: List<ProjectEntity>,
+    defaultWorkspaceRootPath: String = ProjectPathResolver.DEFAULT_WORKSPACE_ROOT_PATH,
     onDismiss: () -> Unit,
     onStart: (
         projectFolderPath: String,
@@ -302,7 +303,7 @@ fun NewSessionDialog(
                             ) {
                                 Text(
                                     text = if (pickedUri == null && projectFolder.isBlank()) {
-                                        "Location: App workspace"
+                                        "Location: ${ProjectPathResolver.projectDirForName(projectName.ifBlank { "MyApp" }, defaultWorkspaceRootPath)}"
                                     } else {
                                         projectFolder.ifBlank { "Custom SAF folder selected" }
                                     },

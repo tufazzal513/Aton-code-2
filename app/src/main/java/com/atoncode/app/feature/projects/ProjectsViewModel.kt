@@ -29,7 +29,9 @@ data class ProjectsUiState(
     val recentProjects: List<ProjectEntity> = emptyList(),
     val filteredProjects: List<ProjectEntity> = emptyList(),
     val sessionCountsByProjectId: Map<String, Int> = emptyMap(),
-    val searchQuery: String = ""
+    val searchQuery: String = "",
+    val workspaceRootPath: String = com.atoncode.app.core.files.ProjectPathResolver.DEFAULT_WORKSPACE_ROOT_PATH,
+    val isLimitedStorageMode: Boolean = false
 )
 
 class ProjectsViewModel(
@@ -43,8 +45,9 @@ class ProjectsViewModel(
     val uiState: StateFlow<ProjectsUiState> = combine(
         repository.projects,
         repository.sessions,
-        searchQuery
-    ) { projects, sessions, query ->
+        searchQuery,
+        repository.workspaceStorageStatus
+    ) { projects, sessions, query, storageStatus ->
         val sessionCounts = sessions
             .mapNotNull { it.projectId }
             .groupingBy { it }
@@ -63,12 +66,17 @@ class ProjectsViewModel(
             recentProjects = projects.take(5),
             filteredProjects = filtered,
             sessionCountsByProjectId = sessionCounts,
-            searchQuery = query
+            searchQuery = query,
+            workspaceRootPath = storageStatus.workspaceRootPath,
+            isLimitedStorageMode = storageStatus.isLimitedStorageMode
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = ProjectsUiState()
+        initialValue = ProjectsUiState(
+            workspaceRootPath = repository.workspaceStorageStatus.value.workspaceRootPath,
+            isLimitedStorageMode = repository.workspaceStorageStatus.value.isLimitedStorageMode
+        )
     )
 
     fun updateSearchQuery(query: String) {
@@ -76,9 +84,11 @@ class ProjectsViewModel(
     }
 
     fun getDefaultWorkspacePath(projectName: String): String {
-        val root = fileManager.defaultWorkspacesRoot().absolutePath
+        val root = repository.workspaceStorageStatus.value.workspaceRootPath.ifBlank {
+            fileManager.defaultWorkspacesRoot().absolutePath
+        }
         val clean = projectName.trim().ifBlank { "project-name" }
-        return "$root/$clean"
+        return com.atoncode.app.core.files.ProjectPathResolver.projectDirForName(clean, root)
     }
 
     fun validateProjectName(name: String): String? {
@@ -124,6 +134,27 @@ class ProjectsViewModel(
                 )
             }
             onCreated(project)
+        }
+    }
+
+    fun importProjectFromPath(
+        sourcePath: String,
+        newName: String?,
+        skipGitObjects: Boolean,
+        onProgress: (com.atoncode.app.core.files.CopyProjectProgress) -> Unit,
+        onImported: (ProjectEntity, Boolean) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.importProjectFromPath(
+                sourcePath = sourcePath,
+                newName = newName,
+                skipGitObjects = skipGitObjects,
+                onProgress = onProgress
+            ).fold(
+                onSuccess = { outcome -> onImported(outcome.project, outcome.alreadyInWorkspace) },
+                onFailure = { err -> onError(err.message ?: "Failed to import project from '$sourcePath'.") }
+            )
         }
     }
 

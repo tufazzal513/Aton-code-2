@@ -118,6 +118,29 @@ data class TermuxRuntimeState(
     val lastError: String = ""
 )
 
+data class WorkspaceStorageStatus(
+    val hasAllFilesAccess: Boolean = true,
+    val workspaceRootPath: String = ProjectPathResolver.DEFAULT_WORKSPACE_ROOT_PATH,
+    val fallbackProjectsPath: String = "",
+    val isWorkspaceReady: Boolean = true,
+    val workspaceCreationError: String? = null,
+    val availableSpaceBytes: Long = 0L,
+    val usedSpaceBytes: Long = 0L,
+    val projectFolderCount: Int = 0,
+    val legacyFolderExists: Boolean = false,
+    val legacyProjectNames: List<String> = emptyList(),
+    val legacyFolderPath: String = ProjectPathResolver.LEGACY_WORKSPACE_ROOT_PATH
+) {
+    val isLimitedStorageMode: Boolean get() = !hasAllFilesAccess
+}
+
+data class ImportProjectOutcome(
+    val project: ProjectEntity,
+    val filesCopied: Int,
+    val totalBytes: Long,
+    val alreadyInWorkspace: Boolean
+)
+
 class AtonRepository(
     private val db: AtonDatabase,
     private val keyStore: SecureKeyStore,
@@ -200,6 +223,59 @@ class AtonRepository(
 
     private val _termuxRuntimeState = MutableStateFlow(TermuxRuntimeState())
     val termuxRuntimeState: StateFlow<TermuxRuntimeState> = _termuxRuntimeState.asStateFlow()
+
+    private val _workspaceStorageStatus = MutableStateFlow(WorkspaceStorageStatus())
+    val workspaceStorageStatus: StateFlow<WorkspaceStorageStatus> = _workspaceStorageStatus.asStateFlow()
+
+    suspend fun refreshWorkspaceStorageStatus(): WorkspaceStorageStatus = withContext(Dispatchers.IO) {
+        val hasAllFiles = runCatching { fileManager.hasAllFilesAccess() }.getOrDefault(false)
+        val fallbackPath = runCatching { fileManager.fallbackProjectsRoot().absolutePath }.getOrDefault("")
+        val ensureResult = runCatching { fileManager.ensureDefaultWorkspacesRoot() }.getOrElse { err ->
+            com.atoncode.app.core.files.WorkspaceRootEnsureResult(
+                directory = File(ProjectPathResolver.DEFAULT_WORKSPACE_ROOT_PATH),
+                isReady = false,
+                errorMessage = err.message ?: "Unable to initialize workspace root."
+            )
+        }
+        val diskStats = if (ensureResult.isReady) {
+            com.atoncode.app.core.files.ProjectWorkspaceManager.computeDirectoryStats(ensureResult.directory)
+        } else {
+            com.atoncode.app.core.files.WorkspaceDiskStats(0L, 0)
+        }
+        val availBytes = runCatching { fileManager.getAvailableSpaceBytes(ensureResult.directory) }.getOrDefault(0L)
+        val legacyDir = runCatching { fileManager.legacyWorkspaceDirectory() }.getOrNull()
+        val legacyProjects = if (hasAllFiles && legacyDir != null) {
+            com.atoncode.app.core.files.ProjectWorkspaceManager.listLegacyProjects(legacyDir)
+        } else {
+            emptyList()
+        }
+        val hasLegacyLooseFiles = hasAllFiles && legacyDir != null &&
+            legacyDir.exists() && legacyDir.isDirectory && legacyDir.canRead() &&
+            legacyDir.listFiles().orEmpty().any { !it.name.startsWith(".") }
+
+        val snapshot = WorkspaceStorageStatus(
+            hasAllFilesAccess = hasAllFiles,
+            workspaceRootPath = ensureResult.directory.absolutePath,
+            fallbackProjectsPath = fallbackPath,
+            isWorkspaceReady = ensureResult.isReady,
+            workspaceCreationError = ensureResult.errorMessage,
+            availableSpaceBytes = availBytes,
+            usedSpaceBytes = diskStats.totalBytes,
+            projectFolderCount = diskStats.subfolderCount,
+            legacyFolderExists = legacyProjects.isNotEmpty() || hasLegacyLooseFiles,
+            legacyProjectNames = legacyProjects.map { it.name },
+            legacyFolderPath = legacyDir?.absolutePath ?: ProjectPathResolver.LEGACY_WORKSPACE_ROOT_PATH
+        )
+        _workspaceStorageStatus.value = snapshot
+        snapshot
+    }
+
+    fun allFilesAccessIntent(): android.content.Intent = fileManager.buildAllFilesAccessIntent()
+
+    fun allFilesAccessFallbackIntent(): android.content.Intent = fileManager.buildAllFilesAccessFallbackIntent()
+
+    fun openWorkspaceFolderInFiles(path: String = _workspaceStorageStatus.value.workspaceRootPath): Result<Unit> =
+        fileManager.openFolderInSystemFiles(path)
 
     suspend fun refreshTermuxStatus(
         workDir: String? = null,
@@ -333,6 +409,12 @@ class AtonRepository(
         projectSkillsProvider = { projectId -> loadProjectConfig(projectId).skills },
         projectCreator = { sessionId, name, template, description ->
             createProjectForChatSession(sessionId, name, template, description)
+        },
+        projectImporter = { sessionId, sourcePath, newName, skipGitObjects ->
+            importProjectForChatSession(sessionId, sourcePath, newName, skipGitObjects)
+        },
+        workspaceRootProvider = {
+            fileManager.defaultWorkspacesRoot().absolutePath
         },
         commandPrefsProvider = {
             val prefs = preferencesRepository?.preferencesFlow?.first()
@@ -809,18 +891,217 @@ class AtonRepository(
         )
     }
 
+    suspend fun importProjectFromPath(
+        sourcePath: String,
+        newName: String? = null,
+        skipGitObjects: Boolean = false,
+        sessionId: String? = null,
+        onProgress: (com.atoncode.app.core.files.CopyProjectProgress) -> Unit = {}
+    ): Result<ImportProjectOutcome> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolvedSource = ProjectPathResolver.resolveAbsolutePath(sourcePath)
+                ?: throw IllegalArgumentException("Invalid source path: '$sourcePath'")
+            val workspaceEnsure = fileManager.ensureDefaultWorkspacesRoot()
+            if (!workspaceEnsure.isReady) {
+                throw IllegalStateException(
+                    workspaceEnsure.errorMessage ?: "Workspace folder '${workspaceEnsure.directory.absolutePath}' is not ready."
+                )
+            }
+            val workspaceRoot = workspaceEnsure.directory
+            val sourceFile = File(resolvedSource)
+            if (!sourceFile.exists()) {
+                throw IllegalStateException("Cannot access '$resolvedSource': not found.")
+            }
+            if (!sourceFile.canRead()) {
+                throw SecurityException("Cannot access '$resolvedSource': permission denied. Grant All files access in Settings.")
+            }
+
+            // Inside-workspace short-circuit: never ask or duplicate if already inside AtonCodeProjects
+            if (sourceFile.isDirectory &&
+                ProjectPathResolver.isInsideWorkspace(resolvedSource, workspaceRoot.absolutePath)
+            ) {
+                val registered = registerNamedProject(
+                    displayPath = sourceFile.canonicalPath,
+                    customName = newName?.trim()?.takeIf { it.isNotEmpty() } ?: sourceFile.name,
+                    createReadme = false
+                ) ?: throw IllegalStateException("Unable to register existing workspace folder '${sourceFile.canonicalPath}'.")
+                if (!sessionId.isNullOrBlank()) {
+                    db.sessionDao().updateProjectLink(
+                        id = sessionId,
+                        projectId = registered.id,
+                        projectName = registered.name,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
+                indexProjectStats(registered.id)
+                refreshWorkspaceStorageStatus()
+                return@runCatching ImportProjectOutcome(
+                    project = registered,
+                    filesCopied = 0,
+                    totalBytes = 0L,
+                    alreadyInWorkspace = true
+                )
+            }
+
+            val copyRes = com.atoncode.app.core.files.ProjectWorkspaceManager.copyProjectIntoWorkspace(
+                sourceFile = sourceFile,
+                workspaceRoot = workspaceRoot,
+                requestedName = newName,
+                skipGitObjects = skipGitObjects,
+                onProgress = onProgress
+            ).getOrThrow()
+
+            val now = System.currentTimeMillis()
+            val entity = ProjectEntity(
+                id = UUID.randomUUID().toString(),
+                name = copyRes.projectName,
+                description = "Imported from $resolvedSource",
+                treeUri = "",
+                displayPath = copyRes.destinationDir.absolutePath,
+                lastOpenedAt = now,
+                createdAt = now,
+                fileCount = copyRes.filesCopied,
+                lastIndexedAt = now,
+                templateType = "LOCAL_IMPORT"
+            )
+            db.projectDao().upsert(entity)
+            if (!sessionId.isNullOrBlank()) {
+                db.sessionDao().updateProjectLink(
+                    id = sessionId,
+                    projectId = entity.id,
+                    projectName = entity.name,
+                    updatedAt = now
+                )
+            }
+            indexProjectStats(entity.id)
+            refreshWorkspaceStorageStatus()
+            ImportProjectOutcome(
+                project = entity,
+                filesCopied = copyRes.filesCopied,
+                totalBytes = copyRes.totalBytes,
+                alreadyInWorkspace = false
+            )
+        }
+    }
+
+    suspend fun importProjectForChatSession(
+        sessionId: String,
+        sourcePath: String,
+        newName: String? = null,
+        skipGitObjects: Boolean = false
+    ): Result<com.atoncode.app.core.agent.ImportedProjectWorkspaceInfo> =
+        importProjectFromPath(
+            sourcePath = sourcePath,
+            newName = newName,
+            skipGitObjects = skipGitObjects,
+            sessionId = sessionId
+        ).map { outcome ->
+            com.atoncode.app.core.agent.ImportedProjectWorkspaceInfo(
+                projectId = outcome.project.id,
+                projectName = outcome.project.name,
+                projectDisplayPath = outcome.project.displayPath,
+                filesCopied = outcome.filesCopied,
+                alreadyInWorkspace = outcome.alreadyInWorkspace
+            )
+        }
+
+    suspend fun migrateLegacyProjects(deleteOriginals: Boolean = false): Result<com.atoncode.app.core.files.LegacyMigrationResult> =
+        withContext(Dispatchers.IO) {
+            val legacyDir = fileManager.legacyWorkspaceDirectory()
+            val targetEnsure = fileManager.ensureDefaultWorkspacesRoot()
+            if (!targetEnsure.isReady) {
+                return@withContext Result.failure(
+                    IllegalStateException(targetEnsure.errorMessage ?: "Cannot prepare workspace root '${targetEnsure.directory.absolutePath}'.")
+                )
+            }
+            val result = com.atoncode.app.core.files.ProjectWorkspaceManager.migrateLegacyProjects(
+                legacyRoot = legacyDir,
+                targetRoot = targetEnsure.directory,
+                deleteOriginals = deleteOriginals
+            )
+            result.onSuccess { res ->
+                val existingProjects = db.projectDao().observeAll().first()
+                res.migrated.forEach { entry ->
+                    val oldNorm = ProjectPathResolver.resolveAbsolutePath(entry.oldPath) ?: entry.oldPath
+                    val matching = existingProjects.firstOrNull { proj ->
+                        val projNorm = ProjectPathResolver.resolveAbsolutePath(proj.displayPath) ?: proj.displayPath
+                        projNorm.equals(oldNorm, ignoreCase = true)
+                    }
+                    val now = System.currentTimeMillis()
+                    if (matching != null) {
+                        db.projectDao().upsert(
+                            matching.copy(
+                                displayPath = entry.destinationDir.absolutePath,
+                                lastOpenedAt = now
+                            )
+                        )
+                    } else {
+                        registerNamedProject(
+                            displayPath = entry.destinationDir.absolutePath,
+                            customName = entry.projectName,
+                            createReadme = false
+                        )
+                    }
+                }
+                refreshWorkspaceStorageStatus()
+            }
+            result
+        }
+
+    suspend fun rescanWorkspaceProjects(): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val ensure = fileManager.ensureDefaultWorkspacesRoot()
+            require(ensure.isReady) {
+                ensure.errorMessage ?: "Cannot access workspace '${ensure.directory.absolutePath}'."
+            }
+            val root = ensure.directory
+            val existing = db.projectDao().observeAll().first()
+            val knownPaths = existing.mapNotNull { proj ->
+                (ProjectPathResolver.resolveAbsolutePath(proj.displayPath) ?: proj.displayPath)
+                    .trimEnd('/')
+                    .takeIf { it.isNotEmpty() }
+            }.toMutableSet()
+
+            var addedCount = 0
+            val subdirs = root.listFiles().orEmpty()
+                .filter { it.isDirectory && !it.name.startsWith(".") }
+                .sortedBy { it.name.lowercase() }
+            for (dir in subdirs) {
+                val abs = dir.absolutePath.trimEnd('/')
+                if (knownPaths.none { it.equals(abs, ignoreCase = true) }) {
+                    val created = registerNamedProject(
+                        displayPath = abs,
+                        customName = dir.name,
+                        createReadme = false
+                    )
+                    if (created != null) {
+                        knownPaths.add(abs)
+                        addedCount++
+                    }
+                }
+            }
+            refreshWorkspaceStorageStatus()
+            addedCount
+        }
+    }
+
     suspend fun importZipArchiveProject(
         zipInputStream: java.io.InputStream,
         customName: String,
         description: String = "",
         onProgress: (Int) -> Unit = {}
     ): ProjectEntity = withContext(Dispatchers.IO) {
-        val rootDir = fileManager.defaultWorkspacesRoot()
+        val ensure = fileManager.ensureDefaultWorkspacesRoot()
+        require(ensure.isReady) {
+            ensure.errorMessage ?: "Cannot access workspace '${ensure.directory.absolutePath}'."
+        }
+        val rootDir = ensure.directory
         val uniqueDirName = com.atoncode.app.core.files.ProjectWorkspaceManager.sanitizeUniqueDirectoryName(customName, rootDir)
         val targetDir = File(rootDir, uniqueDirName)
         val summary = com.atoncode.app.core.files.ProjectWorkspaceManager.extractZipSafe(
             zipInputStream = zipInputStream,
             destDir = targetDir,
+            skipDirs = com.atoncode.app.core.files.ProjectWorkspaceManager.IMPORT_SKIP_DIRS,
             onProgress = onProgress
         ).getOrThrow()
         val now = System.currentTimeMillis()
@@ -837,6 +1118,7 @@ class AtonRepository(
             templateType = "ZIP_IMPORT"
         )
         db.projectDao().upsert(entity)
+        refreshWorkspaceStorageStatus()
         entity
     }
 

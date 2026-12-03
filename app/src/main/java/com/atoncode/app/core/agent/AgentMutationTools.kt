@@ -16,7 +16,15 @@ internal fun createMutationTools(): List<AgentTool> = listOf(
 
 private fun requireStorage(context: AgentExecutionContext): Result<ProjectStorageOperations> =
     context.storage?.let { Result.success(it) }
-        ?: Result.failure(IllegalStateException("No active project folder is attached or folder permission was revoked."))
+        ?: Result.failure(
+            IllegalStateException(
+                buildString {
+                    append("No active project folder is attached or folder permission was revoked")
+                    context.projectDisplayPath?.takeIf { it.isNotBlank() }?.let { append(" (path: '$it')") }
+                    append(".")
+                }
+            )
+        )
 
 private class CreateFileTool : AgentTool {
     override val name = "create_file"
@@ -43,23 +51,38 @@ private class CreateFileTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         val content = args.str("content").orEmpty()
 
         if (storage.getFileInfo(path).isSuccess) {
-            return AgentToolResult(name, false, "File already exists: $path", "", targetPath = path, errorMessage = "File '$path' already exists. Use write_file or replace_text to modify it.")
+            return AgentToolResult(
+                name, false, "File already exists: $path", "",
+                targetPath = path,
+                errorMessage = "File '$attemptedAbs' already exists. Use write_file or replace_text to modify it."
+            )
         }
 
         storage.createFile(path, content).getOrElse {
-            return AgentToolResult(name, false, "Create failed: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Create failed: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
 
         val verified = storage.readFile(path).getOrNull()
         val expectedHash = DiffEngine.sha256Hex(content)
         val actualHash = verified?.content?.let(DiffEngine::sha256Hex)
         if (actualHash != expectedHash) {
-            return AgentToolResult(name, false, "Post-create verification failed", "", targetPath = path, errorMessage = "Created file content could not be verified for '$path'.")
+            return AgentToolResult(
+                name, false, "Post-create verification failed", "",
+                targetPath = path,
+                errorMessage = "Created file content could not be verified for '$attemptedAbs'."
+            )
         }
 
         val diff = DiffEngine.generateDiff(path, null, content, "CREATE")
@@ -91,10 +114,16 @@ private class CreateDirectoryTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
         val node = storage.createDirectory(path).getOrElse {
-            return AgentToolResult(name, false, "Create directory failed", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Create directory failed", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         return AgentToolResult(
             toolName = name,
@@ -140,22 +169,29 @@ private class WriteFileTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         val newContent = args.reqRawStr("content").getOrElse {
             return AgentToolResult(name, false, "Missing content", "", targetPath = path, errorMessage = it.message)
         }
 
         val existingInfo = storage.getFileInfo(path).getOrNull()
         if (existingInfo?.isDirectory == true) {
-            return AgentToolResult(name, false, "Path is a directory", "", targetPath = path, errorMessage = "'$path' is a directory.")
+            return AgentToolResult(name, false, "Path is a directory", "", targetPath = path, errorMessage = "'$attemptedAbs' is a directory.")
         }
         val beforeContent = if (existingInfo != null) {
             val read = storage.readFile(path).getOrElse {
-                return AgentToolResult(name, false, "Cannot read existing file", "", targetPath = path, errorMessage = it.message)
+                return AgentToolResult(
+                    name, false, "Cannot read existing file", "",
+                    targetPath = path,
+                    errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+                )
             }
             if (read.isBinary) {
-                return AgentToolResult(name, false, "Cannot overwrite binary file", "", targetPath = path, errorMessage = "'$path' is binary and cannot be written as UTF-8 text.")
+                return AgentToolResult(name, false, "Cannot overwrite binary file", "", targetPath = path, errorMessage = "'$attemptedAbs' is binary and cannot be written as UTF-8 text.")
             }
             read.content
         } else null
@@ -163,12 +199,16 @@ private class WriteFileTool : AgentTool {
         val op = if (existingInfo == null) "CREATE" else "EDIT"
         val writeRes = if (existingInfo == null) storage.createFile(path, newContent).map {} else storage.writeFile(path, newContent)
         writeRes.getOrElse {
-            return AgentToolResult(name, false, "Write failed: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Write failed: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
 
         val verified = storage.readFile(path).getOrNull()
         if (verified?.content?.let(DiffEngine::sha256Hex) != DiffEngine.sha256Hex(newContent)) {
-            return AgentToolResult(name, false, "Post-write verification failed", "", targetPath = path, errorMessage = "Written content could not be verified for '$path'.")
+            return AgentToolResult(name, false, "Post-write verification failed", "", targetPath = path, errorMessage = "Written content could not be verified for '$attemptedAbs'.")
         }
 
         val diff = DiffEngine.generateDiff(path, beforeContent, newContent, op)
@@ -219,8 +259,11 @@ private class ReplaceTextTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         val oldText = args.reqRawStr("old_text").getOrElse {
             return AgentToolResult(name, false, "Missing old_text", "", targetPath = path, errorMessage = it.message)
         }
@@ -230,23 +273,31 @@ private class ReplaceTextTool : AgentTool {
         val replaceAll = args.optBool("replace_all", false)
 
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary || read.isTooLarge) {
-            return AgentToolResult(name, false, "Cannot edit '$path'", "", targetPath = path, errorMessage = "Binary or oversized file.")
+            return AgentToolResult(name, false, "Cannot edit '$path'", "", targetPath = path, errorMessage = "Binary or oversized file: '$attemptedAbs'.")
         }
 
         val after = applyReplacement(read.content, oldText, newText, replaceAll).getOrElse {
-            return AgentToolResult(name, false, "Text match failed in $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(name, false, "Text match failed in $path", "", targetPath = path, errorMessage = "${it.message} (file: '$attemptedAbs')")
         }
 
         storage.writeFile(path, after).getOrElse {
-            return AgentToolResult(name, false, "Write failed: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Write failed: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
 
         val verified = storage.readFile(path).getOrNull()
         if (verified?.content?.let(DiffEngine::sha256Hex) != DiffEngine.sha256Hex(after)) {
-            return AgentToolResult(name, false, "Post-edit verification failed", "", targetPath = path, errorMessage = "Edited content could not be verified for '$path'.")
+            return AgentToolResult(name, false, "Post-edit verification failed", "", targetPath = path, errorMessage = "Edited content could not be verified for '$attemptedAbs'.")
         }
 
         val diff = DiffEngine.generateDiff(path, read.content, after, "EDIT")
@@ -314,31 +365,42 @@ private class InsertTextTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         val lineNumber = args.optInt("line_number", 1, 1, 1_000_000)
         val insertBody = args.reqRawStr("text").getOrElse {
             return AgentToolResult(name, false, "Missing text", "", targetPath = path, errorMessage = it.message)
         }
 
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary || read.isTooLarge) {
-            return AgentToolResult(name, false, "Cannot edit '$path'", "", targetPath = path, errorMessage = "Binary or oversized file.")
+            return AgentToolResult(name, false, "Cannot edit '$path'", "", targetPath = path, errorMessage = "Binary or oversized file: '$attemptedAbs'.")
         }
 
         val after = applyInsert(read.content, lineNumber, insertBody).getOrElse {
-            return AgentToolResult(name, false, "Invalid line number", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(name, false, "Invalid line number", "", targetPath = path, errorMessage = "${it.message} (file: '$attemptedAbs')")
         }
 
         storage.writeFile(path, after).getOrElse {
-            return AgentToolResult(name, false, "Write failed: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Write failed: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
 
         val verified = storage.readFile(path).getOrNull()
         if (verified?.content?.let(DiffEngine::sha256Hex) != DiffEngine.sha256Hex(after)) {
-            return AgentToolResult(name, false, "Post-insert verification failed", "", targetPath = path, errorMessage = "Updated content could not be verified for '$path'.")
+            return AgentToolResult(name, false, "Post-insert verification failed", "", targetPath = path, errorMessage = "Updated content could not be verified for '$attemptedAbs'.")
         }
 
         val diff = DiffEngine.generateDiff(path, read.content, after, "EDIT")
@@ -390,18 +452,29 @@ private class DeleteFileTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         storage.getFileInfo(path).getOrElse {
-            return AgentToolResult(name, false, "Entry not found: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Entry not found: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
 
         storage.deleteFile(path).getOrElse {
-            return AgentToolResult(name, false, "Delete failed: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Delete failed: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
 
         if (storage.getFileInfo(path).isSuccess) {
-            return AgentToolResult(name, false, "Post-delete verification failed", "", targetPath = path, errorMessage = "'$path' still exists after delete.")
+            return AgentToolResult(name, false, "Post-delete verification failed", "", targetPath = path, errorMessage = "'$attemptedAbs' still exists after delete.")
         }
 
         return AgentToolResult(
@@ -449,13 +522,19 @@ private class RenameFileTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").fold(onSuccess = { validateSafePath(it) }, onFailure = { Result.failure(it) })
-            .getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
+        val path = args.reqStr("path").fold(
+            onSuccess = { validateSafePathForContext(it, context.projectDisplayPath) },
+            onFailure = { Result.failure(it) }
+        ).getOrElse { return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message) }
         val newName = args.reqStr("new_name").getOrElse {
             return AgentToolResult(name, false, "Invalid new_name", "", targetPath = path, errorMessage = it.message)
         }
         val renamed = storage.renameFile(path, newName).getOrElse {
-            return AgentToolResult(name, false, "Rename failed: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Rename failed: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         return AgentToolResult(
             toolName = name,

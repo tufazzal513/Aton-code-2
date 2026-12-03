@@ -56,6 +56,8 @@ class AgentRunManager(
     private val projectRulesProvider: suspend (String?) -> List<PermissionRuleEntity> = { emptyList() },
     private val projectSkillsProvider: suspend (String?) -> List<SkillEntity> = { emptyList() },
     private val projectCreator: (suspend (sessionId: String, name: String, template: String?, description: String?) -> Result<CreatedProjectWorkspaceInfo>)? = null,
+    private val projectImporter: (suspend (sessionId: String, sourcePath: String, newName: String?, skipGitObjects: Boolean) -> Result<ImportedProjectWorkspaceInfo>)? = null,
+    private val workspaceRootProvider: (() -> String)? = null,
     private val commandPrefsProvider: suspend () -> Pair<Boolean, Int> = { false to 60 },
     private val toolCallingModeProvider: suspend (providerId: String, modelId: String) -> ToolCallingMode = { _, _ -> ToolCallingMode.AUTO },
     private val onToolCallingModeAutoSwitched: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null,
@@ -103,11 +105,23 @@ class AgentRunManager(
         keySelectionManager = keySelectionManager
     )
 
+    data class StreamingReasoningPreview(
+        val assistantMessageId: String,
+        val text: String,
+        val elapsedSeconds: Int
+    )
+
     private val _agentStates = MutableStateFlow<Map<String, AgentState>>(emptyMap())
     val agentStates: StateFlow<Map<String, AgentState>> = _agentStates.asStateFlow()
 
     private val _streamingPreviewBySession = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
     val streamingPreviewBySession: StateFlow<Map<String, Pair<String, String>>> = _streamingPreviewBySession.asStateFlow()
+
+    private val _streamingReasoningBySession = MutableStateFlow<Map<String, StreamingReasoningPreview>>(emptyMap())
+    val streamingReasoningBySession: StateFlow<Map<String, StreamingReasoningPreview>> = _streamingReasoningBySession.asStateFlow()
+
+    private val _activeStreamingMessageIdBySession = MutableStateFlow<Map<String, String>>(emptyMap())
+    val activeStreamingMessageIdBySession: StateFlow<Map<String, String>> = _activeStreamingMessageIdBySession.asStateFlow()
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val pendingApprovals = ConcurrentHashMap<String, CompletableDeferred<PermissionDecision>>()
@@ -197,6 +211,8 @@ class AgentRunManager(
             )
         }
         _streamingPreviewBySession.update { it - sessionId }
+        _streamingReasoningBySession.update { it - sessionId }
+        _activeStreamingMessageIdBySession.update { it - sessionId }
     }
 
     private suspend fun launchLoopInternal(
@@ -313,6 +329,10 @@ class AgentRunManager(
             projectCreator = projectCreator?.let { creator ->
                 { name, template, description -> creator(sessionId, name, template, description) }
             },
+            projectImporter = projectImporter?.let { importer ->
+                { sourcePath, newName, skipGitObjects -> importer(sessionId, sourcePath, newName, skipGitObjects) }
+            },
+            workspaceRootProvider = workspaceRootProvider,
             contextRefresher = { prev ->
                 val updatedSession = store.getSession(sessionId)
                 val newProjId = updatedSession?.projectId ?: prev.projectId
@@ -343,7 +363,9 @@ class AgentRunManager(
                     projectDisplayPath = newProj?.displayPath ?: prev.projectDisplayPath,
                     storage = newStorage ?: prev.storage,
                     termuxToolsEnabled = refreshedTermuxEnabled,
-                    activeSkills = newActiveSkills
+                    activeSkills = newActiveSkills,
+                    projectImporter = prev.projectImporter,
+                    workspaceRootProvider = prev.workspaceRootProvider
                 )
             },
             onAutoSwitchToolCallingMode = onToolCallingModeAutoSwitched
@@ -446,6 +468,8 @@ class AgentRunManager(
             }
             activeJobs.remove(sessionId)
             _streamingPreviewBySession.update { it - sessionId }
+            _streamingReasoningBySession.update { it - sessionId }
+            _activeStreamingMessageIdBySession.update { it - sessionId }
             updateState(sessionId) { prev ->
                 prev.copy(isRunning = false, pendingApproval = null, activeToolName = null)
             }
@@ -483,6 +507,9 @@ class AgentRunManager(
                 }
             }
             is AgentEvent.ToolStarted -> {
+                if (event.execution.messageId.isNotBlank()) {
+                    _activeStreamingMessageIdBySession.update { it + (sessionId to event.execution.messageId) }
+                }
                 updateState(sessionId) {
                     it.copy(activeToolName = event.execution.toolName)
                 }
@@ -509,15 +536,33 @@ class AgentRunManager(
                 }
             }
             is AgentEvent.TextStreaming -> {
+                if (event.assistantMessageId.isNotBlank()) {
+                    _activeStreamingMessageIdBySession.update { it + (sessionId to event.assistantMessageId) }
+                }
                 _streamingPreviewBySession.update { map ->
                     if (event.partialText.isEmpty()) map - sessionId
                     else map + (sessionId to (event.assistantMessageId to event.partialText))
+                }
+            }
+            is AgentEvent.ReasoningStreaming -> {
+                if (event.assistantMessageId.isNotBlank()) {
+                    _activeStreamingMessageIdBySession.update { it + (sessionId to event.assistantMessageId) }
+                }
+                _streamingReasoningBySession.update { map ->
+                    map + (sessionId to StreamingReasoningPreview(
+                        assistantMessageId = event.assistantMessageId,
+                        text = event.partialReasoning,
+                        elapsedSeconds = event.elapsedSeconds
+                    ))
                 }
             }
             is AgentEvent.UsageReported -> {
                 updateState(sessionId) { it.copy(lastUsage = event.usage) }
             }
             is AgentEvent.RunFinished -> {
+                _streamingPreviewBySession.update { it - sessionId }
+                _streamingReasoningBySession.update { it - sessionId }
+                _activeStreamingMessageIdBySession.update { it - sessionId }
                 updateState(sessionId) { prev ->
                     prev.copy(
                         isRunning = false,

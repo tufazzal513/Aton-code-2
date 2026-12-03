@@ -81,6 +81,7 @@ class AtonCodeApplication : Application() {
         // Seed defaults and reconcile any background runs interrupted by OS process termination
         appScope.launch {
             AtonDatabase.seedDefaults(container.database)
+            container.repository.refreshWorkspaceStorageStatus()
             container.backgroundExecutionCoordinator?.reconcileInterruptedOnStartup()
             container.repository.mcpServerManager.refreshToolIndex()
         }

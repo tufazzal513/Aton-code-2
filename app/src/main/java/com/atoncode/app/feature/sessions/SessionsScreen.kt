@@ -1,5 +1,7 @@
 package com.atoncode.app.feature.sessions
 
+import android.content.Context
+import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,12 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,14 +45,19 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,14 +68,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.ui.components.AtonLogoMark
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.example.R
+
+private fun launchStorageSettings(context: Context, primary: Intent, fallback: Intent) {
+    runCatching { context.startActivity(primary) }
+        .onFailure { runCatching { context.startActivity(fallback) } }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +97,9 @@ fun SessionsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val atonColors = LocalAtonColors.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showNewSessionDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SessionEntity?>(null) }
@@ -83,17 +107,47 @@ fun SessionsScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
 
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshWorkspaceStorageStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(uiState.storageStatusMessage) {
+        val msg = uiState.storageStatusMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearStorageStatusMessage()
+    }
+
     val initialAllPermissionsGranted = remember(uiState.prefsLoaded) {
         if (uiState.prefsLoaded) readBackgroundPermissionStatus(context).allDetectableGranted else false
     }
+    val storageStatus = uiState.storageStatus
+    val showStorageOnboardingCard =
+        uiState.prefsLoaded &&
+            storageStatus.isLimitedStorageMode &&
+            !uiState.preferences.storageOnboardingDismissed
+
+    val showLegacyMigrationCard =
+        uiState.prefsLoaded &&
+            storageStatus.hasAllFilesAccess &&
+            storageStatus.legacyFolderExists &&
+            !uiState.preferences.legacyMigrationDismissed
+
     val showBackgroundWorkDialog =
         uiState.prefsLoaded &&
+            !showStorageOnboardingCard &&
             !uiState.preferences.backgroundOnboardingDismissed &&
             !initialAllPermissionsGranted
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -212,6 +266,214 @@ fun SessionsScreen(
                 }
             }
 
+            if (storageStatus.workspaceCreationError != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sessions_workspace_error_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Workspace folder error",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = storageStatus.workspaceCreationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.prefsLoaded && storageStatus.isLimitedStorageMode) {
+                Spacer(modifier = Modifier.height(12.dp))
+                if (showStorageOnboardingCard) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sessions_storage_onboarding_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FolderOpen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Allow all files access",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            Text(
+                                text = "Store projects directly in /storage/emulated/0/AtonCodeProjects and import any project folder or ZIP on your device. Currently in Limited storage mode.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        launchStorageSettings(
+                                            context,
+                                            viewModel.allFilesAccessIntent(),
+                                            viewModel.allFilesAccessFallbackIntent()
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("sessions_allow_all_files_btn")
+                                ) {
+                                    Text("Allow all files access")
+                                }
+                                OutlinedButton(
+                                    onClick = viewModel::dismissStorageOnboarding,
+                                    modifier = Modifier.testTag("sessions_dismiss_storage_onboarding_btn")
+                                ) {
+                                    Text("Later")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sessions_limited_storage_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Limited storage mode",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = "Using ${storageStatus.workspaceRootPath}. Grant access to read external folders.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    launchStorageSettings(
+                                        context,
+                                        viewModel.allFilesAccessIntent(),
+                                        viewModel.allFilesAccessFallbackIntent()
+                                    )
+                                },
+                                modifier = Modifier.testTag("sessions_limited_grant_btn")
+                            ) {
+                                Text("Grant access")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showLegacyMigrationCard) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sessions_legacy_migration_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DriveFileMove,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Move my existing projects",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        val foundNames = storageStatus.legacyProjectNames.take(3).joinToString(", ")
+                        Text(
+                            text = if (foundNames.isNotBlank()) {
+                                "Found existing projects in ${storageStatus.legacyFolderPath} ($foundNames). Copy them safely into AtonCodeProjects?"
+                            } else {
+                                "Found an older ${storageStatus.legacyFolderPath} folder. Copy its contents safely into AtonCodeProjects?"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !uiState.isMigratingLegacy,
+                                onClick = { viewModel.migrateLegacyProjects(deleteOriginals = false) },
+                                modifier = Modifier.testTag("sessions_move_legacy_btn")
+                            ) {
+                                Text(if (uiState.isMigratingLegacy) "Moving…" else "Move my existing projects")
+                            }
+                            TextButton(
+                                enabled = !uiState.isMigratingLegacy,
+                                onClick = viewModel::dismissLegacyMigration
+                            ) {
+                                Text("Skip")
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!uiState.hasAnyProviderKey) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Surface(
@@ -283,9 +545,50 @@ fun SessionsScreen(
         )
     }
 
+    uiState.lastMigrationResult?.let { migRes ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearMigrationPromptAfterKeepOriginals() },
+            title = { Text("Projects Copied") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Copied ${migRes.migrated.size} project(s) into ${storageStatus.workspaceRootPath}. Originals in ${storageStatus.legacyFolderPath} are still untouched.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (migRes.errors.isNotEmpty()) {
+                        Text(
+                            text = "Warnings: ${migRes.errors.joinToString("; ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Text(
+                        text = "Would you like to delete the old ${storageStatus.legacyFolderPath} folder now?",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Default),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::clearMigrationPromptAfterKeepOriginals) {
+                    Text("Keep originals")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.migrateLegacyProjects(deleteOriginals = true) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete old folder")
+                }
+            }
+        )
+    }
+
     if (showNewSessionDialog) {
         NewSessionDialog(
             projects = uiState.projects,
+            defaultWorkspaceRootPath = storageStatus.workspaceRootPath,
             onDismiss = { showNewSessionDialog = false },
             onStart = { folderPath, folderUri, projectName, copySourceFolder, copyWhat, createReadme ->
                 showNewSessionDialog = false

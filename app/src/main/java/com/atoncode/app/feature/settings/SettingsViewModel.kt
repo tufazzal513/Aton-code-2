@@ -80,7 +80,9 @@ data class SettingsUiState(
     val gitHubPatError: String? = null,
     val gitHubDeviceCode: GitHubDeviceCodeResponse? = null,
     val isPollingGitHubDevice: Boolean = false,
-    val gitHubAuthError: String? = null
+    val gitHubAuthError: String? = null,
+    val storageStatus: com.atoncode.app.data.repository.WorkspaceStorageStatus =
+        com.atoncode.app.data.repository.WorkspaceStorageStatus()
 )
 
 class SettingsViewModel(
@@ -168,8 +170,9 @@ class SettingsViewModel(
         configFlows,
         toolFlows,
         phase7RuntimeFlows,
-        extraMetaFlow
-    ) { cfg, tools, p7, extra ->
+        extraMetaFlow,
+        repository.workspaceStorageStatus
+    ) { cfg, tools, p7, extra, storageStatus ->
         val termux = extra.termux
         val termuxRuntime = extra.termuxRuntime
         val ghBundle = extra.gitHubBundle
@@ -205,12 +208,13 @@ class SettingsViewModel(
             gitHubPatError = ghBundle.patError,
             gitHubDeviceCode = ghBundle.deviceCode,
             isPollingGitHubDevice = ghBundle.isPollingDevice,
-            gitHubAuthError = ghBundle.authError
+            gitHubAuthError = ghBundle.authError,
+            storageStatus = storageStatus
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = SettingsUiState()
+        initialValue = SettingsUiState(storageStatus = repository.workspaceStorageStatus.value)
     )
 
     val mcpToolRegistry: McpToolRegistry

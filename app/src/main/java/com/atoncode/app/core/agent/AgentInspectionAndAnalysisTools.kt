@@ -24,7 +24,15 @@ internal fun createInspectionReadAndAnalysisTools(): List<AgentTool> = listOf(
 
 private fun requireStorage(context: AgentExecutionContext): Result<ProjectStorageOperations> =
     context.storage?.let { Result.success(it) }
-        ?: Result.failure(IllegalStateException("No active project folder is attached or folder permission was revoked."))
+        ?: Result.failure(
+            IllegalStateException(
+                buildString {
+                    append("No active project folder is attached or folder permission was revoked")
+                    context.projectDisplayPath?.takeIf { it.isNotBlank() }?.let { append(" (path: '$it')") }
+                    append(".")
+                }
+            )
+        )
 
 private class ListProjectFilesTool : AgentTool {
     override val name = "list_project_files"
@@ -50,9 +58,11 @@ private class ListProjectFilesTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val sub = args.str("subdirectory")?.trim()?.let { validateSafePath(it, allowEmptyRoot = true).getOrElse { e ->
-            return AgentToolResult(name, false, "Invalid subdirectory", "", errorMessage = e.message)
-        } }.orEmpty()
+        val sub = args.str("subdirectory")?.trim()?.let {
+            validateSafePathForContext(it, context.projectDisplayPath, allowEmptyRoot = true).getOrElse { e ->
+                return AgentToolResult(name, false, "Invalid subdirectory", "", errorMessage = e.message)
+            }
+        }.orEmpty()
         val maxResults = args.optInt("max_results", 200, 1, 500)
         val includeHidden = args.optBool("include_hidden", false)
 
@@ -96,11 +106,15 @@ private class ListDirectoryTool : AgentTool {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
         val raw = args.str("path")?.trim().orEmpty().let { if (it == ".") "" else it }
-        val clean = validateSafePath(raw, allowEmptyRoot = true).getOrElse {
+        val clean = validateSafePathForContext(raw, context.projectDisplayPath, allowEmptyRoot = true).getOrElse {
             return AgentToolResult(name, false, "Invalid directory path", "", errorMessage = it.message)
         }
         val nodes = storage.listFiles(clean, FileSortOrder.NAME_ASC).getOrElse {
-            return AgentToolResult(name, false, "Failed listing '$clean'", "", targetPath = clean, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Failed listing '$clean'", "",
+                targetPath = clean,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, clean, it)
+            )
         }
         val text = if (nodes.isEmpty()) {
             "Directory '${clean.ifBlank { "/" }}' is empty."
@@ -161,7 +175,10 @@ private class GetProjectInfoTool : AgentTool {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
         val topLevel = storage.listFiles("", FileSortOrder.NAME_ASC).getOrElse {
-            return AgentToolResult(name, false, "Failed reading project root", "", errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Failed reading project root", "",
+                errorMessage = formatStorageToolError(context.projectDisplayPath, "", it)
+            )
         }
         val markerNames = setOf(
             "build.gradle", "build.gradle.kts", "settings.gradle.kts", "package.json",
@@ -208,7 +225,10 @@ private class SearchProjectFilesTool : AgentTool {
         }
         val maxResults = args.optInt("max_results", 60, 1, 200)
         val matches = storage.searchFiles(query, maxResults).getOrElse {
-            return AgentToolResult(name, false, "Search failed", "", errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Search failed", "",
+                errorMessage = formatStorageToolError(context.projectDisplayPath, "", it)
+            )
         }
         val text = if (matches.isEmpty()) {
             "No files or directories matched '$query'."
@@ -257,7 +277,7 @@ private class FindTextInFilesTool : AgentTool {
         val caseSensitive = args.optBool("case_sensitive", false)
         val maxResults = args.optInt("max_results", 80, 1, 200)
         val sub = args.str("subdirectory")?.trim()?.let {
-            if (it.isBlank()) "" else validateSafePath(it, allowEmptyRoot = true).getOrElse { e ->
+            if (it.isBlank()) "" else validateSafePathForContext(it, context.projectDisplayPath, allowEmptyRoot = true).getOrElse { e ->
                 return AgentToolResult(name, false, "Invalid subdirectory", "", errorMessage = e.message)
             }
         }.orEmpty()
@@ -301,11 +321,15 @@ private class GetFileMetadataTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").flatMapPath().getOrElse {
+        val path = args.reqStr("path").flatMapPathForContext(context).getOrElse {
             return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message)
         }
         val info = storage.getFileInfo(path).getOrElse {
-            return AgentToolResult(name, false, "Entry not found: $path", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Entry not found: $path", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         val lineCount = if (!info.isDirectory && info.sizeBytes <= 256 * 1024) {
             storage.readFile(path, maxBytes = 256 * 1024).getOrNull()?.takeIf { !it.isBinary && !it.isTooLarge }
@@ -343,17 +367,22 @@ private class ReadFileTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").flatMapPath().getOrElse {
+        val path = args.reqStr("path").flatMapPathForContext(context).getOrElse {
             return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message)
         }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary) {
-            return AgentToolResult(name, false, "Binary file skipped: $path", "", targetPath = path, errorMessage = "'$path' appears to be a binary file (${read.node.extension}).")
+            return AgentToolResult(name, false, "Binary file skipped: $path", "", targetPath = path, errorMessage = "'$attemptedAbs' appears to be a binary file (${read.node.extension}).")
         }
         if (read.isTooLarge) {
-            return AgentToolResult(name, false, "File too large: $path", "", targetPath = path, errorMessage = "'$path' exceeds max preview size (${read.node.sizeBytes} bytes). Use read_file_range if applicable.")
+            return AgentToolResult(name, false, "File too large: $path", "", targetPath = path, errorMessage = "'$attemptedAbs' exceeds max preview size (${read.node.sizeBytes} bytes). Use read_file_range if applicable.")
         }
         val lines = read.content.split("\n")
         val maxOutputLines = 600
@@ -391,7 +420,7 @@ private class ReadFileRangeTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").flatMapPath().getOrElse {
+        val path = args.reqStr("path").flatMapPathForContext(context).getOrElse {
             return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message)
         }
         val start = args.optInt("start_line", 1, 1, 1_000_000)
@@ -399,15 +428,20 @@ private class ReadFileRangeTool : AgentTool {
         if (end < start) {
             return AgentToolResult(name, false, "Invalid line range", "", targetPath = path, errorMessage = "end_line ($end) must be >= start_line ($start).")
         }
+        val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary || read.isTooLarge) {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = if (read.isBinary) "Binary file." else "File exceeds preview byte limit.")
+            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = if (read.isBinary) "Binary file: '$attemptedAbs'." else "File exceeds preview byte limit: '$attemptedAbs'.")
         }
         val lines = read.content.split("\n")
         if (start > lines.size) {
-            return AgentToolResult(name, false, "Line range out of bounds", "", targetPath = path, errorMessage = "start_line ($start) exceeds file length (${lines.size} lines).")
+            return AgentToolResult(name, false, "Line range out of bounds", "", targetPath = path, errorMessage = "start_line ($start) exceeds file length (${lines.size} lines) for '$attemptedAbs'.")
         }
         val clampedEnd = end.coerceAtMost(lines.size).coerceAtMost(start + 399)
         val slice = (start..clampedEnd).joinToString("\n") { ln -> "L$ln: ${lines[ln - 1]}" }
@@ -447,12 +481,12 @@ private class ReadMultipleFilesTool : AgentTool {
         val sections = mutableListOf<String>()
         var okCount = 0
         for (raw in paths) {
-            val clean = validateSafePath(raw).getOrElse {
+            val clean = validateSafePathForContext(raw, context.projectDisplayPath).getOrElse {
                 sections.add("=== $raw ===\nERROR: ${it.message}")
                 continue
             }
             val read = storage.readFile(clean, maxBytes = 256 * 1024).getOrElse {
-                sections.add("=== $clean ===\nERROR: ${it.message}")
+                sections.add("=== $clean ===\nERROR: ${formatStorageToolError(context.projectDisplayPath, clean, it)}")
                 continue
             }
             when {
@@ -492,14 +526,19 @@ private class AnalyzeFileTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").flatMapPath().getOrElse {
+        val path = args.reqStr("path").flatMapPathForContext(context).getOrElse {
             return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message)
         }
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary || read.isTooLarge) {
-            return AgentToolResult(name, false, "Cannot analyze '$path'", "", targetPath = path, errorMessage = "Binary or oversized file.")
+            val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
+            return AgentToolResult(name, false, "Cannot analyze '$path'", "", targetPath = path, errorMessage = "Binary or oversized file: '$attemptedAbs'.")
         }
         return AgentToolResult(name, true, "Analyzed $path", CodeAnalysisHelper.analyzeFile(path, read.content), targetPath = path)
     }
@@ -521,14 +560,19 @@ private class InspectImportsTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").flatMapPath().getOrElse {
+        val path = args.reqStr("path").flatMapPathForContext(context).getOrElse {
             return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message)
         }
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary || read.isTooLarge) {
-            return AgentToolResult(name, false, "Cannot inspect '$path'", "", targetPath = path, errorMessage = "Binary or oversized file.")
+            val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
+            return AgentToolResult(name, false, "Cannot inspect '$path'", "", targetPath = path, errorMessage = "Binary or oversized file: '$attemptedAbs'.")
         }
         val imports = CodeAnalysisHelper.extractImports(read.content)
         val text = if (imports.isEmpty()) "No import statements detected in $path." else imports.joinToString("\n")
@@ -597,14 +641,19 @@ private class DetectPossibleErrorsTool : AgentTool {
         val storage = requireStorage(context).getOrElse {
             return AgentToolResult(name, false, "Project unavailable", "", errorMessage = it.message)
         }
-        val path = args.reqStr("path").flatMapPath().getOrElse {
+        val path = args.reqStr("path").flatMapPathForContext(context).getOrElse {
             return AgentToolResult(name, false, "Invalid path", "", errorMessage = it.message)
         }
         val read = storage.readFile(path).getOrElse {
-            return AgentToolResult(name, false, "Cannot read '$path'", "", targetPath = path, errorMessage = it.message)
+            return AgentToolResult(
+                name, false, "Cannot read '$path'", "",
+                targetPath = path,
+                errorMessage = formatStorageToolError(context.projectDisplayPath, path, it)
+            )
         }
         if (read.isBinary || read.isTooLarge) {
-            return AgentToolResult(name, false, "Cannot check '$path'", "", targetPath = path, errorMessage = "Binary or oversized file.")
+            val attemptedAbs = com.atoncode.app.core.files.ProjectPathResolver.resolveAttemptedAbsolutePath(context.projectDisplayPath, path)
+            return AgentToolResult(name, false, "Cannot check '$path'", "", targetPath = path, errorMessage = "Binary or oversized file: '$attemptedAbs'.")
         }
         return AgentToolResult(name, true, "Checked $path", CodeAnalysisHelper.detectPossibleErrors(path, read.content), targetPath = path)
     }
@@ -612,6 +661,11 @@ private class DetectPossibleErrorsTool : AgentTool {
 
 private fun Result<String>.flatMapPath(): Result<String> = fold(
     onSuccess = { validateSafePath(it, allowEmptyRoot = false) },
+    onFailure = { Result.failure(it) }
+)
+
+private fun Result<String>.flatMapPathForContext(context: AgentExecutionContext): Result<String> = fold(
+    onSuccess = { validateSafePathForContext(it, context.projectDisplayPath, allowEmptyRoot = false) },
     onFailure = { Result.failure(it) }
 )
 

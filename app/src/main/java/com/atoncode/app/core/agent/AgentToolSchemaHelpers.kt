@@ -1,6 +1,7 @@
 package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.files.PathSanitizer
+import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
@@ -94,11 +95,58 @@ internal fun JsonObject.reqStringList(key: String, maxItems: Int = 12): Result<L
 
 internal fun validateSafePath(rawPath: String, allowEmptyRoot: Boolean = false): Result<String> {
     val segments = PathSanitizer.sanitizeRelativePath(rawPath)
-        ?: return Result.failure(SecurityException("Invalid or unsafe path outside project root: '$rawPath'"))
+        ?: return Result.failure(
+            SecurityException(
+                "Blocked path '$rawPath': outside active project sandbox. Use import_project to copy it into the workspace."
+            )
+        )
     if (!allowEmptyRoot && segments.isEmpty()) {
         return Result.failure(IllegalArgumentException("Path cannot be empty; specify a relative file or directory path."))
     }
     return Result.success(segments.joinToString("/"))
+}
+
+internal fun validateSafePathForContext(
+    rawPath: String,
+    projectDisplayPath: String?,
+    allowEmptyRoot: Boolean = false
+): Result<String> {
+    val segments = PathSanitizer.sanitizeRelativePath(rawPath)
+        ?: run {
+            val attempted = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, rawPath)
+            val sandboxHint = projectDisplayPath?.takeIf { it.isNotBlank() }?.let { " ('$it')" }.orEmpty()
+            return Result.failure(
+                SecurityException(
+                    "Blocked path '$attempted': outside active project sandbox$sandboxHint. Use import_project to copy it into the workspace."
+                )
+            )
+        }
+    if (!allowEmptyRoot && segments.isEmpty()) {
+        val attempted = projectDisplayPath?.takeIf { it.isNotBlank() } ?: rawPath
+        return Result.failure(
+            IllegalArgumentException("Invalid path '$attempted': path cannot be empty; specify a relative file or directory path.")
+        )
+    }
+    return Result.success(segments.joinToString("/"))
+}
+
+internal fun formatStorageToolError(
+    projectDisplayPath: String?,
+    path: String,
+    error: Throwable
+): String {
+    val attempted = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, path)
+    val rawMsg = error.message?.trim().takeUnless { it.isNullOrBlank() || it.equals("null", ignoreCase = true) }
+    val normalizedReason = when {
+        error is SecurityException && rawMsg != null -> rawMsg
+        rawMsg == null -> "not found or inaccessible"
+        else -> rawMsg
+    }
+    return if (attempted.isNotBlank() && normalizedReason.contains(attempted)) {
+        normalizedReason
+    } else {
+        "Cannot access '$attempted': $normalizedReason"
+    }
 }
 
 internal suspend fun collectProjectEntries(

@@ -75,6 +75,7 @@ data class SessionDetailUiState(
     val streamingMessageId: String? = null,
     val streamingText: String = "",
     val streamingReasoning: String = "",
+    val streamingThinkingSeconds: Int = 0,
     val fallbackNotice: String? = null,
     val fallbackNotices: List<String> = emptyList(),
     val liveUsage: TokenUsage? = null,
@@ -114,6 +115,7 @@ private data class StreamingRuntimeState(
     val streamingMessageId: String? = null,
     val streamingText: String = "",
     val streamingReasoning: String = "",
+    val streamingThinkingSeconds: Int = 0,
     val fallbackNotice: String? = null,
     val fallbackNotices: List<String> = emptyList(),
     val liveUsage: TokenUsage? = null,
@@ -129,6 +131,13 @@ private data class StreamingRuntimeState(
     val agentFirstTokenAtMs: Long? = null,
     val pendingAgentFailureTiming: Pair<Long, Long>? = null,
     val failedMessageDurationsSec: Map<String, Long> = emptyMap()
+)
+
+private data class AgentRuntimeBundle(
+    val state: AgentState = AgentState(),
+    val streamingPreview: Pair<String, String>? = null,
+    val reasoningPreview: com.atoncode.app.core.agent.AgentRunManager.StreamingReasoningPreview? = null,
+    val activeMessageId: String? = null
 )
 
 class SessionDetailViewModel(
@@ -256,14 +265,21 @@ class SessionDetailViewModel(
         )
     }
 
-    private val agentRuntimeBundle = combine(
+    private val agentRuntimeBundle: Flow<AgentRuntimeBundle> = combine(
         repository.agentRunManager.agentStates,
-        repository.agentRunManager.streamingPreviewBySession
-    ) { states, previews ->
-        (states[sessionId] ?: AgentState()) to previews[sessionId]
+        repository.agentRunManager.streamingPreviewBySession,
+        repository.agentRunManager.streamingReasoningBySession,
+        repository.agentRunManager.activeStreamingMessageIdBySession
+    ) { states, previews, reasonings, activeIds ->
+        AgentRuntimeBundle(
+            state = states[sessionId] ?: AgentState(),
+            streamingPreview = previews[sessionId],
+            reasoningPreview = reasonings[sessionId],
+            activeMessageId = activeIds[sessionId]
+        )
     }.catch { t ->
         if (t is CancellationException) throw t
-        emit(AgentState() to null)
+        emit(AgentRuntimeBundle())
     }
 
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -348,8 +364,8 @@ class SessionDetailViewModel(
         }
         viewModelScope.launch {
             var wasAgentRunning = false
-            combine(agentRuntimeBundle, repository.observeMessages(sessionId)) { agentPair, messages ->
-                Triple(agentPair.first, agentPair.second, messages)
+            combine(agentRuntimeBundle, repository.observeMessages(sessionId)) { agentBundle, messages ->
+                Triple(agentBundle.state, agentBundle.streamingPreview, messages)
             }.catch { t ->
                 if (t is CancellationException) throw t
             }.collect { (agentState, preview, messages) ->
@@ -422,8 +438,9 @@ class SessionDetailViewModel(
                 val tUi = projExtras.termuxUi
                 val termuxRuntime = projExtras.termuxRuntime
                 val session = sess.session
-                val agentState = agentPair.first
-                val agentStreamPreview = agentPair.second
+                val agentState = agentPair.state
+                val agentStreamPreview = agentPair.streamingPreview
+                val agentReasoningPreview = agentPair.reasoningPreview
 
                 val activeProvider = cfg.providers.firstOrNull { it.id == session?.providerId }
                 val resolvedModelId = session?.modelId?.ifBlank {
@@ -441,8 +458,21 @@ class SessionDetailViewModel(
                 )
 
                 val effectiveStreaming = stream.isStreaming || agentState.isRunning
-                val effectiveStreamingMsgId = stream.streamingMessageId ?: agentStreamPreview?.first
+                val effectiveStreamingMsgId = stream.streamingMessageId
+                    ?: agentPair.activeMessageId
+                    ?: agentStreamPreview?.first
+                    ?: agentReasoningPreview?.assistantMessageId
                 val effectiveStreamingText = if (stream.isStreaming) stream.streamingText else agentStreamPreview?.second.orEmpty()
+                val effectiveStreamingReasoning = if (stream.isStreaming) {
+                    stream.streamingReasoning
+                } else {
+                    agentReasoningPreview?.text.orEmpty()
+                }
+                val effectiveThinkingSeconds = if (stream.isStreaming) {
+                    stream.streamingThinkingSeconds
+                } else {
+                    agentReasoningPreview?.elapsedSeconds ?: 0
+                }
                 val effectiveStartedAtMs = if (stream.isStreaming) stream.streamingStartedAtMs else stream.agentStartedAtMs
                 val effectiveFirstTokenAtMs = if (stream.isStreaming) stream.firstTokenAtMs else stream.agentFirstTokenAtMs
                 val mergedCommands = (cfg.commands + projCommands).distinctBy { it.name.lowercase() }
@@ -467,7 +497,8 @@ class SessionDetailViewModel(
                     isStreaming = effectiveStreaming,
                     streamingMessageId = effectiveStreamingMsgId,
                     streamingText = effectiveStreamingText,
-                    streamingReasoning = stream.streamingReasoning,
+                    streamingReasoning = effectiveStreamingReasoning,
+                    streamingThinkingSeconds = effectiveThinkingSeconds,
                     fallbackNotice = stream.fallbackNotice,
                     fallbackNotices = stream.fallbackNotices,
                     liveUsage = agentState.lastUsage ?: stream.liveUsage,
@@ -865,6 +896,7 @@ class SessionDetailViewModel(
                 streamingMessageId = null,
                 streamingText = "",
                 streamingReasoning = "",
+                streamingThinkingSeconds = 0,
                 fallbackNotice = null,
                 fallbackNotices = emptyList(),
                 liveUsage = null,
@@ -908,6 +940,7 @@ class SessionDetailViewModel(
                                 streamingMessageId = update.assistantMessageId.ifBlank { runtimeState.value.streamingMessageId },
                                 streamingText = update.partialText,
                                 streamingReasoning = update.reasoningText,
+                                streamingThinkingSeconds = update.thinkingElapsedSeconds,
                                 firstTokenAtMs = nextFirstToken
                             )
                         }
@@ -926,6 +959,7 @@ class SessionDetailViewModel(
                                 streamingMessageId = null,
                                 streamingText = "",
                                 streamingReasoning = "",
+                                streamingThinkingSeconds = 0,
                                 liveUsage = update.usage ?: runtimeState.value.liveUsage,
                                 streamingStartedAtMs = null,
                                 firstTokenAtMs = null,
@@ -939,6 +973,7 @@ class SessionDetailViewModel(
                                 streamingMessageId = null,
                                 streamingText = "",
                                 streamingReasoning = "",
+                                streamingThinkingSeconds = 0,
                                 streamingStartedAtMs = null,
                                 firstTokenAtMs = null,
                                 streamingPrefixLength = 0
@@ -952,6 +987,7 @@ class SessionDetailViewModel(
                     streamingMessageId = null,
                     streamingText = "",
                     streamingReasoning = "",
+                    streamingThinkingSeconds = 0,
                     streamingStartedAtMs = null,
                     firstTokenAtMs = null,
                     streamingPrefixLength = 0
@@ -969,6 +1005,7 @@ class SessionDetailViewModel(
             streamingMessageId = null,
             streamingText = "",
             streamingReasoning = "",
+            streamingThinkingSeconds = 0,
             streamingStartedAtMs = null,
             firstTokenAtMs = null,
             streamingPrefixLength = 0,

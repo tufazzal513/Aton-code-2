@@ -1,5 +1,6 @@
 package com.atoncode.app.feature.sessions
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.ViewModel
@@ -13,12 +14,14 @@ import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
+import com.atoncode.app.core.files.LegacyMigrationResult
 import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
+import com.atoncode.app.data.repository.WorkspaceStorageStatus
 import com.atoncode.app.domain.model.AgentMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +43,11 @@ data class SessionsUiState(
     val runningSessionIds: Set<String> = emptySet(),
     val deviceLabel: String = resolveDeviceLabel(),
     val isRefreshing: Boolean = false,
-    val searchQuery: String = ""
+    val searchQuery: String = "",
+    val storageStatus: WorkspaceStorageStatus = WorkspaceStorageStatus(),
+    val isMigratingLegacy: Boolean = false,
+    val lastMigrationResult: LegacyMigrationResult? = null,
+    val storageStatusMessage: String? = null
 ) {
     val hasAnyProviderKey: Boolean
         get() = apiKeys.any { it.isEnabled }
@@ -63,6 +70,9 @@ class SessionsViewModel(
     private val searchQuery = MutableStateFlow("")
     private val isRefreshing = MutableStateFlow(false)
     private val refreshTick = MutableStateFlow(0L)
+    private val isMigratingLegacy = MutableStateFlow(false)
+    private val lastMigrationResult = MutableStateFlow<LegacyMigrationResult?>(null)
+    private val storageStatusMessage = MutableStateFlow<String?>(null)
 
     private val coreDataFlow = combine(
         repository.sessions,
@@ -88,13 +98,26 @@ class SessionsViewModel(
         agentRunning + bgRunning
     }
 
+    private val storageUiFlow = combine(
+        repository.workspaceStorageStatus,
+        isMigratingLegacy,
+        lastMigrationResult,
+        storageStatusMessage
+    ) { storage, migrating, migRes, msg ->
+        StorageBundle(storage, migrating, migRes, msg)
+    }
+
     val uiState: StateFlow<SessionsUiState> = combine(
-        coreDataFlow,
-        prefsWithLoadedFlow,
-        runningIdsFlow,
-        searchQuery,
-        combine(isRefreshing, refreshTick) { r, t -> r to t }
-    ) { data, (prefs, loaded), runningIds, query, (refreshing, _) ->
+        combine(coreDataFlow, prefsWithLoadedFlow, runningIdsFlow, searchQuery) { d, p, r, q ->
+            QuadData(d, p, r, q)
+        },
+        combine(isRefreshing, refreshTick) { r, t -> r to t },
+        storageUiFlow
+    ) { quad, (refreshing, _), storageBundle ->
+        val data = quad.data
+        val (prefs, loaded) = quad.prefsPair
+        val runningIds = quad.runningIds
+        val query = quad.query
         val filtered = if (query.isBlank()) {
             data.sessions
         } else {
@@ -116,7 +139,11 @@ class SessionsViewModel(
             prefsLoaded = loaded,
             runningSessionIds = runningIds,
             isRefreshing = refreshing,
-            searchQuery = query
+            searchQuery = query,
+            storageStatus = storageBundle.status,
+            isMigratingLegacy = storageBundle.isMigrating,
+            lastMigrationResult = storageBundle.migrationResult,
+            storageStatusMessage = storageBundle.message
         )
     }.stateIn(
         scope = viewModelScope,
@@ -132,6 +159,20 @@ class SessionsViewModel(
         val models: List<ModelEntity>
     )
 
+    private data class QuadData(
+        val data: SessionDataBundle,
+        val prefsPair: Pair<UserPreferences, Boolean>,
+        val runningIds: Set<String>,
+        val query: String
+    )
+
+    private data class StorageBundle(
+        val status: WorkspaceStorageStatus,
+        val isMigrating: Boolean,
+        val migrationResult: LegacyMigrationResult?,
+        val message: String?
+    )
+
     fun updateSearchQuery(query: String) {
         searchQuery.value = query
     }
@@ -140,16 +181,73 @@ class SessionsViewModel(
         if (isRefreshing.value) return
         viewModelScope.launch {
             isRefreshing.value = true
+            repository.refreshWorkspaceStorageStatus()
             refreshTick.value = System.currentTimeMillis()
             delay(250)
             isRefreshing.value = false
         }
     }
 
+    fun refreshWorkspaceStorageStatus() {
+        viewModelScope.launch {
+            repository.refreshWorkspaceStorageStatus()
+        }
+    }
+
+    fun allFilesAccessIntent(): Intent = repository.allFilesAccessIntent()
+
+    fun allFilesAccessFallbackIntent(): Intent = repository.allFilesAccessFallbackIntent()
+
     fun dismissBackgroundOnboarding() {
         viewModelScope.launch {
             preferencesRepository.setBackgroundOnboardingDismissed(true)
         }
+    }
+
+    fun dismissStorageOnboarding() {
+        viewModelScope.launch {
+            preferencesRepository.setStorageOnboardingDismissed(true)
+        }
+    }
+
+    fun dismissLegacyMigration() {
+        viewModelScope.launch {
+            preferencesRepository.setLegacyMigrationDismissed(true)
+        }
+    }
+
+    fun migrateLegacyProjects(deleteOriginals: Boolean = false) {
+        if (isMigratingLegacy.value) return
+        viewModelScope.launch {
+            isMigratingLegacy.value = true
+            repository.migrateLegacyProjects(deleteOriginals = deleteOriginals).fold(
+                onSuccess = { res ->
+                    if (deleteOriginals) {
+                        lastMigrationResult.value = null
+                        preferencesRepository.setLegacyMigrationDismissed(true)
+                        storageStatusMessage.value =
+                            "Moved ${res.migrated.size} project(s) and cleaned up old folder."
+                    } else {
+                        lastMigrationResult.value = res
+                        storageStatusMessage.value =
+                            "Copied ${res.migrated.size} project(s) into ${uiState.value.storageStatus.workspaceRootPath}."
+                    }
+                },
+                onFailure = { err ->
+                    storageStatusMessage.value = err.message ?: "Migration failed."
+                }
+            )
+            isMigratingLegacy.value = false
+        }
+    }
+
+    fun clearMigrationPromptAfterKeepOriginals() {
+        lastMigrationResult.value = null
+        dismissLegacyMigration()
+    }
+
+    fun clearStorageStatusMessage() {
+        storageStatusMessage.value = null
     }
 
     fun startQuickSession(

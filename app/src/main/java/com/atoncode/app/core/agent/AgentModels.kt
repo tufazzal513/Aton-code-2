@@ -22,6 +22,14 @@ data class CreatedProjectWorkspaceInfo(
     val projectDisplayPath: String
 )
 
+data class ImportedProjectWorkspaceInfo(
+    val projectId: String,
+    val projectName: String,
+    val projectDisplayPath: String,
+    val filesCopied: Int,
+    val alreadyInWorkspace: Boolean = false
+)
+
 enum class ToolOperationKind(
     val isMutating: Boolean,
     val defaultCategory: PermissionCategory
@@ -106,7 +114,10 @@ data class AgentExecutionContext(
     val questionAnswerer: (suspend (questionId: String, args: JsonObject) -> String)? = null,
     val projectCreator: (suspend (name: String, template: String?, description: String?) -> Result<CreatedProjectWorkspaceInfo>)? = null,
     val contextRefresher: (suspend (AgentExecutionContext) -> AgentExecutionContext)? = null,
-    val onAutoSwitchToolCallingMode: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null
+    val onAutoSwitchToolCallingMode: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null,
+    val projectImporter: (suspend (sourcePath: String, newName: String?, skipGitObjects: Boolean) -> Result<ImportedProjectWorkspaceInfo>)? = null,
+    val workspaceRootProvider: (() -> String)? = null,
+    val onToolPartialOutput: (suspend (executionId: String, outputText: String) -> Unit)? = null
 )
 
 interface AgentTool {
@@ -195,6 +206,11 @@ sealed interface AgentEvent {
     data class ToolStarted(val execution: ToolExecutionEntity) : AgentEvent
     data class ToolFinished(val execution: ToolExecutionEntity) : AgentEvent
     data class TextStreaming(val partialText: String, val assistantMessageId: String) : AgentEvent
+    data class ReasoningStreaming(
+        val partialReasoning: String,
+        val assistantMessageId: String,
+        val elapsedSeconds: Int
+    ) : AgentEvent
     data class FallbackNotice(val message: String) : AgentEvent
     data class UsageReported(val usage: TokenUsage) : AgentEvent
     data class RunFinished(val result: AgentRunResult) : AgentEvent

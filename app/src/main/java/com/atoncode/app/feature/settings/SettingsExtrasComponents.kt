@@ -2501,6 +2501,7 @@ fun AdvancedToolsSectionCard(
 fun StorageWorkspaceSectionCard(
     workspacePath: String,
     customSafUri: String,
+    isLimitedStorageMode: Boolean = false,
     onOpenStorage: () -> Unit
 ) {
     val atonColors = LocalAtonColors.current
@@ -2514,13 +2515,15 @@ fun StorageWorkspaceSectionCard(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, atonColors.subtleBorder)
         ) {
+            val basePath = workspacePath.ifBlank { "/storage/emulated/0/AtonCodeProjects" }
+            val subtitleText = when {
+                isLimitedStorageMode -> "Limited storage mode · $basePath"
+                customSafUri.isNotBlank() -> "$basePath + linked SAF folder"
+                else -> basePath
+            }
             SettingsItemRow(
                 title = "Storage & Workspace",
-                subtitle = if (customSafUri.isNotBlank()) {
-                    "App workspace + linked SAF folder"
-                } else {
-                    workspacePath.ifBlank { "Manage app workspace & SAF folders" }
-                },
+                subtitle = subtitleText,
                 icon = Icons.Rounded.Folder,
                 showDivider = false,
                 onClick = onOpenStorage,

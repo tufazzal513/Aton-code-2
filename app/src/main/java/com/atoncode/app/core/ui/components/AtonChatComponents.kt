@@ -129,142 +129,579 @@ fun GroupedToolExecutionsBlock(
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (executions.isEmpty()) return
 
-    val pendingQuestions = remember(executions) {
-        executions.filter { exec ->
-            (exec.toolName == "question" || exec.toolName == "ask_question") &&
-                exec.status != ToolExecutionStatus.COMPLETED.name &&
-                exec.resultText.isBlank()
-        }
-    }
-    val regularTools = remember(executions, pendingQuestions) {
-        val qIds = pendingQuestions.map { it.id }.toSet()
-        executions.filterNot { it.id in qIds }
+    val segments = remember(executions) {
+        com.atoncode.app.feature.chat.partitionTurnToolSegments(executions)
     }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (regularTools.size == 1) {
-            val single = regularTools.first()
-            ToolExecutionCard(
-                execution = single,
-                onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(single.id, answer) },
-                onOpenInTermux = onOpenInTermux,
-                onRerunTermuxCommand = onRerunTermuxCommand
-            )
-        } else if (regularTools.size > 1) {
-            val collapsedTools = if (isRunningGroup) regularTools.dropLast(1) else regularTools
-            val activeTrailing = if (isRunningGroup) regularTools.lastOrNull() else null
-            val anyFailed = collapsedTools.any {
-                it.status == ToolExecutionStatus.FAILED.name || !it.errorMessage.isNullOrBlank()
+        segments.forEachIndexed { segIdx, segment ->
+            when (segment) {
+                is com.atoncode.app.feature.chat.TurnToolSegment.CommandSegment -> {
+                    CommandExecutionCard(
+                        execution = segment.execution,
+                        onOpenInTermux = onOpenInTermux,
+                        onRerunTermuxCommand = onRerunTermuxCommand,
+                        onCopied = onCopied
+                    )
+                }
+                is com.atoncode.app.feature.chat.TurnToolSegment.QuestionSegment -> {
+                    val qExec = segment.execution
+                    val isWaiting = qExec.status != ToolExecutionStatus.COMPLETED.name &&
+                        qExec.resultText.isBlank()
+                    if (isWaiting && onAnswerQuestion != null) {
+                        val (prompt, options) = remember(qExec.argumentsJson) {
+                            parseQuestionArguments(qExec.argumentsJson)
+                        }
+                        QuestionCard(
+                            prompt = prompt,
+                            options = options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS),
+                            onSelectOption = { chosen -> onAnswerQuestion(qExec.id, chosen) },
+                            onSubmitCustomAnswer = { custom -> onAnswerQuestion(qExec.id, custom) },
+                            onSkip = { onAnswerQuestion(qExec.id, "The user dismissed the question.") }
+                        )
+                    } else {
+                        AnsweredQuestionSummaryRow(execution = qExec)
+                    }
+                }
+                is com.atoncode.app.feature.chat.TurnToolSegment.ToolGroupSegment -> {
+                    val isTrailingActive = isRunningGroup && segIdx == segments.lastIndex
+                    ToolGroupSegmentView(
+                        segment = segment,
+                        isRunningTrailingGroup = isTrailingActive,
+                        onAnswerQuestion = onAnswerQuestion,
+                        onOpenInTermux = onOpenInTermux,
+                        onRerunTermuxCommand = onRerunTermuxCommand,
+                        onCopied = onCopied
+                    )
+                }
             }
-            val anyTermuxFailed = collapsedTools.any {
-                it.toolName.startsWith("termux_", ignoreCase = true) &&
-                    (it.status == ToolExecutionStatus.FAILED.name || !it.errorMessage.isNullOrBlank())
-            }
-            var groupExpanded by remember(executions.size, anyTermuxFailed) {
-                mutableStateOf(anyTermuxFailed)
-            }
-            val atonColors = LocalAtonColors.current
+        }
+    }
+}
 
-            if (collapsedTools.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("grouped_tools_block")
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+@Composable
+private fun ToolGroupSegmentView(
+    segment: com.atoncode.app.feature.chat.TurnToolSegment.ToolGroupSegment,
+    isRunningTrailingGroup: Boolean,
+    onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
+    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onCopied: ((String) -> Unit)? = null
+) {
+    val items = segment.items
+    if (items.isEmpty()) return
+
+    if (items.size == 1 && items.first().repeatCount == 1) {
+        val single = items.first().primary
+        ToolExecutionCard(
+            execution = single,
+            repeatCount = 1,
+            onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(single.id, answer) },
+            onOpenInTermux = onOpenInTermux,
+            onRerunTermuxCommand = onRerunTermuxCommand,
+            onCopied = onCopied
+        )
+        return
+    }
+
+    val collapsedItems = if (isRunningTrailingGroup) items.dropLast(1) else items
+    val activeTrailing = if (isRunningTrailingGroup) items.lastOrNull() else null
+    val collapsedStepCount = collapsedItems.sumOf { it.repeatCount }
+    val firstKey = items.firstOrNull()?.stableKey.orEmpty()
+    val anyFailed = collapsedItems.any { item ->
+        item.primary.status == ToolExecutionStatus.FAILED.name || !item.primary.errorMessage.isNullOrBlank()
+    }
+    var groupExpanded by remember(firstKey) { mutableStateOf(false) }
+    var showAllRows by remember(firstKey) { mutableStateOf(false) }
+    val atonColors = LocalAtonColors.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (collapsedItems.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grouped_tools_block")
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { groupExpanded = !groupExpanded },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { groupExpanded = !groupExpanded },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = if (anyFailed) MaterialTheme.colorScheme.error else atonColors.success,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Worked on ${collapsedTools.size} step${if (collapsedTools.size == 1) "" else "s"}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                             Icon(
-                                imageVector = if (groupExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = if (groupExpanded) "Collapse steps" else "Expand steps",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = if (anyFailed) MaterialTheme.colorScheme.error else atonColors.success,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Worked on $collapsedStepCount step${if (collapsedStepCount == 1) "" else "s"}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Icon(
+                            imageVector = if (groupExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (groupExpanded) "Collapse steps" else "Expand steps",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
 
-                        AnimatedVisibility(visible = groupExpanded) {
-                            Column(
-                                modifier = Modifier.padding(top = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                collapsedTools.forEach { toolExec ->
-                                    ToolExecutionCard(
-                                        execution = toolExec,
-                                        onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
-                                        onOpenInTermux = onOpenInTermux,
-                                        onRerunTermuxCommand = onRerunTermuxCommand
+                    AnimatedVisibility(visible = groupExpanded) {
+                        val (visibleItems, totalItemsCount) = remember(collapsedItems, showAllRows) {
+                            com.atoncode.app.feature.chat.visibleRecentRows(collapsedItems, showAllRows)
+                        }
+                        Column(
+                            modifier = Modifier.padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (totalItemsCount > 0) {
+                                TextButton(
+                                    onClick = { showAllRows = true },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("show_all_tool_steps_button")
+                                ) {
+                                    Text(
+                                        text = "Show all $totalItemsCount",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
+                            }
+                            visibleItems.forEach { item ->
+                                ToolExecutionCard(
+                                    execution = item.primary,
+                                    repeatCount = item.repeatCount,
+                                    onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(item.primary.id, answer) },
+                                    onOpenInTermux = onOpenInTermux,
+                                    onRerunTermuxCommand = onRerunTermuxCommand,
+                                    onCopied = onCopied
+                                )
                             }
                         }
                     }
                 }
             }
-
-            if (activeTrailing != null) {
-                ToolExecutionCard(
-                    execution = activeTrailing,
-                    onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(activeTrailing.id, answer) },
-                    onOpenInTermux = onOpenInTermux,
-                    onRerunTermuxCommand = onRerunTermuxCommand
-                )
-            }
         }
 
-        pendingQuestions.forEach { qExec ->
+        if (activeTrailing != null) {
             ToolExecutionCard(
-                execution = qExec,
-                onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(qExec.id, answer) },
+                execution = activeTrailing.primary,
+                repeatCount = activeTrailing.repeatCount,
+                onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(activeTrailing.primary.id, answer) },
                 onOpenInTermux = onOpenInTermux,
-                onRerunTermuxCommand = onRerunTermuxCommand
+                onRerunTermuxCommand = onRerunTermuxCommand,
+                onCopied = onCopied
             )
         }
     }
 }
 
 @Composable
+private fun AnsweredQuestionSummaryRow(
+    execution: ToolExecutionEntity,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    val (prompt, _) = remember(execution.argumentsJson) {
+        parseQuestionArguments(execution.argumentsJson)
+    }
+    val answerPreview = remember(execution.resultText) {
+        execution.resultText.trim().lineSequence().firstOrNull()?.take(90)?.ifBlank { "Skipped" } ?: "Answered"
+    }
+    var expanded by remember(execution.id) { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, atonColors.subtleBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .testTag("answered_question_summary_${execution.id}")
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = atonColors.success,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Answered: $answerPreview",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = prompt,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = execution.resultText.ifBlank { "Dismissed" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CommandExecutionCard(
+    execution: ToolExecutionEntity,
+    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onCopied: ((String) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val clipboard = LocalClipboardManager.current
+    val atonColors = LocalAtonColors.current
+    val isInProgress = execution.status == ToolExecutionStatus.RUNNING_COMMAND.name ||
+        execution.status == ToolExecutionStatus.THINKING.name ||
+        execution.status == ToolExecutionStatus.WAITING_APPROVAL.name
+    val isSuccess = execution.status == ToolExecutionStatus.COMPLETED.name ||
+        (!isInProgress && execution.status != ToolExecutionStatus.FAILED.name && execution.errorMessage.isNullOrBlank())
+
+    var liveElapsedSec by remember(execution.id, isInProgress) {
+        mutableLongStateOf(((System.currentTimeMillis() - execution.createdAt).coerceAtLeast(0L)) / 1000L)
+    }
+    LaunchedEffect(execution.id, isInProgress) {
+        while (isInProgress) {
+            liveElapsedSec = ((System.currentTimeMillis() - execution.createdAt).coerceAtLeast(0L)) / 1000L
+            delay(1000L)
+        }
+    }
+
+    val commandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
+        if (execution.toolName.equals("termux_update_packages", ignoreCase = true)) {
+            "pkg upgrade -y" to execution.targetPath
+        } else {
+            parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
+        }
+    }
+    val commandText = commandInfo?.first ?: execution.summary.ifBlank { execution.toolName }
+    val workingDir = commandInfo?.second
+    val parsedExitCode = remember(execution.resultText) {
+        Regex("""Exit Code:\s*(-?\d+)""").find(execution.resultText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
+    val durationLabel = remember(isInProgress, liveElapsedSec, execution.durationMs) {
+        val dur = execution.durationMs ?: 0L
+        when {
+            isInProgress -> "${liveElapsedSec}s"
+            dur >= 1000L -> "${dur / 1000L}s"
+            dur > 0L -> "${dur}ms"
+            else -> null
+        }
+    }
+    val fullOutputText = remember(execution.resultText, execution.errorMessage) {
+        buildString {
+            if (execution.resultText.isNotBlank()) append(execution.resultText)
+            val err = execution.errorMessage?.trim().orEmpty()
+            if (err.isNotEmpty() && !execution.resultText.contains(err)) {
+                if (isNotEmpty()) append("\n\n")
+                append("[stderr]\n$err")
+            }
+        }
+    }
+    val (displayOutputText, _) = remember(fullOutputText) {
+        com.atoncode.app.feature.chat.truncateOutputForDisplay(fullOutputText)
+    }
+    val (parsedStdout, parsedStderr) = remember(displayOutputText) {
+        splitTermuxOutputStreams(displayOutputText)
+    }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(displayOutputText.length, isInProgress) {
+        if (isInProgress && scrollState.maxValue > 0) {
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
+
+    var commandExpanded by remember(execution.id) { mutableStateOf(false) }
+    var showFullDialog by remember(execution.id) { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("tool_execution_card_${execution.id}"),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+            else atonColors.subtleBorder
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { commandExpanded = !commandExpanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isInProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Text(
+                    text = if (execution.toolName.equals("termux_run", ignoreCase = true)) {
+                        "Ran in Termux"
+                    } else if (execution.toolName.equals("termux_update_packages", ignoreCase = true)) {
+                        "Updated Termux"
+                    } else {
+                        "Ran command"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = commandText,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (commandExpanded) 6 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (durationLabel != null) {
+                    Text(
+                        text = durationLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isInProgress) MaterialTheme.colorScheme.primary else atonColors.mutedText
+                    )
+                }
+                if (parsedExitCode != null) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (parsedExitCode == 0) atonColors.successContainer else MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = "Exit $parsedExitCode",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (parsedExitCode == 0) atonColors.success else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            if (displayOutputText.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = atonColors.codeSurface,
+                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(scrollState)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (parsedStdout != null || parsedStderr != null) {
+                            if (!parsedStdout.isNullOrBlank()) {
+                                Text(
+                                    text = parsedStdout,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            if (!parsedStderr.isNullOrBlank()) {
+                                Text(
+                                    text = "[stderr]\n$parsedStderr",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = displayOutputText,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    }
+                }
+            } else if (isInProgress) {
+                Text(
+                    text = "Streaming output…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = atonColors.mutedText
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(commandText))
+                        onCopied?.invoke("Command copied")
+                    },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("copy_command_${execution.id}")
+                ) {
+                    Text("Copy command", style = MaterialTheme.typography.labelSmall)
+                }
+                if (fullOutputText.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(fullOutputText))
+                            onCopied?.invoke("Output copied")
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("copy_output_${execution.id}")
+                    ) {
+                        Text("Copy output", style = MaterialTheme.typography.labelSmall)
+                    }
+                    TextButton(
+                        onClick = { showFullDialog = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("expand_output_${execution.id}")
+                    ) {
+                        Text("Expand", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if (!isInProgress && onRerunTermuxCommand != null && execution.toolName.startsWith("termux_")) {
+                    TextButton(
+                        onClick = { onRerunTermuxCommand(commandText, workingDir) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("rerun_termux_button_${execution.id}")
+                    ) {
+                        Text("Re-run", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if (onOpenInTermux != null && execution.toolName.startsWith("termux_")) {
+                    TextButton(
+                        onClick = { onOpenInTermux(commandText, workingDir) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("open_in_termux_button_${execution.id}")
+                    ) {
+                        Text("Termux", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFullDialog) {
+        AlertDialog(
+            onDismissRequest = { showFullDialog = false },
+            title = {
+                Text(
+                    text = commandText,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            text = {
+                Text(
+                    text = fullOutputText.ifBlank { "No output" },
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(fullOutputText))
+                        onCopied?.invoke("Output copied")
+                        showFullDialog = false
+                    }
+                ) { Text("Copy output") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFullDialog = false }) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
 fun ToolExecutionCard(
     execution: ToolExecutionEntity,
+    repeatCount: Int = 1,
     onAnswerQuestion: ((String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(execution.id) { mutableStateOf(false) }
     val isQuestionTool = execution.toolName == "question" || execution.toolName == "ask_question"
     val isCompleted = execution.status == ToolExecutionStatus.COMPLETED.name || execution.resultText.isNotBlank()
 
@@ -275,7 +712,7 @@ fun ToolExecutionCard(
         }
         QuestionCard(
             prompt = prompt,
-            options = options,
+            options = options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS),
             onSelectOption = { chosen -> onAnswerQuestion(chosen) },
             onSubmitCustomAnswer = { custom -> onAnswerQuestion(custom) },
             onSkip = { onAnswerQuestion("The user dismissed the question.") },
@@ -312,6 +749,9 @@ fun ToolExecutionCard(
     val formattedArgs = remember(execution.argumentsJson) {
         prettyPrintJsonOrRaw(execution.argumentsJson)
     }
+    val (displayResultText, _) = remember(execution.resultText) {
+        com.atoncode.app.feature.chat.truncateOutputForDisplay(execution.resultText)
+    }
     val shellCommandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
         if (execution.toolName.equals("termux_run", ignoreCase = true) ||
             execution.toolName.equals("termux_update_packages", ignoreCase = true) ||
@@ -330,21 +770,20 @@ fun ToolExecutionCard(
     val parsedExitCode = remember(execution.resultText) {
         Regex("""Exit Code:\s*(-?\d+)""").find(execution.resultText)?.groupValues?.getOrNull(1)?.toIntOrNull()
     }
-    val (parsedStdout, parsedStderr) = remember(execution.resultText) {
-        splitTermuxOutputStreams(execution.resultText)
+    val (parsedStdout, parsedStderr) = remember(displayResultText) {
+        splitTermuxOutputStreams(displayResultText)
     }
 
     val displayToolName = remember(execution.toolName) {
         formatToolDisplayName(execution.toolName)
     }
 
-    val targetOrSummary = remember(execution.targetPath, execution.summary, shellCommandInfo, execution.argumentsJson) {
-        when {
+    val targetOrSummary = remember(execution.targetPath, execution.summary, shellCommandInfo, execution.argumentsJson, repeatCount) {
+        val base = when {
             shellCommandInfo != null -> shellCommandInfo.first
-            !execution.targetPath.isNullOrBlank() -> execution.targetPath.substringAfterLast('/').ifBlank { execution.targetPath }
-            execution.summary.isNotBlank() && execution.summary != execution.toolName -> execution.summary
-            else -> extractCompactArgHint(execution.argumentsJson).orEmpty()
+            else -> com.atoncode.app.feature.chat.formatMergedToolTarget(execution)
         }
+        if (repeatCount > 1 && base.isNotBlank()) "$base x$repeatCount" else base
     }
 
     Surface(
@@ -513,7 +952,7 @@ fun ToolExecutionCard(
                                     .testTag("termux_tool_error_details_body_${execution.id}")
                             ) {
                                 Text(
-                                    text = execution.resultText.ifBlank {
+                                    text = displayResultText.ifBlank {
                                         execution.errorMessage ?: "No diagnostic details recorded."
                                     },
                                     fontFamily = JetBrainsMonoFontFamily,
@@ -634,7 +1073,7 @@ fun ToolExecutionCard(
                                 }
                             }
                         }
-                    } else if (execution.resultText.isNotBlank()) {
+                    } else if (displayResultText.isNotBlank()) {
                         Text(
                             text = "output",
                             style = MaterialTheme.typography.labelSmall,
@@ -647,7 +1086,7 @@ fun ToolExecutionCard(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = execution.resultText,
+                                text = displayResultText,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -715,9 +1154,10 @@ fun ToolExecutionCard(
 }
 
 /**
- * Interactive Question Card matching Screenshot 51:
- * Question prompt, selectable option pills, custom write-in field with Send button, and Skip button.
+ * Compact interactive Question Card:
+ * Question prompt, up to 3 option chips, compact text input + Send + Skip.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun QuestionCard(
     prompt: String,
@@ -729,53 +1169,60 @@ fun QuestionCard(
 ) {
     var customAnswer by remember { mutableStateOf("") }
     val atonColors = LocalAtonColors.current
+    val visibleOptions = remember(options) {
+        options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS)
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("interactive_question_card"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, atonColors.subtleBorder)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = prompt,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            // Selectable option pills
-            options.forEach { option ->
-                Surface(
-                    onClick = { onSelectOption(option) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("question_option_${option.take(15).lowercase().replace(" ", "_")}")
+            if (visibleOptions.isNotEmpty()) {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = option,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp, horizontal = 16.dp)
-                    )
+                    visibleOptions.forEach { option ->
+                        Surface(
+                            onClick = { onSelectOption(option) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .testTag("question_option_${option.take(15).lowercase().replace(" ", "_")}")
+                        ) {
+                            Text(
+                                text = option,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            // Custom write-in row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -786,17 +1233,17 @@ fun QuestionCard(
                     androidx.compose.foundation.text.BasicTextField(
                         value = customAnswer,
                         onValueChange = { customAnswer = it },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
                             .testTag("question_custom_input"),
                         decorationBox = { innerTextField ->
                             if (customAnswer.isEmpty()) {
                                 Text(
-                                    text = "Your answer…",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = "Custom answer…",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = atonColors.mutedText
                                 )
                             }
@@ -813,31 +1260,26 @@ fun QuestionCard(
                         }
                     },
                     enabled = customAnswer.isNotBlank(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(38.dp)
                         .testTag("question_send_button")
                 ) {
-                    Text("Send", style = MaterialTheme.typography.labelLarge)
+                    Text("Send", style = MaterialTheme.typography.labelMedium)
                 }
-            }
 
-            // Skip button
-            TextButton(
-                onClick = onSkip,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .testTag("question_skip_button")
-            ) {
-                Text(
-                    text = "Skip",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                TextButton(
+                    onClick = onSkip,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("question_skip_button")
+                ) {
+                    Text(
+                        text = "Skip",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
@@ -846,14 +1288,24 @@ fun QuestionCard(
 fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()) {
     "read_file" -> "Read"
     "read_file_range" -> "Read"
+    "read_multiple_files" -> "Read"
+    "get_file_metadata" -> "Inspected"
+    "analyze_file" -> "Analyzed"
+    "inspect_imports" -> "Inspected imports"
+    "find_references" -> "Searched refs"
+    "detect_possible_errors" -> "Checked"
     "write_file" -> "Edited"
     "create_file" -> "Created"
+    "create_directory" -> "Created folder"
     "replace_text" -> "Edited"
     "insert_text" -> "Edited"
     "delete_file" -> "Deleted"
     "rename_file" -> "Renamed"
     "list_directory" -> "Listed"
     "list_project_files" -> "Listed"
+    "list_dir_external" -> "Listed external"
+    "get_project_structure" -> "Mapped tree"
+    "get_project_info" -> "Project info"
     "search_project_files" -> "Searched"
     "find_text_in_files" -> "Searched"
     "terminal_run_command" -> "Ran command"
@@ -868,6 +1320,7 @@ fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()
     "termux_check_app_update" -> "Checked Termux update"
     "android_permission_help" -> "Permission help"
     "create_project" -> "Created project"
+    "import_project" -> "Imported project"
     else -> toolName
 }
 
@@ -877,7 +1330,7 @@ private fun extractCompactArgHint(raw: String): String? {
     return runCatching {
         val json = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
             ?: return@runCatching null
-        val keys = listOf("path", "filePath", "query", "pattern", "command", "url", "name")
+        val keys = listOf("path", "filePath", "source_path", "query", "pattern", "command", "url", "name")
         for (k in keys) {
             val v = (json[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
             if (!v.isNullOrBlank()) {

@@ -692,12 +692,10 @@ fun SettingsScreen(
 
             // 4b. STORAGE & WORKSPACE
             item {
-                val activeWorkspacePath = remember(uiState.projects) {
-                    uiState.projects.maxByOrNull { it.lastOpenedAt }?.displayPath.orEmpty()
-                }
                 StorageWorkspaceSectionCard(
-                    workspacePath = activeWorkspacePath,
+                    workspacePath = uiState.storageStatus.workspaceRootPath,
                     customSafUri = prefs.customSafWorkspaceUri,
+                    isLimitedStorageMode = uiState.storageStatus.isLimitedStorageMode,
                     onOpenStorage = onOpenStorage
                 )
             }

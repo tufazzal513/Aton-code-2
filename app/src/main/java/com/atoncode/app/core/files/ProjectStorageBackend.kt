@@ -76,19 +76,28 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
     private val canonicalRoot: File = rootDir.canonicalFile
 
     private fun resolveSafe(relativePath: String): File {
+        val attemptedAbs = if (relativePath.trim().isEmpty()) {
+            canonicalRoot.absolutePath
+        } else {
+            ProjectPathResolver.resolveAttemptedAbsolutePath(canonicalRoot.absolutePath, relativePath)
+        }
         val segments = PathSanitizer.sanitizeRelativePath(relativePath)
-            ?: throw SecurityException("Unsafe or invalid path: $relativePath")
+            ?: throw SecurityException(
+                "Blocked path '$attemptedAbs': outside active project sandbox ('${canonicalRoot.absolutePath}'). Use import_project to copy it into the workspace."
+            )
         var current = canonicalRoot
         for (segment in segments) {
             current = File(current, segment)
             if (Files.isSymbolicLink(current.toPath())) {
-                throw SecurityException("Symbolic links are not permitted: $relativePath")
+                throw SecurityException("Symbolic link blocked at '${current.absolutePath}': outside active project sandbox.")
             }
         }
         val normalizedPath = current.toPath().normalize()
         val rootPath = canonicalRoot.toPath().normalize()
         if (!normalizedPath.startsWith(rootPath)) {
-            throw SecurityException("Path escapes project directory: $relativePath")
+            throw SecurityException(
+                "Blocked path '${current.absolutePath}': outside active project sandbox ('${canonicalRoot.absolutePath}'). Use import_project to copy it into the workspace."
+            )
         }
         return current
     }
@@ -110,7 +119,9 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
 
     override suspend fun listFiles(relativePath: String, sortBy: FileSortOrder): Result<List<FileNode>> = runCatching {
         val dir = resolveSafe(relativePath)
-        require(dir.exists() && dir.isDirectory) { "Directory not found: $relativePath" }
+        if (!dir.exists()) error("Cannot list '${dir.absolutePath}': not found.")
+        if (!dir.isDirectory) error("Cannot list '${dir.absolutePath}': not a directory.")
+        if (!dir.canRead()) throw SecurityException("Cannot list '${dir.absolutePath}': permission denied.")
         val prefix = relativePath.trim('/').let { if (it.isEmpty()) "" else "$it/" }
         val children = dir.listFiles().orEmpty()
             .filterNot { Files.isSymbolicLink(it.toPath()) }
@@ -120,7 +131,9 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
 
     override suspend fun readFile(relativePath: String, maxBytes: Int): Result<FileReadResult> = runCatching {
         val file = resolveSafe(relativePath)
-        require(file.exists() && file.isFile) { "File not found: $relativePath" }
+        if (!file.exists()) error("Cannot read '${file.absolutePath}': not found.")
+        if (file.isDirectory) error("Cannot read '${file.absolutePath}': is a directory.")
+        if (!file.canRead()) throw SecurityException("Cannot read '${file.absolutePath}': permission denied.")
         val node = toNode(file, relativePath.trim('/'))
         if (file.length() > maxBytes) {
             return@runCatching FileReadResult(node = node, isTooLarge = true)
@@ -152,8 +165,12 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
 
     override suspend fun writeFile(relativePath: String, content: String): Result<Unit> = runCatching {
         val target = resolveSafe(relativePath)
-        val parent = target.parentFile ?: error("Missing parent directory")
-        if (!parent.exists()) parent.mkdirs()
+        if (target.exists() && target.isDirectory) error("Cannot write '${target.absolutePath}': is a directory.")
+        if (target.exists() && !target.canWrite()) throw SecurityException("Cannot write '${target.absolutePath}': permission denied.")
+        val parent = target.parentFile ?: error("Missing parent directory for '${target.absolutePath}'.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw SecurityException("Cannot create parent folder '${parent.absolutePath}': permission denied.")
+        }
         val tempFile = File.createTempFile(".aton_tmp_", ".tmp", parent)
         try {
             FileOutputStream(tempFile).use { out ->
@@ -180,29 +197,33 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
 
     override suspend fun createFile(relativePath: String, initialContent: String): Result<FileNode> = runCatching {
         val target = resolveSafe(relativePath)
-        require(!target.exists()) { "File already exists: $relativePath" }
-        target.parentFile?.mkdirs()
+        require(!target.exists()) { "Cannot create '${target.absolutePath}': file already exists." }
+        target.parentFile?.let { p ->
+            if (!p.exists() && !p.mkdirs()) {
+                throw SecurityException("Cannot create folder '${p.absolutePath}': permission denied.")
+            }
+        }
         writeFile(relativePath, initialContent).getOrThrow()
         toNode(target, relativePath.trim('/'))
     }
 
     override suspend fun createDirectory(relativePath: String): Result<FileNode> = runCatching {
         val target = resolveSafe(relativePath)
-        require(!target.exists()) { "Directory already exists: $relativePath" }
-        require(target.mkdirs()) { "Failed to create directory: $relativePath" }
+        require(!target.exists()) { "Cannot create '${target.absolutePath}': directory already exists." }
+        require(target.mkdirs()) { "Cannot create directory '${target.absolutePath}': mkdirs() failed / permission denied." }
         toNode(target, relativePath.trim('/'))
     }
 
     override suspend fun deleteFile(relativePath: String): Result<Unit> = runCatching {
         val segments = PathSanitizer.sanitizeRelativePath(relativePath)
-            ?: throw SecurityException("Invalid path: $relativePath")
-        require(segments.isNotEmpty()) { "Cannot delete project root" }
+            ?: throw SecurityException("Blocked path '$relativePath': outside active project sandbox ('${canonicalRoot.absolutePath}').")
+        require(segments.isNotEmpty()) { "Cannot delete project root '${canonicalRoot.absolutePath}'." }
         val target = resolveSafe(relativePath)
-        require(target.exists()) { "Entry does not exist: $relativePath" }
+        if (!target.exists()) error("Cannot delete '${target.absolutePath}': not found.")
         if (target.isDirectory) {
-            require(target.deleteRecursively()) { "Failed to delete directory: $relativePath" }
+            require(target.deleteRecursively()) { "Failed to delete '${target.absolutePath}': permission denied." }
         } else {
-            require(target.delete()) { "Failed to delete file: $relativePath" }
+            require(target.delete()) { "Failed to delete '${target.absolutePath}': permission denied." }
         }
     }
 
@@ -211,12 +232,12 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
             "Invalid target name: $newName"
         }
         val source = resolveSafe(relativePath)
-        require(source.exists()) { "Source does not exist: $relativePath" }
+        if (!source.exists()) error("Cannot rename '${source.absolutePath}': not found.")
         val parentRel = relativePath.trim('/').substringBeforeLast('/', "")
         val destRel = if (parentRel.isEmpty()) newName else "$parentRel/$newName"
         val dest = resolveSafe(destRel)
-        require(!dest.exists()) { "Destination already exists: $destRel" }
-        require(source.renameTo(dest)) { "Failed to rename $relativePath to $newName" }
+        require(!dest.exists()) { "Cannot rename to '${dest.absolutePath}': destination already exists." }
+        require(source.renameTo(dest)) { "Failed to rename '${source.absolutePath}' to '${dest.absolutePath}': permission denied." }
         toNode(dest, destRel)
     }
 
@@ -245,13 +266,14 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
 
     override suspend fun getFileInfo(relativePath: String): Result<FileNode> = runCatching {
         val target = resolveSafe(relativePath)
-        require(target.exists()) { "Entry not found: $relativePath" }
+        if (!target.exists()) error("Cannot inspect '${target.absolutePath}': not found.")
         toNode(target, relativePath.trim('/'))
     }
 
     override suspend fun getFileSize(relativePath: String): Result<Long> = runCatching {
         val target = resolveSafe(relativePath)
-        require(target.exists() && target.isFile) { "File not found: $relativePath" }
+        if (!target.exists()) error("Cannot read size of '${target.absolutePath}': not found.")
+        if (target.isDirectory) error("Cannot read size of '${target.absolutePath}': is a directory.")
         target.length()
     }
 }

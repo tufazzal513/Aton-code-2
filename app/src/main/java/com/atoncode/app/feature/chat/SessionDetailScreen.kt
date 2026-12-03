@@ -72,6 +72,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -724,6 +725,12 @@ fun SessionDetailScreen(
                             if (msg.id.isBlank()) true else seenIds.add(msg.id)
                         }
                     }
+                    var visibleMessageLimit by remember(session?.id) { mutableIntStateOf(60) }
+                    val displayedMessages = remember(distinctMessages, visibleMessageLimit) {
+                        if (distinctMessages.size <= visibleMessageLimit) distinctMessages
+                        else distinctMessages.takeLast(visibleMessageLimit)
+                    }
+                    val hiddenMessageCount = (distinctMessages.size - displayedMessages.size).coerceAtLeast(0)
                     val distinctTools = remember(uiState.toolExecutions) {
                         val seenIds = HashSet<String>(uiState.toolExecutions.size)
                         uiState.toolExecutions.filter { exec ->
@@ -764,8 +771,24 @@ fun SessionDetailScreen(
                             }
                         }
 
+                        if (hiddenMessageCount > 0) {
+                            item(key = "load_earlier_messages") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { visibleMessageLimit += 60 },
+                                        modifier = Modifier.testTag("load_earlier_messages_button")
+                                    ) {
+                                        Text("Load earlier ($hiddenMessageCount more)")
+                                    }
+                                }
+                            }
+                        }
+
                         itemsIndexed(
-                            items = distinctMessages,
+                            items = displayedMessages,
                             key = { index, msg -> msg.id.ifBlank { "msg_blank_$index" } }
                         ) { _, msg ->
                             val msgProvider = uiState.providers.firstOrNull { it.id == msg.providerId }
@@ -785,6 +808,7 @@ fun SessionDetailScreen(
                                 isStreamingActive = uiState.isStreaming,
                                 liveStreamingText = if (isLiveRow) uiState.streamingText else msg.content,
                                 liveReasoningText = if (isLiveRow) uiState.streamingReasoning else "",
+                                liveThinkingElapsedSeconds = if (isLiveRow) uiState.streamingThinkingSeconds else 0,
                                 streamingStartedAtMs = if (isLiveRow) uiState.streamingStartedAtMs else null,
                                 firstTokenAtMs = if (isLiveRow) uiState.firstTokenAtMs else null,
                                 streamingPrefixChars = if (isLiveRow) uiState.streamingPrefixLength else 0,
@@ -853,7 +877,8 @@ fun SessionDetailScreen(
                                     isRunningGroup = uiState.isStreaming,
                                     onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
                                     onOpenInTermux = onOpenInTermux,
-                                    onRerunTermuxCommand = viewModel::rerunTermuxCommand
+                                    onRerunTermuxCommand = viewModel::rerunTermuxCommand,
+                                    onCopied = { feedback -> viewModel.postFeedback(feedback) }
                                 )
                             }
                         }

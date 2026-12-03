@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -74,6 +77,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import java.net.URI
 import java.time.Instant
 import java.util.Locale
@@ -106,6 +110,7 @@ fun ChatMessageItem(
     isStreamingActive: Boolean,
     liveStreamingText: String = "",
     liveReasoningText: String = "",
+    liveThinkingElapsedSeconds: Int = 0,
     streamingStartedAtMs: Long? = null,
     firstTokenAtMs: Long? = null,
     streamingPrefixChars: Int = 0,
@@ -135,18 +140,33 @@ fun ChatMessageItem(
         extractThinkingAndCleanContent(rawDisplayContent)
     }
 
-    val reasoningToShow = if (isLiveBubble && liveReasoningText.isNotBlank()) {
-        liveReasoningText
-    } else {
-        extractedThinking
+    val parsedMetadata = remember(message.requestMetadataJson) {
+        runCatching {
+            val json = Json.parseToJsonElement(message.requestMetadataJson.orEmpty()) as? JsonObject
+            val notices = mutableListOf<String>()
+            val notice = (json?.get("fallbackNotice") as? JsonPrimitive)?.contentOrNull
+            if (!notice.isNullOrBlank()) notices.add(notice)
+            val arr = json?.get("fallbackNotices") as? JsonArray
+            arr?.forEach { (it as? JsonPrimitive)?.contentOrNull?.let { n -> notices.add(n) } }
+            val metaThinking = (json?.get("thinkingText") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            val metaThinkingSec = (json?.get("thinkingSeconds") as? JsonPrimitive)?.intOrNull ?: 0
+            Triple(notices.toList(), metaThinking, metaThinkingSec)
+        }.getOrDefault(Triple(emptyList(), "", 0))
     }
 
+    val reasoningToShow = when {
+        isLiveBubble && liveReasoningText.isNotBlank() -> liveReasoningText
+        extractedThinking.isNotBlank() -> extractedThinking
+        parsedMetadata.second.isNotBlank() -> parsedMetadata.second
+        else -> ""
+    }
+    val reasoningSeconds = if (isLiveBubble) liveThinkingElapsedSeconds else parsedMetadata.third
     val textToRender = if (extractedThinking.isNotBlank()) cleanContent else rawDisplayContent
 
     val clipboard = LocalClipboardManager.current
     val atonColors = LocalAtonColors.current
     var copiedMessage by remember { mutableStateOf(false) }
-    var showReasoning by remember { mutableStateOf(false) }
+    var userToggledReasoning by remember(message.id) { mutableStateOf<Boolean?>(null) }
     var showMessageMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(copiedMessage) {
@@ -156,17 +176,8 @@ fun ChatMessageItem(
         }
     }
 
-    val parsedFallbackNotices = remember(message.requestMetadataJson, fallbackNotices) {
-        val fromJson = runCatching {
-            val json = Json.parseToJsonElement(message.requestMetadataJson.orEmpty()) as? JsonObject
-            val list = mutableListOf<String>()
-            val notice = (json?.get("fallbackNotice") as? JsonPrimitive)?.contentOrNull
-            if (!notice.isNullOrBlank()) list.add(notice)
-            val arr = json?.get("fallbackNotices") as? JsonArray
-            arr?.forEach { (it as? JsonPrimitive)?.contentOrNull?.let { n -> list.add(n) } }
-            list
-        }.getOrDefault(emptyList())
-        (fallbackNotices + fromJson).distinct()
+    val parsedFallbackNotices = remember(parsedMetadata.first, fallbackNotices) {
+        (fallbackNotices + parsedMetadata.first).distinct()
     }
 
     val hasUsage = message.inputTokens != null || message.outputTokens != null || message.totalTokens != null
@@ -289,6 +300,19 @@ fun ChatMessageItem(
                     .testTag("chat_message_${message.id}"),
                 horizontalAlignment = Alignment.Start
             ) {
+                // Associated tools remain visible even if this assistant turn later failed
+                if (associatedTools.isNotEmpty()) {
+                    GroupedToolExecutionsBlock(
+                        executions = associatedTools,
+                        isRunningGroup = false,
+                        onAnswerQuestion = onAnswerQuestion,
+                        onOpenInTermux = onOpenInTermux,
+                        onRerunTermuxCommand = onRerunTermuxCommand,
+                        onCopied = onCopied
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
@@ -444,19 +468,29 @@ fun ChatMessageItem(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.Start
             ) {
-                // 1) Collapsible Thinking Block
+                // 1) Strictly single collapsible Thinking row per turn
                 if (reasoningToShow.isNotBlank()) {
+                    val isActivelyThinking = isLiveBubble && textToRender.isBlank() && associatedTools.isEmpty()
+                    val showReasoning = userToggledReasoning ?: isActivelyThinking
+                    val thinkingHeaderLabel = when {
+                        isActivelyThinking && reasoningSeconds > 0 -> "Thinking… ${reasoningSeconds}s"
+                        isActivelyThinking -> "Thinking…"
+                        reasoningSeconds > 0 -> "Thought for ${reasoningSeconds}s"
+                        else -> "Thought"
+                    }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, atonColors.subtleBorder),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("assistant_thinking_row_${message.id}")
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { showReasoning = !showReasoning },
+                                    .clickable { userToggledReasoning = !showReasoning },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -471,7 +505,7 @@ fun ChatMessageItem(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = "Thinking",
+                                        text = thinkingHeaderLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -488,36 +522,41 @@ fun ChatMessageItem(
                                     text = reasoningToShow,
                                     style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 200.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(top = 6.dp, bottom = 4.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                // 2) Body Content (Full-width Markdown, no bubble)
-                if (isLiveBubble && textToRender.isBlank()) {
-                    Text(
-                        text = "Thinking…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (textToRender.isNotBlank()) {
-                    MarkdownRenderer(
-                        markdown = textToRender,
-                        textColor = MaterialTheme.colorScheme.onBackground,
-                        onCodeCopied = onCopied
-                    )
-                }
-
-                // 3) Associated tool executions (grouped & collapsed by default when complete)
+                // 2) Tool executions (Grouped tools / Command cards / Questions) BEFORE final answer
                 if (associatedTools.isNotEmpty()) {
                     GroupedToolExecutionsBlock(
                         executions = associatedTools,
                         isRunningGroup = isLiveBubble,
                         onAnswerQuestion = onAnswerQuestion,
                         onOpenInTermux = onOpenInTermux,
-                        onRerunTermuxCommand = onRerunTermuxCommand
+                        onRerunTermuxCommand = onRerunTermuxCommand,
+                        onCopied = onCopied
+                    )
+                }
+
+                // 3) Answer Markdown (no duplicate Thinking placeholder if Thinking row or tools already shown)
+                if (textToRender.isNotBlank()) {
+                    MarkdownRenderer(
+                        markdown = textToRender,
+                        textColor = MaterialTheme.colorScheme.onBackground,
+                        onCodeCopied = onCopied
+                    )
+                } else if (isLiveBubble && reasoningToShow.isBlank() && associatedTools.isEmpty()) {
+                    Text(
+                        text = "Thinking…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 

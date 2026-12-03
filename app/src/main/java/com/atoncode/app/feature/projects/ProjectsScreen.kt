@@ -88,9 +88,11 @@ fun ProjectsScreen(
     var showSearch by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showImportMenu by remember { mutableStateOf(false) }
+    var showCopyImportDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<com.atoncode.app.core.database.ProjectEntity?>(null) }
     var removeTarget by remember { mutableStateOf<com.atoncode.app.core.database.ProjectEntity?>(null) }
     var zipExtractionProgress by remember { mutableStateOf<Int?>(null) }
+    var localImportProgress by remember { mutableStateOf<com.atoncode.app.core.files.CopyProjectProgress?>(null) }
     var deleteWithFiles by remember { mutableStateOf(false) }
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
 
@@ -162,7 +164,16 @@ fun ProjectsScreen(
                             onDismissRequest = { showImportMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Import Folder (SAF)") },
+                                text = { Text("Import project (Copy folder / .zip)") },
+                                leadingIcon = { Icon(Icons.Rounded.DriveFolderUpload, contentDescription = null) },
+                                onClick = {
+                                    showImportMenu = false
+                                    showCopyImportDialog = true
+                                },
+                                modifier = Modifier.testTag("projects_import_copy_menu_item")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Link External Folder (SAF)") },
                                 leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
                                 onClick = {
                                     showImportMenu = false
@@ -373,6 +384,126 @@ fun ProjectsScreen(
                 viewModel.createProject(name, desc, template, createReadme, customUri) { created ->
                     onOpenProjectBrowser(created.id)
                 }
+            }
+        )
+    }
+
+    if (showCopyImportDialog) {
+        var sourcePath by remember { mutableStateOf("") }
+        var customName by remember { mutableStateOf("") }
+        var skipGitObjects by remember { mutableStateOf(false) }
+
+        val folderPathPicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri != null) {
+                sourcePath = com.atoncode.app.core.files.ProjectPathResolver.formatTreeUriDisplayPath(uri)
+                if (customName.isBlank()) {
+                    customName = com.atoncode.app.core.files.ProjectPathResolver.extractFolderName(sourcePath)
+                }
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { if (localImportProgress == null) showCopyImportDialog = false },
+            title = { Text("Import project into workspace") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Copies a folder or .zip into ${uiState.workspaceRootPath} (skips build/, node_modules/, .gradle/).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SecondaryButton(
+                        text = "Pick Folder from Device",
+                        onClick = { folderPathPicker.launch(null) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sourcePath,
+                        onValueChange = { sourcePath = it },
+                        label = { Text("Source path or .zip file") },
+                        placeholder = { Text("/storage/emulated/0/Download/my-app") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("projects_import_source_path_input")
+                    )
+                    OutlinedTextField(
+                        value = customName,
+                        onValueChange = { customName = it },
+                        label = { Text("New project name (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { skipGitObjects = !skipGitObjects },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = skipGitObjects,
+                            onCheckedChange = { skipGitObjects = it }
+                        )
+                        Text("Skip .git/objects history", style = MaterialTheme.typography.bodySmall)
+                    }
+                    localImportProgress?.let { prog ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (prog.totalFilesEstimate > 0) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { (prog.filesProcessed.toFloat() / prog.totalFilesEstimate.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            Text(
+                                text = "Copied ${prog.filesProcessed} file(s)… ${prog.currentFile}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = localImportProgress == null,
+                    onClick = { showCopyImportDialog = false }
+                ) { Text("Cancel") }
+            },
+            confirmButton = {
+                PrimaryButton(
+                    text = "Import Project",
+                    enabled = sourcePath.isNotBlank() && localImportProgress == null,
+                    testTag = "projects_confirm_local_import_btn",
+                    onClick = {
+                        localImportProgress = com.atoncode.app.core.files.CopyProjectProgress(0, 0, sourcePath)
+                        viewModel.importProjectFromPath(
+                            sourcePath = sourcePath,
+                            newName = customName.takeIf { it.isNotBlank() },
+                            skipGitObjects = skipGitObjects,
+                            onProgress = { prog -> localImportProgress = prog },
+                            onImported = { imported, alreadyInWorkspace ->
+                                localImportProgress = null
+                                showCopyImportDialog = false
+                                if (alreadyInWorkspace) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("It is already in the workspace (${imported.displayPath})")
+                                    }
+                                }
+                                onOpenProjectBrowser(imported.id)
+                            },
+                            onError = { err ->
+                                localImportProgress = null
+                                scope.launch { snackbarHostState.showSnackbar(err) }
+                            }
+                        )
+                    }
+                )
             }
         )
     }

@@ -171,7 +171,22 @@ class AgentToolExecutor(
         onEvent(AgentEvent.ToolStarted(currentExec))
 
         var recordedDecision: PermissionDecision? = null
-        var effectiveContext = context.copy(currentExecutionId = executionId)
+        var lastPartialFlushMs = 0L
+        val partialOutputCallback: suspend (String, String) -> Unit = { execId, partialOut ->
+            if (execId == executionId) {
+                val now = System.currentTimeMillis()
+                if (now - lastPartialFlushMs >= 200L) {
+                    lastPartialFlushMs = now
+                    val sanitized = sanitizeTextForLog(partialOut).takeLast(4000)
+                    currentExec = currentExec.copy(resultText = sanitized)
+                    runCatching { store.upsertToolExecution(currentExec) }
+                }
+            }
+        }
+        var effectiveContext = context.copy(
+            currentExecutionId = executionId,
+            onToolPartialOutput = context.onToolPartialOutput ?: partialOutputCallback
+        )
 
         if (tool.operationKind == ToolOperationKind.COMMAND) {
             val rawCommand = (parsedArgs["command"] as? JsonPrimitive)?.content
@@ -308,7 +323,10 @@ class AgentToolExecutor(
                     store.upsertToolExecution(currentExec)
                     decision
                 }
-                effectiveContext = effectiveContext.copy(termuxApprovalRequester = bridgedTermuxRequester)
+                effectiveContext = effectiveContext.copy(
+                    termuxApprovalRequester = bridgedTermuxRequester,
+                    onToolPartialOutput = effectiveContext.onToolPartialOutput
+                )
             } else if (!isTermuxTool && effectiveContext.terminalApprovalRequester == null) {
                 val bridgedRequester: suspend (TerminalApprovalRequest) -> TerminalApprovalDecision = { termReq ->
                     val approvalId = termReq.approvalId
@@ -349,7 +367,10 @@ class AgentToolExecutor(
                         PermissionDecision.DENY -> TerminalApprovalDecision.REJECT
                     }
                 }
-                effectiveContext = context.copy(terminalApprovalRequester = bridgedRequester)
+                effectiveContext = effectiveContext.copy(
+                    terminalApprovalRequester = bridgedRequester,
+                    onToolPartialOutput = effectiveContext.onToolPartialOutput
+                )
             }
         } else if (tool.name == "question") {
             // Built-in interactive question tool executes directly via questionAnswerer
@@ -361,7 +382,8 @@ class AgentToolExecutor(
                 permissionMode = context.permissionMode,
                 projectId = context.projectId,
                 sessionApprovedCategories = sessionState.sessionApprovedCategories,
-                mutatedFilesInTaskCount = sessionState.modifiedFiles.size
+                mutatedFilesInTaskCount = sessionState.modifiedFiles.size,
+                projectDisplayPath = context.projectDisplayPath
             )
 
             if (eval.outcome == PermissionCheckOutcome.DENY) {

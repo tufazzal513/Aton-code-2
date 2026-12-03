@@ -178,6 +178,9 @@ class AgentLoopController(
         val assistantCreatedAt = System.currentTimeMillis()
         var assistantPersisted = false
 
+        val totalReasoningAccum = StringBuilder()
+        var cumulativeThinkingMs = 0L
+
         val attemptedKeyIds = mutableSetOf<String>()
         val fallbackNotices = mutableListOf<String>()
         val fallbackTargets: List<FallbackModelTarget> =
@@ -271,6 +274,22 @@ class AgentLoopController(
             }
         }
 
+        store.upsertMessage(
+            MessageEntity(
+                id = assistantMsgId,
+                sessionId = workingContext.sessionId,
+                role = "assistant",
+                content = "",
+                isError = false,
+                status = MessageStatus.STREAMING,
+                providerId = activeProvider.id,
+                modelId = activeModel,
+                createdAt = assistantCreatedAt
+            )
+        )
+        assistantPersisted = true
+        onEvent(AgentEvent.TextStreaming("", assistantMsgId))
+
         try {
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -314,6 +333,8 @@ class AgentLoopController(
                     )
 
                     val accumText = StringBuilder()
+                    val turnReasoning = StringBuilder()
+                    var turnThinkingStartMs: Long? = null
                     var completedText = ""
                     var turnToolCalls: List<ProviderToolCall> = emptyList()
                     var turnUsage: TokenUsage? = null
@@ -328,7 +349,28 @@ class AgentLoopController(
                                     onEvent(AgentEvent.TextStreaming(accumText.toString(), assistantMsgId))
                                 }
                             }
-                            is ChatStreamEvent.ReasoningDelta -> Unit
+                            is ChatStreamEvent.ReasoningDelta -> {
+                                if (ev.text.isNotEmpty()) {
+                                    if (turnThinkingStartMs == null) {
+                                        turnThinkingStartMs = System.currentTimeMillis()
+                                    }
+                                    turnReasoning.append(ev.text)
+                                    val combinedReasoning = if (totalReasoningAccum.isEmpty()) {
+                                        turnReasoning.toString()
+                                    } else {
+                                        "${totalReasoningAccum}\n\n$turnReasoning"
+                                    }
+                                    val currentTurnElapsed = System.currentTimeMillis() - (turnThinkingStartMs ?: System.currentTimeMillis())
+                                    val totalSec = ((cumulativeThinkingMs + currentTurnElapsed).coerceAtLeast(0L) / 1000L).toInt()
+                                    onEvent(
+                                        AgentEvent.ReasoningStreaming(
+                                            partialReasoning = combinedReasoning,
+                                            assistantMessageId = assistantMsgId,
+                                            elapsedSeconds = totalSec
+                                        )
+                                    )
+                                }
+                            }
                             is ChatStreamEvent.ToolCallDelta -> Unit
                             is ChatStreamEvent.Usage -> {
                                 turnUsage = ev.usage
@@ -344,6 +386,14 @@ class AgentLoopController(
                                 turnError = ev.error
                             }
                         }
+                    }
+
+                    turnThinkingStartMs?.let { startMs ->
+                        cumulativeThinkingMs += (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+                    }
+                    if (turnReasoning.isNotBlank()) {
+                        if (totalReasoningAccum.isNotEmpty()) totalReasoningAccum.append("\n\n")
+                        totalReasoningAccum.append(turnReasoning.toString().trim())
                     }
 
                     if (streamCompleted) {
@@ -472,7 +522,11 @@ class AgentLoopController(
                         }
                         return failWithMessage(
                             context, activeProvider.id, activeModel,
-                            err.message, err.type.name, iterations, totalToolCalls, onEvent, fallbackNotices
+                            err.message, err.type.name, iterations, totalToolCalls, onEvent, fallbackNotices,
+                            existingMessageId = if (assistantPersisted) assistantMsgId else null,
+                            existingCreatedAt = assistantCreatedAt,
+                            thinkingText = totalReasoningAccum.toString().trim().takeIf { it.isNotEmpty() },
+                            thinkingSeconds = (cumulativeThinkingMs / 1000L).toInt().takeIf { it > 0 }
                         )
                     }
                 }
@@ -518,7 +572,11 @@ class AgentLoopController(
                         return failWithMessage(
                             context, activeProvider.id, activeModel,
                             "${activeProvider.name} returned an empty response.",
-                            ProviderErrorType.ENDPOINT_ERROR.name, iterations, totalToolCalls, onEvent, fallbackNotices
+                            ProviderErrorType.ENDPOINT_ERROR.name, iterations, totalToolCalls, onEvent, fallbackNotices,
+                            existingMessageId = if (assistantPersisted) assistantMsgId else null,
+                            existingCreatedAt = assistantCreatedAt,
+                            thinkingText = totalReasoningAccum.toString().trim().takeIf { it.isNotEmpty() },
+                            thinkingSeconds = (cumulativeThinkingMs / 1000L).toInt().takeIf { it > 0 }
                         )
                     }
                     val finalMsg = MessageEntity(
@@ -533,7 +591,11 @@ class AgentLoopController(
                         inputTokens = totalUsage.inputTokens.takeIf { it > 0 },
                         outputTokens = totalUsage.outputTokens.takeIf { it > 0 },
                         totalTokens = totalUsage.totalTokens.takeIf { it > 0 },
-                        requestMetadataJson = buildFallbackMetadataJson(fallbackNotices),
+                        requestMetadataJson = buildAssistantMetadataJson(
+                            fallbackNotices = fallbackNotices,
+                            thinkingText = totalReasoningAccum.toString().trim().takeIf { it.isNotEmpty() },
+                            thinkingSeconds = (cumulativeThinkingMs / 1000L).toInt().takeIf { it > 0 }
+                        ),
                         createdAt = assistantCreatedAt
                     )
                     store.upsertMessage(finalMsg)
@@ -613,7 +675,11 @@ class AgentLoopController(
                                 inputTokens = totalUsage.inputTokens.takeIf { it > 0 },
                                 outputTokens = totalUsage.outputTokens.takeIf { it > 0 },
                                 totalTokens = totalUsage.totalTokens.takeIf { it > 0 },
-                                requestMetadataJson = buildFallbackMetadataJson(fallbackNotices),
+                                requestMetadataJson = buildAssistantMetadataJson(
+                                    fallbackNotices = fallbackNotices,
+                                    thinkingText = totalReasoningAccum.toString().trim().takeIf { it.isNotEmpty() },
+                                    thinkingSeconds = (cumulativeThinkingMs / 1000L).toInt().takeIf { it > 0 }
+                                ),
                                 createdAt = assistantCreatedAt
                             )
                         )
@@ -661,7 +727,7 @@ class AgentLoopController(
                         approvalRequester = approvalRequester
                     )
 
-                    if (result.isSuccess && result.toolName == "create_project") {
+                    if (result.isSuccess && (result.toolName == "create_project" || result.toolName == "import_project")) {
                         val refresher = workingContext.contextRefresher
                         if (refresher != null) {
                             workingContext = refresher.invoke(workingContext)
@@ -712,22 +778,24 @@ class AgentLoopController(
             }
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
-                if (!assistantPersisted) {
-                    store.upsertMessage(
-                        MessageEntity(
-                            id = assistantMsgId,
-                            sessionId = context.sessionId,
-                            role = "assistant",
-                            content = buildStopSummary(sessionState),
-                            isError = false,
-                            status = MessageStatus.STOPPED,
-                            providerId = activeProvider.id,
-                            modelId = activeModel,
-                            requestMetadataJson = buildFallbackMetadataJson(fallbackNotices),
-                            createdAt = assistantCreatedAt
-                        )
+                store.upsertMessage(
+                    MessageEntity(
+                        id = assistantMsgId,
+                        sessionId = context.sessionId,
+                        role = "assistant",
+                        content = buildStopSummary(sessionState),
+                        isError = false,
+                        status = MessageStatus.STOPPED,
+                        providerId = activeProvider.id,
+                        modelId = activeModel,
+                        requestMetadataJson = buildAssistantMetadataJson(
+                            fallbackNotices = fallbackNotices,
+                            thinkingText = totalReasoningAccum.toString().trim().takeIf { it.isNotEmpty() },
+                            thinkingSeconds = (cumulativeThinkingMs / 1000L).toInt().takeIf { it > 0 }
+                        ),
+                        createdAt = assistantCreatedAt
                     )
-                }
+                )
                 val cancelledResult = AgentRunResult(
                     status = AgentRunStatus.CANCELLED,
                     assistantMessageId = assistantMsgId,
@@ -780,10 +848,14 @@ class AgentLoopController(
         iterationsUsed: Int,
         toolCallsCount: Int,
         onEvent: suspend (AgentEvent) -> Unit,
-        fallbackNotices: List<String> = emptyList()
+        fallbackNotices: List<String> = emptyList(),
+        existingMessageId: String? = null,
+        existingCreatedAt: Long? = null,
+        thinkingText: String? = null,
+        thinkingSeconds: Int? = null
     ): AgentRunResult {
         val cleanError = ProviderErrorClassifier.sanitizeErrorString(errorMessage, "Request failed.")
-        val msgId = UUID.randomUUID().toString()
+        val msgId = existingMessageId ?: UUID.randomUUID().toString()
         store.upsertMessage(
             MessageEntity(
                 id = msgId,
@@ -796,7 +868,12 @@ class AgentLoopController(
                 modelId = modelId,
                 errorMessage = cleanError,
                 errorType = errorType,
-                requestMetadataJson = buildFallbackMetadataJson(fallbackNotices)
+                requestMetadataJson = buildAssistantMetadataJson(
+                    fallbackNotices = fallbackNotices,
+                    thinkingText = thinkingText,
+                    thinkingSeconds = thinkingSeconds
+                ),
+                createdAt = existingCreatedAt ?: System.currentTimeMillis()
             )
         )
         val failedResult = AgentRunResult(
@@ -811,10 +888,24 @@ class AgentLoopController(
         return failedResult
     }
 
-    private fun buildFallbackMetadataJson(fallbackNotices: List<String>): String? {
-        if (fallbackNotices.isEmpty()) return null
+    private fun buildAssistantMetadataJson(
+        fallbackNotices: List<String>,
+        thinkingText: String? = null,
+        thinkingSeconds: Int? = null
+    ): String? {
+        if (fallbackNotices.isEmpty() && thinkingText.isNullOrBlank() && (thinkingSeconds == null || thinkingSeconds <= 0)) {
+            return null
+        }
         return buildJsonObject {
-            put("fallbackNotices", JsonArray(fallbackNotices.map { JsonPrimitive(it) }))
+            if (fallbackNotices.isNotEmpty()) {
+                put("fallbackNotices", JsonArray(fallbackNotices.map { JsonPrimitive(it) }))
+            }
+            if (!thinkingText.isNullOrBlank()) {
+                put("thinkingText", thinkingText)
+            }
+            if (thinkingSeconds != null && thinkingSeconds > 0) {
+                put("thinkingSeconds", thinkingSeconds)
+            }
         }.toString()
     }
 

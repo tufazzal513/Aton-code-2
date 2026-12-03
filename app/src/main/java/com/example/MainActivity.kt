@@ -34,6 +34,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val appContainer = (application as AtonCodeApplication).container
+        lifecycleScope.launch {
+            appContainer.repository.refreshWorkspaceStorageStatus()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
