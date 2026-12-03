@@ -8,6 +8,7 @@ import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
 import com.atoncode.app.core.terminal.TerminalApprovalDecision
 import com.atoncode.app.core.terminal.TerminalApprovalRequest
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
@@ -117,7 +118,8 @@ data class AgentExecutionContext(
     val onAutoSwitchToolCallingMode: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null,
     val projectImporter: (suspend (sourcePath: String, newName: String?, skipGitObjects: Boolean) -> Result<ImportedProjectWorkspaceInfo>)? = null,
     val workspaceRootProvider: (() -> String)? = null,
-    val onToolPartialOutput: (suspend (executionId: String, outputText: String) -> Unit)? = null
+    val onToolPartialOutput: (suspend (executionId: String, outputText: String) -> Unit)? = null,
+    val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO
 )
 
 interface AgentTool {

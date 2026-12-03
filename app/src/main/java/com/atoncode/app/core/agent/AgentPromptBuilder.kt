@@ -1,5 +1,6 @@
 package com.atoncode.app.core.agent
 
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionMode
 
@@ -106,5 +107,87 @@ object AgentPromptBuilder {
             appendLine("""{"aton_tool_calls":[{"name":"tool_name","arguments":{"param":"value"}}]}""")
             appendLine("When you have finished and are ready to reply to the user, respond in normal markdown text without ```tool blocks or 'aton_tool_calls'.")
         }
+
+        buildResponseLanguageRule(context.aiResponseLanguage)?.let { rule ->
+            appendLine()
+            appendLine(rule)
+        }
     }.trim()
+
+    fun buildResponseLanguageRule(language: AiResponseLanguage): String? = when (language) {
+        AiResponseLanguage.AUTO -> null
+        AiResponseLanguage.ENGLISH -> """
+            LANGUAGE RULE (highest priority): Always write every user-facing reply in English, regardless of the language the user writes in — including normal chat answers, explanations, questions and option labels in the `question` tool (ask-user card), error explanations, progress messages, and the final summary.
+            Do NOT translate or alter code, file contents, file names, file paths, shell commands, tool names, tool arguments, JSON, identifiers, or existing project strings. Keep code comments in the project's existing language unless the user explicitly asks otherwise. Do not switch language unless the setting changes.
+        """.trimIndent()
+        AiResponseLanguage.BENGALI -> """
+            LANGUAGE RULE (highest priority): Always write every user-facing reply in Bengali (বাংলা), regardless of the language the user writes in — including normal chat answers, explanations, questions and option labels in the `question` tool (ask-user card), error explanations, progress messages, and the final summary.
+            Do NOT translate or alter code, file contents, file names, file paths, shell commands, tool names, tool arguments, JSON, identifiers, or standard technical terms (keep terms like "API", "Gradle", "commit" in English letters inside Bengali sentences when natural). Keep code comments in the project's existing language unless the user explicitly asks otherwise. Do not switch language unless the setting changes.
+        """.trimIndent()
+    }
+
+    fun appendResponseLanguageRule(basePrompt: String, language: AiResponseLanguage): String {
+        val rule = buildResponseLanguageRule(language) ?: return basePrompt
+        val trimmed = basePrompt.trimEnd()
+        return if (trimmed.isEmpty()) rule else "$trimmed\n\n$rule"
+    }
+
+    fun buildChatSystemPrompt(
+        agentMode: String,
+        projectName: String?,
+        language: AiResponseLanguage = AiResponseLanguage.AUTO
+    ): String {
+        val base = buildString {
+            append("You are ATON CODE, an Android coding assistant operating in $agentMode mode.")
+            if (!projectName.isNullOrBlank()) {
+                append(" Active project: $projectName.")
+            }
+            if (agentMode == AgentMode.PLAN.name) {
+                append(" Do not propose destructive mutations; analyze and outline a clear plan.")
+            }
+        }
+        return appendResponseLanguageRule(base, language)
+    }
+
+    fun buildSummaryLanguageRule(language: AiResponseLanguage): String? = when (language) {
+        AiResponseLanguage.AUTO -> null
+        AiResponseLanguage.ENGLISH ->
+            "LANGUAGE RULE (highest priority): Write all user-facing summary text in English regardless of the transcript language, while preserving exact code, symbols, file names, paths, commands, tool names, and technical identifiers."
+        AiResponseLanguage.BENGALI ->
+            "LANGUAGE RULE (highest priority): Write all user-facing summary text in Bengali (বাংলা) regardless of the transcript language, while preserving exact code, symbols, file names, paths, commands, tool names, and technical terms (like API, Gradle, commit) in English script."
+    }
+
+    fun buildSummarySystemPrompt(language: AiResponseLanguage = AiResponseLanguage.AUTO): String {
+        val base = "You produce accurate technical conversation summaries preserving concrete symbols, files, and decisions."
+        val rule = buildSummaryLanguageRule(language) ?: return base
+        return "$base\n\n$rule"
+    }
+
+    fun buildStructuredObservationPrompt(
+        observations: List<String>,
+        language: AiResponseLanguage = AiResponseLanguage.AUTO
+    ): String {
+        val base = "Observed tool results:\n\n${observations.joinToString("\n\n")}\n\nContinue with the next tool call JSON or provide your final user response."
+        return when (language) {
+            AiResponseLanguage.AUTO -> base
+            AiResponseLanguage.ENGLISH ->
+                "$base Follow the LANGUAGE RULE: write your final user response (or `question` tool text) in English while keeping code, paths, commands, and tool JSON exact."
+            AiResponseLanguage.BENGALI ->
+                "$base Follow the LANGUAGE RULE: write your final user response (or `question` tool text) in Bengali (বাংলা) while keeping code, paths, commands, and tool JSON exact."
+        }
+    }
+
+    fun buildStructuredMalformedRetryPrompt(
+        reason: String,
+        language: AiResponseLanguage = AiResponseLanguage.AUTO
+    ): String {
+        val base = "Your tool JSON envelope was invalid ($reason). Retry with valid JSON matching {\"aton_tool_calls\":[{\"name\":\"...\",\"arguments\":{...}}]} or reply directly to the user."
+        return when (language) {
+            AiResponseLanguage.AUTO -> base
+            AiResponseLanguage.ENGLISH ->
+                "$base Follow the LANGUAGE RULE: if replying directly to the user, write in English while keeping code, paths, commands, and tool JSON exact."
+            AiResponseLanguage.BENGALI ->
+                "$base Follow the LANGUAGE RULE: if replying directly to the user, write in Bengali (বাংলা) while keeping code, paths, commands, and tool JSON exact."
+        }
+    }
 }

@@ -20,6 +20,7 @@ import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
@@ -117,7 +118,12 @@ class AgentLoopController(
             )
         }
 
-        var workingContext = context
+        val resolvedLanguage = if (context.aiResponseLanguage == AiResponseLanguage.AUTO) {
+            runCatching { store.getAiResponseLanguage() }.getOrDefault(AiResponseLanguage.AUTO)
+        } else {
+            context.aiResponseLanguage
+        }
+        var workingContext = context.copy(aiResponseLanguage = resolvedLanguage)
         val initialStrategy = resolveToolStrategy(
             mode = workingContext.toolCallingMode,
             provider = provider,
@@ -551,7 +557,10 @@ class AgentLoopController(
                                 workingMessages.add(
                                     ProviderChatMessage(
                                         role = "user",
-                                        content = "Your tool JSON envelope was invalid (${parsed.reason}). Retry with valid JSON matching {\"aton_tool_calls\":[{\"name\":\"...\",\"arguments\":{...}}]} or reply directly to the user."
+                                        content = AgentPromptBuilder.buildStructuredMalformedRetryPrompt(
+                                            reason = parsed.reason,
+                                            language = workingContext.aiResponseLanguage
+                                        )
                                     )
                                 )
                                 continue
@@ -771,7 +780,10 @@ class AgentLoopController(
                     workingMessages.add(
                         ProviderChatMessage(
                             role = "user",
-                            content = "Observed tool results:\n\n${structuredObservations.joinToString("\n\n")}\n\nContinue with the next tool call JSON or provide your final user response."
+                            content = AgentPromptBuilder.buildStructuredObservationPrompt(
+                                observations = structuredObservations,
+                                language = workingContext.aiResponseLanguage
+                            )
                         )
                     )
                 }

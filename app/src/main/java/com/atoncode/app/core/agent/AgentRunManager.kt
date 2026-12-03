@@ -16,6 +16,7 @@ import com.atoncode.app.core.search.WebSearchRepository
 import com.atoncode.app.core.skills.SkillExecutionContext
 import com.atoncode.app.core.skills.SkillRepository
 import com.atoncode.app.core.terminal.TerminalEngine
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
@@ -61,6 +62,7 @@ class AgentRunManager(
     private val commandPrefsProvider: suspend () -> Pair<Boolean, Int> = { false to 60 },
     private val toolCallingModeProvider: suspend (providerId: String, modelId: String) -> ToolCallingMode = { _, _ -> ToolCallingMode.AUTO },
     private val onToolCallingModeAutoSwitched: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null,
+    private val aiResponseLanguageProvider: suspend () -> AiResponseLanguage = { AiResponseLanguage.AUTO },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     val toolRegistry = AgentToolRegistry(
@@ -288,6 +290,7 @@ class AgentRunManager(
         val resolvedToolCallingMode = runCatching {
             toolCallingModeProvider(session.providerId, resolvedModelForMode)
         }.getOrDefault(ToolCallingMode.AUTO)
+        val resolvedAiResponseLanguage = runCatching { aiResponseLanguageProvider() }.getOrDefault(AiResponseLanguage.AUTO)
 
         val execContext = AgentExecutionContext(
             sessionId = sessionId,
@@ -307,6 +310,7 @@ class AgentRunManager(
             autoApproveCommands = autoApproveCommands,
             termuxToolsEnabled = termuxAgentEnabled,
             toolCallingMode = resolvedToolCallingMode,
+            aiResponseLanguage = resolvedAiResponseLanguage,
             activeSkills = activeSkills,
             resolvedCommand = resolvedCommand,
             dynamicTools = dynamicTools,
@@ -356,6 +360,7 @@ class AgentRunManager(
                         prev.activeSkills
                     }
                 val refreshedTermuxEnabled = runCatching { termuxGateway?.currentPrefs()?.second ?: prev.termuxToolsEnabled }.getOrDefault(prev.termuxToolsEnabled)
+                val refreshedAiResponseLanguage = runCatching { aiResponseLanguageProvider() }.getOrDefault(prev.aiResponseLanguage)
                 prev.copy(
                     projectId = newProj?.id ?: newProjId,
                     projectName = newProj?.name ?: updatedSession?.projectName ?: prev.projectName,
@@ -363,6 +368,7 @@ class AgentRunManager(
                     projectDisplayPath = newProj?.displayPath ?: prev.projectDisplayPath,
                     storage = newStorage ?: prev.storage,
                     termuxToolsEnabled = refreshedTermuxEnabled,
+                    aiResponseLanguage = refreshedAiResponseLanguage,
                     activeSkills = newActiveSkills,
                     projectImporter = prev.projectImporter,
                     workspaceRootProvider = prev.workspaceRootProvider

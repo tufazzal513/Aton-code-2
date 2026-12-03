@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import com.atoncode.app.core.agent.AgentPromptBuilder
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import kotlinx.serialization.json.JsonArray
@@ -75,6 +77,7 @@ interface ChatStore {
     suspend fun getModelsForProvider(providerId: String): List<ModelEntity>
     suspend fun upsertProviderConnection(connection: ProviderConnectionEntity)
     suspend fun getFallbackOrder(): List<FallbackModelTarget> = emptyList()
+    suspend fun getAiResponseLanguage(): AiResponseLanguage = AiResponseLanguage.AUTO
 }
 
 class RoomChatStore(
@@ -105,6 +108,8 @@ class RoomChatStore(
         db.providerConnectionDao().upsert(connection)
     override suspend fun getFallbackOrder(): List<FallbackModelTarget> =
         preferencesRepository?.preferencesFlow?.first()?.fallbackOrder.orEmpty()
+    override suspend fun getAiResponseLanguage(): AiResponseLanguage =
+        preferencesRepository?.aiResponseLanguageFlow?.first() ?: AiResponseLanguage.AUTO
 }
 
 class ChatRepository(
@@ -327,6 +332,7 @@ class ChatRepository(
             temperature?.let { round(it * 100.0) / 100.0 }
         } else null
 
+        val responseLanguage = runCatching { store.getAiResponseLanguage() }.getOrDefault(AiResponseLanguage.AUTO)
         val response = adapter.completeChat(
             provider = provider,
             apiKey = rawKey,
@@ -338,7 +344,7 @@ class ChatRepository(
                         content = "Summarize the key technical decisions, file paths, constraints, and unresolved issues from this earlier conversation concisely:\n\n$transcript"
                     )
                 ),
-                systemPrompt = "You produce accurate technical conversation summaries preserving concrete symbols, files, and decisions.",
+                systemPrompt = AgentPromptBuilder.buildSummarySystemPrompt(responseLanguage),
                 stream = false,
                 temperature = effectiveTemperature,
                 maxTokens = effectiveMaxTokens
@@ -468,7 +474,8 @@ class ChatRepository(
             return@flow
         }
 
-        val systemPrompt = buildSystemPrompt(session)
+        val responseLanguage = runCatching { store.getAiResponseLanguage() }.getOrDefault(AiResponseLanguage.AUTO)
+        val systemPrompt = buildSystemPrompt(session, responseLanguage)
         val allMessages = store.getMessagesForSession(sessionId)
         val contextSourceMessages = if (continueTargetMessage != null) {
             val targetIdx = allMessages.indexOfFirst { it.id == continueTargetMessage.id }
@@ -1097,15 +1104,14 @@ class ChatRepository(
         )
     }
 
-    private fun buildSystemPrompt(session: SessionEntity): String = buildString {
-        append("You are ATON CODE, an Android coding assistant operating in ${session.agentMode} mode.")
-        if (!session.projectName.isNullOrBlank()) {
-            append(" Active project: ${session.projectName}.")
-        }
-        if (session.agentMode == AgentMode.PLAN.name) {
-            append(" Do not propose destructive mutations; analyze and outline a clear plan.")
-        }
-    }
+    private fun buildSystemPrompt(
+        session: SessionEntity,
+        language: AiResponseLanguage = AiResponseLanguage.AUTO
+    ): String = AgentPromptBuilder.buildChatSystemPrompt(
+        agentMode = session.agentMode,
+        projectName = session.projectName,
+        language = language
+    )
 
     private fun formatAttachmentSummary(attachments: List<ChatImageAttachment>): String? {
         if (attachments.isEmpty()) return null

@@ -758,7 +758,9 @@ fun SettingsScreen(
                     contextLimit = prefs.contextCompactionLimit,
                     onContextLimitChange = viewModel::setContextCompactionLimit,
                     contextStrategy = prefs.contextStrategy,
-                    onContextStrategyChange = viewModel::setContextStrategy
+                    onContextStrategyChange = viewModel::setContextStrategy,
+                    aiResponseLanguage = prefs.aiResponseLanguage,
+                    onAiResponseLanguageChange = viewModel::setAiResponseLanguage
                 )
             }
 

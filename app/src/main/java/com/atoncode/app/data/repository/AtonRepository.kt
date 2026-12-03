@@ -428,6 +428,10 @@ class AtonRepository(
         },
         onToolCallingModeAutoSwitched = { providerId, modelId, mode ->
             preferencesRepository?.setToolCallingMode(providerId, modelId, mode)
+        },
+        aiResponseLanguageProvider = {
+            preferencesRepository?.aiResponseLanguageFlow?.first()
+                ?: com.atoncode.app.data.preferences.AiResponseLanguage.AUTO
         }
     )
 

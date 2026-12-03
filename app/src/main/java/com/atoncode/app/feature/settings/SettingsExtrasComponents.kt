@@ -125,6 +125,7 @@ import com.atoncode.app.core.ui.components.TermuxAccessLevelSelector
 import com.atoncode.app.core.ui.components.TermuxUpdateCard
 import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
@@ -516,7 +517,9 @@ fun ReasoningEffortCard(
     contextLimit: Int = 12,
     onContextLimitChange: (Int) -> Unit = {},
     contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
-    onContextStrategyChange: (ContextStrategy) -> Unit = {}
+    onContextStrategyChange: (ContextStrategy) -> Unit = {},
+    aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
+    onAiResponseLanguageChange: (AiResponseLanguage) -> Unit = {}
 ) {
     val atonColors = LocalAtonColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -652,6 +655,26 @@ fun ReasoningEffortCard(
                     labelFor = { if (it == ContextStrategy.SLIDING_WINDOW) "Sliding" else "Token budget" },
                     onSelect = onContextStrategyChange,
                     testTagPrefix = "context_strategy"
+                )
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+                Text(
+                    text = "AI response language",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SegmentedPillSelector(
+                    options = AiResponseLanguage.entries,
+                    selectedOption = aiResponseLanguage,
+                    labelFor = { it.label },
+                    onSelect = onAiResponseLanguageChange,
+                    testTagPrefix = "ai_response_language"
+                )
+                Text(
+                    text = "Applies only to AI replies, questions, and summaries; app UI stays unchanged.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

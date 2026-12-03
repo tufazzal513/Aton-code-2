@@ -32,6 +32,24 @@ data class FallbackModelTarget(
     val modelId: String
 )
 
+enum class AiResponseLanguage(val code: String, val label: String) {
+    AUTO("auto", "Auto"),
+    ENGLISH("en", "English"),
+    BENGALI("bn", "বাংলা");
+
+    companion object {
+        fun fromStored(raw: String?): AiResponseLanguage {
+            val clean = raw?.trim()?.lowercase().orEmpty()
+            return when (clean) {
+                "en", "english" -> ENGLISH
+                "bn", "bengali", "bangla", "বাংলা" -> BENGALI
+                "auto", "" -> AUTO
+                else -> entries.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: AUTO
+            }
+        }
+    }
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val defaultAgentMode: AgentMode = AgentMode.BUILD,
@@ -79,7 +97,8 @@ data class UserPreferences(
     val githubClientId: String = "",
     val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap(),
     val storageOnboardingDismissed: Boolean = false,
-    val legacyMigrationDismissed: Boolean = false
+    val legacyMigrationDismissed: Boolean = false,
+    val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO
 )
 
 class UserPreferencesRepository internal constructor(
@@ -142,6 +161,7 @@ class UserPreferencesRepository internal constructor(
         val TOOL_CALLING_MODE_BY_MODEL_JSON = stringPreferencesKey("tool_calling_mode_by_model_json")
         val STORAGE_ONBOARDING_DISMISSED = booleanPreferencesKey("storage_onboarding_dismissed")
         val LEGACY_MIGRATION_DISMISSED = booleanPreferencesKey("legacy_migration_dismissed")
+        val AI_RESPONSE_LANGUAGE = stringPreferencesKey("ai_response_language")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -197,8 +217,13 @@ class UserPreferencesRepository internal constructor(
             githubClientId = prefs[Keys.GITHUB_CLIENT_ID] ?: "",
             toolCallingModeByModel = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON]),
             storageOnboardingDismissed = prefs[Keys.STORAGE_ONBOARDING_DISMISSED] ?: false,
-            legacyMigrationDismissed = prefs[Keys.LEGACY_MIGRATION_DISMISSED] ?: false
+            legacyMigrationDismissed = prefs[Keys.LEGACY_MIGRATION_DISMISSED] ?: false,
+            aiResponseLanguage = AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE])
         )
+    }
+
+    val aiResponseLanguageFlow: Flow<AiResponseLanguage> = dataStore.data.map { prefs ->
+        AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE])
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -415,6 +440,14 @@ class UserPreferencesRepository internal constructor(
             else -> "system"
         }
         dataStore.edit { it[Keys.APP_LANGUAGE] = normalized }
+    }
+
+    suspend fun setAiResponseLanguage(language: AiResponseLanguage) {
+        dataStore.edit { it[Keys.AI_RESPONSE_LANGUAGE] = language.code }
+    }
+
+    suspend fun setAiResponseLanguage(languageCode: String) {
+        setAiResponseLanguage(AiResponseLanguage.fromStored(languageCode))
     }
 
     suspend fun setLastModelForProvider(providerId: String, modelId: String) {

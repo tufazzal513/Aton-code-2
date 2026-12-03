@@ -27,6 +27,7 @@ import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.core.termux.TermuxCommandSpec
 import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.core.termux.TermuxReleaseCheckResult
+import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.data.preferences.UserPreferencesRepository
@@ -521,6 +522,10 @@ class SettingsViewModel(
 
     fun setContextStrategy(strategy: ContextStrategy) {
         viewModelScope.launch { preferencesRepository.setContextStrategy(strategy) }
+    }
+
+    fun setAiResponseLanguage(language: AiResponseLanguage) {
+        viewModelScope.launch { preferencesRepository.setAiResponseLanguage(language) }
     }
 
     fun setAutoKeyFallback(enabled: Boolean) {
