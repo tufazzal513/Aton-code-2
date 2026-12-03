@@ -566,4 +566,45 @@ class TermuxIntegrationTest {
         assertTrue(gateway.executedCommands.isEmpty())
         assertEquals(TermuxAccessLevel.READ_ONLY, gateway.accessLevel)
     }
+
+    @Test
+    fun termuxRunTool_treatsResultOkMinusOneWithExitZeroAsSuccess_andExposesStageErrorFixOnFailure() = runTest {
+        val gateway = FakeTermuxAgentGateway(accessLevel = TermuxAccessLevel.READ_WRITE)
+        val runTool = createTermuxTools(gateway).first { it.name == "termux_run" }
+
+        // 1. err = -1 (Activity.RESULT_OK), exitCode = 0 => success with stdout returned
+        gateway.nextRunResult = TermuxRunResult(
+            stdout = "aton_ok\nhello from termux\n",
+            stderr = "",
+            exitCode = 0,
+            internalErr = -1,
+            errorMessage = null
+        )
+        val okRes = runTool.execute(
+            buildJsonObject { put("command", "echo aton_ok && echo hello from termux") },
+            testContext(permissionMode = PermissionMode.FULL_PROJECT_ACCESS)
+        )
+        assertTrue("Expected termux_run success on err=-1, exitCode=0", okRes.isSuccess)
+        assertNull(okRes.errorMessage)
+        assertTrue(okRes.outputText.contains("hello from termux"))
+
+        // 2. Non-zero exit with err = -1 => failure formatted with Stage, Error, Fix, and [diagnostics]
+        gateway.nextRunResult = TermuxRunResult(
+            stdout = "",
+            stderr = "ModuleNotFoundError: No module named 'flask'",
+            exitCode = 1,
+            internalErr = -1,
+            errorMessage = null
+        )
+        val failRes = runTool.execute(
+            buildJsonObject { put("command", "python app.py") },
+            testContext(permissionMode = PermissionMode.FULL_PROJECT_ACCESS)
+        )
+        assertFalse(failRes.isSuccess)
+        val errMsg = failRes.errorMessage.orEmpty()
+        assertTrue(errMsg.contains("Stage:"))
+        assertTrue(errMsg.contains("Error:"))
+        assertTrue(errMsg.contains("Fix:"))
+        assertTrue(failRes.outputText.contains("[diagnostics]"))
+    }
 }

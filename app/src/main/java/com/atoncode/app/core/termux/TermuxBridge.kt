@@ -28,6 +28,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -44,6 +47,10 @@ class TermuxBridge(
     private val lastReadyTimestampMs = AtomicLong(0L)
     private val _lastSendDebug = MutableStateFlow(TermuxLastSendDebug())
     val lastSendDebug: StateFlow<TermuxLastSendDebug> = _lastSendDebug.asStateFlow()
+    private val _lastDiagnostics = MutableStateFlow<TermuxDiagnostics?>(null)
+    val lastDiagnostics: StateFlow<TermuxDiagnostics?> = _lastDiagnostics.asStateFlow()
+    private val _diagnosticsHistory = MutableStateFlow<List<TermuxDiagnostics>>(emptyList())
+    val diagnosticsHistory: StateFlow<List<TermuxDiagnostics>> = _diagnosticsHistory.asStateFlow()
     private val json = Json { ignoreUnknownKeys = true }
 
     fun currentLastSendDebug(): TermuxLastSendDebug = _lastSendDebug.value
@@ -52,16 +59,111 @@ class TermuxBridge(
         lastReadyTimestampMs.set(0L)
     }
 
+    private fun recordDiagnostics(diagnostics: TermuxDiagnostics) {
+        _lastDiagnostics.value = diagnostics
+        synchronized(_diagnosticsHistory) {
+            val updated = (listOf(diagnostics) + _diagnosticsHistory.value)
+                .take(TermuxOutputProcessor.MAX_DIAGNOSTIC_HISTORY)
+            _diagnosticsHistory.value = updated
+        }
+    }
+
+    private fun buildDiagnostics(
+        requestId: String,
+        command: String,
+        stage: TermuxCommandStage,
+        succeeded: Boolean,
+        sent: Boolean,
+        callbackReceived: Boolean,
+        elapsedMs: Long,
+        exitCode: Int? = null,
+        err: Int? = null,
+        errmsg: String? = null,
+        stdoutRaw: String = "",
+        stderrRaw: String = "",
+        spec: TermuxCommandSpec,
+        resolvedWorkDir: String,
+        throwable: Throwable? = null,
+        termuxVersion: String? = getTermuxPackageInfo()?.versionName,
+        permissionGranted: Boolean = hasRunCommandPermission()
+    ): TermuxDiagnostics {
+        val redactedCmd = TermuxOutputProcessor.redactSecrets(command)
+        val redactedArgs = spec.arguments.map { TermuxOutputProcessor.redactSecrets(it) }
+        val cleanErrmsg = TermuxOutputProcessor.cleanNullableMessage(errmsg)
+        val stdoutPrev = TermuxOutputProcessor.previewForDiagnostics(stdoutRaw)
+        val stderrPrev = TermuxOutputProcessor.previewForDiagnostics(stderrRaw)
+        val exClass = throwable?.let { it::class.java.simpleName.ifBlank { it::class.java.name } }
+        val exMsg = throwable?.message?.let { TermuxOutputProcessor.cleanNullableMessage(it) }
+        val stackTop5 = throwable?.stackTrace
+            ?.take(5)
+            ?.map { TermuxOutputProcessor.redactSecrets(it.toString()) }
+            .orEmpty()
+        val nowMs = System.currentTimeMillis()
+        val timeFmt = runCatching {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(nowMs))
+        }.getOrElse { nowMs.toString() }
+
+        val (meaning, fix) = TermuxOutputProcessor.diagnose(
+            command = redactedCmd,
+            stage = stage,
+            sent = sent,
+            callbackReceived = callbackReceived,
+            elapsedMs = elapsedMs,
+            exitCode = exitCode,
+            err = err,
+            errmsg = cleanErrmsg,
+            stdoutPreview = stdoutPrev,
+            stderrPreview = stderrPrev,
+            executablePath = spec.executablePath,
+            workDir = resolvedWorkDir,
+            exceptionClass = exClass,
+            exceptionMessage = exMsg,
+            runCommandPermissionGranted = permissionGranted
+        )
+
+        return TermuxDiagnostics(
+            timestampMs = nowMs,
+            formattedTime = timeFmt,
+            requestId = requestId,
+            command = redactedCmd,
+            stage = stage,
+            succeeded = succeeded,
+            exceptionClass = exClass,
+            exceptionMessage = exMsg,
+            stackTraceTop5 = stackTop5,
+            sent = sent,
+            callbackReceived = callbackReceived,
+            elapsedMs = elapsedMs,
+            exitCode = exitCode,
+            err = err,
+            errDescription = TermuxOutputProcessor.describeErrCode(err),
+            errmsg = cleanErrmsg,
+            stdoutPreview = stdoutPrev,
+            stderrPreview = stderrPrev,
+            intentComponent = "${spec.packageName}/${spec.serviceClassName}",
+            intentAction = spec.action,
+            executablePath = spec.executablePath,
+            arguments = redactedArgs,
+            workDir = resolvedWorkDir,
+            background = spec.background,
+            termuxVersion = termuxVersion,
+            runCommandPermissionGranted = permissionGranted,
+            androidApiLevel = Build.VERSION.SDK_INT,
+            deviceManufacturer = Build.MANUFACTURER.orEmpty(),
+            whatThisMeans = meaning,
+            suggestedFix = fix
+        )
+    }
+
     private fun formatSafeError(errorCode: Int?, rawMessage: String?, fallback: String): String {
-        val cleaned = rawMessage
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        val cleaned = TermuxOutputProcessor.cleanNullableMessage(rawMessage)
+        val hasErrCode = errorCode != null && !TermuxOutputProcessor.isInternalErrOk(errorCode)
         return when {
-            errorCode != null && errorCode != 0 && cleaned != null -> {
+            hasErrCode && cleaned != null -> {
                 if (cleaned.contains("error code", ignoreCase = true)) cleaned
-                else "Error code $errorCode: $cleaned"
+                else "Error code $errorCode (${TermuxOutputProcessor.describeErrCode(errorCode)}): $cleaned"
             }
-            errorCode != null && errorCode != 0 -> "Error code $errorCode: $fallback"
+            hasErrCode -> "Error code $errorCode (${TermuxOutputProcessor.describeErrCode(errorCode)}): $fallback"
             cleaned != null -> cleaned
             else -> fallback
         }
@@ -132,9 +234,12 @@ class TermuxBridge(
                 status = TermuxStatus.NOT_INSTALLED,
                 diagnosisStep = TermuxDiagnosisStep.INSTALL_TERMUX,
                 detailMessage = "Termux is not installed. Install it from F-Droid or GitHub Releases (never Google Play Store).",
+                isExternalAppsDisabled = false,
                 hasAllFilesAccess = allFiles,
                 checkedWorkDir = normalizedCheckedWorkDir,
-                lastSendDebug = _lastSendDebug.value
+                lastSendDebug = _lastSendDebug.value,
+                lastDiagnostics = _lastDiagnostics.value,
+                diagnosticsHistory = _diagnosticsHistory.value
             )
         }
 
@@ -168,9 +273,12 @@ class TermuxBridge(
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
                 detailMessage = "Permission com.termux.permission.RUN_COMMAND is not granted to ATON CODE.",
+                isExternalAppsDisabled = false,
                 hasAllFilesAccess = allFiles,
                 checkedWorkDir = normalizedCheckedWorkDir,
-                lastSendDebug = _lastSendDebug.value
+                lastSendDebug = _lastSendDebug.value,
+                lastDiagnostics = _lastDiagnostics.value,
+                diagnosticsHistory = _diagnosticsHistory.value
             )
         }
 
@@ -186,9 +294,12 @@ class TermuxBridge(
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
                 detailMessage = if (cachedReady) "Connected (verified in this session)." else "Tap Test connection to verify Termux RUN_COMMAND.",
+                isExternalAppsDisabled = false,
                 hasAllFilesAccess = allFiles,
                 checkedWorkDir = normalizedCheckedWorkDir,
-                lastSendDebug = _lastSendDebug.value
+                lastSendDebug = _lastSendDebug.value,
+                lastDiagnostics = _lastDiagnostics.value,
+                diagnosticsHistory = _diagnosticsHistory.value
             )
         }
 
@@ -203,14 +314,24 @@ class TermuxBridge(
         if (probeOutcome.isFailure) {
             lastReadyTimestampMs.set(0L)
             val err = probeOutcome.exceptionOrNull()
-            val kind = (err as? TermuxException)?.kind
+            val tex = err as? TermuxException
+            val kind = tex?.kind
+            val diag = tex?.diagnostics ?: _lastDiagnostics.value
+            val msgLower = listOfNotNull(err?.message, diag?.errmsg, diag?.exceptionMessage)
+                .joinToString(" ")
+                .lowercase()
+            val extAppsConfirmed = kind == TermuxException.Kind.EXTERNAL_APPS_OFF ||
+                "allow-external-apps" in msgLower ||
+                "external app" in msgLower ||
+                "termux.properties" in msgLower ||
+                (kind == TermuxException.Kind.PERMISSION_MISSING && hasRunCommandPermission())
             val step = when (kind) {
                 TermuxException.Kind.PERMISSION_MISSING -> TermuxDiagnosisStep.GRANT_PERMISSION
                 TermuxException.Kind.NEVER_OPENED, TermuxException.Kind.TIMEOUT, TermuxException.Kind.TERMUX_CRASHED ->
                     TermuxDiagnosisStep.OPEN_TERMUX_ONCE
                 else -> TermuxDiagnosisStep.ALLOW_EXTERNAL_APPS
             }
-            val mappedStatus = if (kind == TermuxException.Kind.PERMISSION_MISSING) {
+            val mappedStatus = if (kind == TermuxException.Kind.PERMISSION_MISSING && !hasRunCommandPermission()) {
                 TermuxStatus.INSTALLED_NO_PERMISSION
             } else {
                 TermuxStatus.INSTALLED_NOT_ALLOWED
@@ -224,30 +345,35 @@ class TermuxBridge(
                 installSource = source,
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
-                detailMessage = formatSafeError(null, err?.message, "Termux test command timed out or failed."),
+                detailMessage = diag?.whatThisMeans
+                    ?: formatSafeError(null, err?.message, "Termux test command timed out or failed."),
+                isExternalAppsDisabled = extAppsConfirmed,
                 hasAllFilesAccess = allFiles,
                 checkedWorkDir = normalizedCheckedWorkDir,
-                lastSendDebug = _lastSendDebug.value
+                lastSendDebug = _lastSendDebug.value,
+                lastDiagnostics = diag,
+                diagnosticsHistory = _diagnosticsHistory.value
             )
         }
 
         val probeRes = probeOutcome.getOrThrow()
-        val probeFailed = probeRes.internalErr != 0 ||
-            (probeRes.exitCode != null && probeRes.exitCode != 0) ||
-            !probeRes.stdout.contains("aton_ok")
-        if (probeFailed) {
+        val probeSucceeded = probeRes.isSuccess && probeRes.stdout.contains("aton_ok")
+        if (!probeSucceeded) {
             lastReadyTimestampMs.set(0L)
-            val errCode = probeRes.internalErr.takeIf { it != 0 } ?: probeRes.exitCode
+            val errCode = probeRes.internalErr.takeIf { !TermuxOutputProcessor.isInternalErrOk(it) }
+                ?: probeRes.exitCode?.takeIf { it != 0 }
             val failKind = TermuxOutputProcessor.classifyCommandFailure(
                 internalErr = probeRes.internalErr,
                 errmsg = probeRes.errorMessage ?: probeRes.stderr,
                 timedOut = false
             )
+            val isExtApps = failKind == TermuxException.Kind.EXTERNAL_APPS_OFF
             val step = when (failKind) {
                 TermuxException.Kind.NEVER_OPENED -> TermuxDiagnosisStep.OPEN_TERMUX_ONCE
                 TermuxException.Kind.PERMISSION_MISSING -> TermuxDiagnosisStep.GRANT_PERMISSION
                 else -> TermuxDiagnosisStep.ALLOW_EXTERNAL_APPS
             }
+            val diag = probeRes.diagnostics ?: _lastDiagnostics.value
             val rawErr = probeRes.errorMessage
                 ?: probeRes.stderr.takeIf { it.isNotBlank() }
                 ?: probeRes.stdout.takeIf { it.isNotBlank() }
@@ -264,15 +390,18 @@ class TermuxBridge(
                 installSource = source,
                 playStoreWarning = playStoreWarn,
                 sourceNote = sourceNote,
-                detailMessage = formatSafeError(
+                detailMessage = diag?.whatThisMeans ?: formatSafeError(
                     errorCode = errCode,
                     rawMessage = rawErr,
-                    fallback = "Termux external apps access is disabled (allow-external-apps = true not active)."
+                    fallback = "Termux test probe did not return 'aton_ok'."
                 ),
                 errorCode = errCode,
+                isExternalAppsDisabled = isExtApps,
                 hasAllFilesAccess = allFiles,
                 checkedWorkDir = normalizedCheckedWorkDir,
-                lastSendDebug = _lastSendDebug.value
+                lastSendDebug = _lastSendDebug.value,
+                lastDiagnostics = diag,
+                diagnosticsHistory = _diagnosticsHistory.value
             )
         }
 
@@ -301,7 +430,7 @@ class TermuxBridge(
                 timeoutSec = 10,
                 recordDebug = false
             ).getOrNull()
-            if (dirCheck == null || dirCheck.exitCode != 0 || dirCheck.internalErr != 0) {
+            if (dirCheck == null || !dirCheck.isSuccess) {
                 storageNeedsSetup = true
             }
         }
@@ -328,12 +457,15 @@ class TermuxBridge(
             } else {
                 "Connected (echo aton_ok passed · ${pythonLine})."
             },
+            isExternalAppsDisabled = false,
             hasAllFilesAccess = allFiles,
             storageNeedsSetup = storageNeedsSetup,
             checkedWorkDir = normalizedCheckedWorkDir,
             pythonAvailable = pythonAvailable,
             pythonVersion = pythonLine,
-            lastSendDebug = _lastSendDebug.value
+            lastSendDebug = _lastSendDebug.value,
+            lastDiagnostics = probeRes.diagnostics ?: _lastDiagnostics.value,
+            diagnosticsHistory = _diagnosticsHistory.value
         )
     }
 
@@ -343,20 +475,63 @@ class TermuxBridge(
         background: Boolean = true,
         timeoutSec: Int = DEFAULT_AGENT_TIMEOUT_SEC
     ): TermuxRunResult = withContext(Dispatchers.IO) {
+        val rawSpec = TermuxCommandSpec.forShellCommand(command, workDir, background)
         if (!isInstalled()) {
-            throw TermuxException(
-                TermuxException.Kind.NOT_INSTALLED,
-                "Termux is not installed. Install Termux from F-Droid or GitHub Releases."
+            val msg = "Termux is not installed. Install Termux from F-Droid or GitHub Releases."
+            val ex = TermuxException(TermuxException.Kind.NOT_INSTALLED, msg)
+            val diag = buildDiagnostics(
+                requestId = UUID.randomUUID().toString(),
+                command = command,
+                stage = TermuxCommandStage.BUILD_INTENT,
+                succeeded = false,
+                sent = false,
+                callbackReceived = false,
+                elapsedMs = 0L,
+                spec = rawSpec,
+                resolvedWorkDir = workDir.orEmpty(),
+                throwable = ex
             )
+            recordDiagnostics(diag)
+            throw TermuxException(TermuxException.Kind.NOT_INSTALLED, msg, diagnostics = diag)
         }
         if (!hasRunCommandPermission()) {
-            throw TermuxException(
-                TermuxException.Kind.PERMISSION_MISSING,
-                "Missing com.termux.permission.RUN_COMMAND permission. Connect Termux to grant it."
+            val msg = "Missing com.termux.permission.RUN_COMMAND permission. Connect Termux to grant it."
+            val ex = TermuxException(TermuxException.Kind.PERMISSION_MISSING, msg)
+            val diag = buildDiagnostics(
+                requestId = UUID.randomUUID().toString(),
+                command = command,
+                stage = TermuxCommandStage.SEND,
+                succeeded = false,
+                sent = false,
+                callbackReceived = false,
+                elapsedMs = 0L,
+                spec = rawSpec,
+                resolvedWorkDir = workDir.orEmpty(),
+                throwable = ex,
+                permissionGranted = false
             )
+            recordDiagnostics(diag)
+            throw TermuxException(TermuxException.Kind.PERMISSION_MISSING, msg, diagnostics = diag)
         }
 
-        val effectiveWorkDir = resolveUsableWorkDir(workDir)
+        val effectiveWorkDir = try {
+            resolveUsableWorkDir(workDir)
+        } catch (te: TermuxException) {
+            val diag = buildDiagnostics(
+                requestId = UUID.randomUUID().toString(),
+                command = command,
+                stage = TermuxCommandStage.BUILD_INTENT,
+                succeeded = false,
+                sent = false,
+                callbackReceived = false,
+                elapsedMs = 0L,
+                spec = rawSpec,
+                resolvedWorkDir = workDir.orEmpty(),
+                throwable = te
+            )
+            recordDiagnostics(diag)
+            throw TermuxException(te.kind, te.message, te, diag)
+        }
         val now = System.currentTimeMillis()
         val staleMs = 10 * 60 * 1000L
         if (lastReadyTimestampMs.get() == 0L || (now - lastReadyTimestampMs.get()) > staleMs) {
@@ -368,7 +543,7 @@ class TermuxBridge(
                 timeoutSec = TEST_CONNECTION_TIMEOUT_SEC,
                 recordDebug = false
             ).onSuccess { res ->
-                if (res.internalErr == 0 && (res.exitCode == null || res.exitCode == 0) && res.stdout.contains("aton_ok")) {
+                if (res.isSuccess && res.stdout.contains("aton_ok")) {
                     lastReadyTimestampMs.set(System.currentTimeMillis())
                 }
             }
@@ -405,28 +580,34 @@ class TermuxBridge(
             throw (err as? TermuxException ?: TermuxException(
                 TermuxException.Kind.EXECUTION_FAILED,
                 formatSafeError(null, err.message, "Failed to communicate with Termux."),
-                err
+                err,
+                diagnostics = _lastDiagnostics.value
             ))
         }
 
-        if (result.internalErr != 0) {
+        if (!TermuxOutputProcessor.isInternalErrOk(result.internalErr) || !result.errorMessage.isNullOrBlank()) {
             val kind = TermuxOutputProcessor.classifyCommandFailure(
                 internalErr = result.internalErr,
                 errmsg = result.errorMessage,
                 timedOut = false
             )
+            val errPrefix = if (!TermuxOutputProcessor.isInternalErrOk(result.internalErr)) {
+                "Error code ${result.internalErr} (${TermuxOutputProcessor.describeErrCode(result.internalErr)}): "
+            } else {
+                ""
+            }
             val clearMsg = when (kind) {
                 TermuxException.Kind.EXTERNAL_APPS_OFF ->
-                    "Error code ${result.internalErr}: Termux allow-external-apps is disabled. Add 'allow-external-apps = true' to ~/.termux/termux.properties and restart Termux."
+                    "${errPrefix}Termux allow-external-apps is disabled. Add 'allow-external-apps = true' to ~/.termux/termux.properties and restart Termux."
                 TermuxException.Kind.NEVER_OPENED ->
-                    "Error code ${result.internalErr}: Termux has not finished initializing yet. Open Termux once until the prompt (~$) appears."
+                    "${errPrefix}Termux executable not found or not initialized yet. Open Termux once until the prompt (~$) appears."
                 TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE ->
-                    "Error code ${result.internalErr}: Termux cannot access working directory '${effectiveWorkDir ?: workDir}'. Run termux-setup-storage in Termux if the project is in shared storage."
+                    "${errPrefix}Termux cannot access working directory '${effectiveWorkDir ?: workDir}'. Run termux-setup-storage in Termux if the project is in shared storage."
                 TermuxException.Kind.PERMISSION_MISSING ->
-                    "Error code ${result.internalErr}: Termux RUN_COMMAND permission is missing."
+                    "${errPrefix}Termux RUN_COMMAND permission is missing."
                 else -> formatSafeError(result.internalErr, result.errorMessage, "Termux returned an execution error.")
             }
-            throw TermuxException(kind, clearMsg)
+            throw TermuxException(kind, clearMsg, diagnostics = result.diagnostics)
         }
 
         lastReadyTimestampMs.set(System.currentTimeMillis())
@@ -439,7 +620,7 @@ class TermuxBridge(
             return ex.kind == TermuxException.Kind.TIMEOUT || ex.kind == TermuxException.Kind.TERMUX_CRASHED
         }
         val res = attempt.getOrNull() ?: return false
-        if (res.internalErr != 0) {
+        if (!TermuxOutputProcessor.isInternalErrOk(res.internalErr)) {
             val kind = TermuxOutputProcessor.classifyCommandFailure(res.internalErr, res.errorMessage, timedOut = false)
             return kind == TermuxException.Kind.EXECUTION_FAILED || kind == TermuxException.Kind.TERMUX_CRASHED
         }
@@ -480,48 +661,81 @@ class TermuxBridge(
         timeoutSec: Int,
         recordDebug: Boolean = true
     ): Result<TermuxRunResult> {
+        val startedMs = System.currentTimeMillis()
         val spec = TermuxCommandSpec.forShellCommand(
             command = command,
             workDir = workDir,
             background = background
         )
-        val cmdPreview = command.trim().take(60)
+        val resolvedWorkDir = spec.workDir ?: TermuxCommandSpec.TERMUX_HOME_PATH
+        val cmdPreview = TermuxOutputProcessor.redactSecrets(command.trim()).take(60)
         val executionId = UUID.randomUUID().toString()
         val deferred = TermuxResultService.registerPending(executionId)
+        var currentStage = TermuxCommandStage.BUILD_INTENT
 
         return try {
-            val resultServiceIntent = Intent(context, TermuxResultService::class.java).apply {
-                component = ComponentName(context, TermuxResultService::class.java)
-                action = "${TermuxResultService.ACTION_RESULT_PREFIX}$executionId"
-                data = Uri.fromParts("aton-termux", executionId, null)
-                putExtra(TermuxResultService.EXTRA_EXECUTION_ID, executionId)
-            }
-            val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-            val requestCode = requestCodeCounter.incrementAndGet()
-            val pendingIntent = PendingIntent.getService(
-                context,
-                requestCode,
-                resultServiceIntent,
-                piFlags
-            )
-
-            val resolvedWorkDir = spec.workDir ?: TermuxCommandSpec.TERMUX_HOME_PATH
-            val serviceIntent = Intent(spec.action).apply {
-                component = ComponentName(spec.packageName, spec.serviceClassName)
-                putExtra(TermuxCommandSpec.EXTRA_COMMAND_PATH, spec.executablePath)
-                putExtra(TermuxCommandSpec.EXTRA_ARGUMENTS, spec.arguments.toTypedArray())
-                putExtra(TermuxCommandSpec.EXTRA_WORKDIR, resolvedWorkDir)
-                putExtra(TermuxCommandSpec.EXTRA_BACKGROUND, spec.background)
-                if (!spec.background) {
-                    putExtra(TermuxCommandSpec.EXTRA_SESSION_ACTION, spec.sessionAction ?: "0")
+            val serviceIntent = try {
+                val resultServiceIntent = Intent(context, TermuxResultService::class.java).apply {
+                    component = ComponentName(context, TermuxResultService::class.java)
+                    action = "${TermuxResultService.ACTION_RESULT_PREFIX}$executionId"
+                    data = Uri.fromParts("aton-termux", executionId, null)
+                    putExtra(TermuxResultService.EXTRA_EXECUTION_ID, executionId)
                 }
-                putExtra(TermuxCommandSpec.EXTRA_PENDING_INTENT, pendingIntent)
+                val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val requestCode = requestCodeCounter.incrementAndGet()
+                val pendingIntent = PendingIntent.getService(
+                    context,
+                    requestCode,
+                    resultServiceIntent,
+                    piFlags
+                )
+
+                Intent(spec.action).apply {
+                    component = ComponentName(spec.packageName, spec.serviceClassName)
+                    putExtra(TermuxCommandSpec.EXTRA_COMMAND_PATH, spec.executablePath)
+                    putExtra(TermuxCommandSpec.EXTRA_ARGUMENTS, spec.arguments.toTypedArray())
+                    putExtra(TermuxCommandSpec.EXTRA_WORKDIR, resolvedWorkDir)
+                    putExtra(TermuxCommandSpec.EXTRA_BACKGROUND, spec.background)
+                    if (!spec.background) {
+                        putExtra(TermuxCommandSpec.EXTRA_SESSION_ACTION, spec.sessionAction ?: "0")
+                    }
+                    putExtra(TermuxCommandSpec.EXTRA_PENDING_INTENT, pendingIntent)
+                }
+            } catch (t: Throwable) {
+                val elapsed = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
+                val detail = formatExceptionWithClass(t)
+                val diag = buildDiagnostics(
+                    requestId = executionId,
+                    command = command,
+                    stage = currentStage,
+                    succeeded = false,
+                    sent = false,
+                    callbackReceived = false,
+                    elapsedMs = elapsed,
+                    spec = spec,
+                    resolvedWorkDir = resolvedWorkDir,
+                    throwable = t
+                )
+                if (recordDebug) {
+                    recordDiagnostics(diag)
+                    _lastSendDebug.value = TermuxLastSendDebug(
+                        commandPreview = cmdPreview,
+                        sentAccepted = false,
+                        sendError = detail,
+                        callbackReceived = false,
+                        timestampMs = diag.timestampMs
+                    )
+                }
+                return Result.failure(
+                    TermuxException(TermuxException.Kind.EXECUTION_FAILED, detail, t, diag)
+                )
             }
 
+            currentStage = TermuxCommandStage.SEND
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(serviceIntent)
@@ -529,49 +743,92 @@ class TermuxBridge(
                     context.startService(serviceIntent)
                 }
             } catch (sec: SecurityException) {
+                val elapsed = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
                 val detail = formatExceptionWithClass(sec)
+                val diag = buildDiagnostics(
+                    requestId = executionId,
+                    command = command,
+                    stage = currentStage,
+                    succeeded = false,
+                    sent = false,
+                    callbackReceived = false,
+                    elapsedMs = elapsed,
+                    spec = spec,
+                    resolvedWorkDir = resolvedWorkDir,
+                    throwable = sec
+                )
                 if (recordDebug) {
+                    recordDiagnostics(diag)
                     _lastSendDebug.value = TermuxLastSendDebug(
                         commandPreview = cmdPreview,
                         sentAccepted = false,
                         sendError = detail,
                         callbackReceived = false,
-                        timestampMs = System.currentTimeMillis()
+                        timestampMs = diag.timestampMs
                     )
                 }
                 return Result.failure(
-                    TermuxException(TermuxException.Kind.PERMISSION_MISSING, detail, sec)
+                    TermuxException(TermuxException.Kind.PERMISSION_MISSING, detail, sec, diag)
                 )
             } catch (ise: IllegalStateException) {
+                val elapsed = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
                 val detail = formatExceptionWithClass(ise)
+                val diag = buildDiagnostics(
+                    requestId = executionId,
+                    command = command,
+                    stage = currentStage,
+                    succeeded = false,
+                    sent = false,
+                    callbackReceived = false,
+                    elapsedMs = elapsed,
+                    spec = spec,
+                    resolvedWorkDir = resolvedWorkDir,
+                    throwable = ise
+                )
                 if (recordDebug) {
+                    recordDiagnostics(diag)
                     _lastSendDebug.value = TermuxLastSendDebug(
                         commandPreview = cmdPreview,
                         sentAccepted = false,
                         sendError = detail,
                         callbackReceived = false,
-                        timestampMs = System.currentTimeMillis()
+                        timestampMs = diag.timestampMs
                     )
                 }
                 return Result.failure(
-                    TermuxException(TermuxException.Kind.TERMUX_CRASHED, detail, ise)
+                    TermuxException(TermuxException.Kind.TERMUX_CRASHED, detail, ise, diag)
                 )
             } catch (t: Throwable) {
+                val elapsed = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
                 val detail = formatExceptionWithClass(t)
+                val diag = buildDiagnostics(
+                    requestId = executionId,
+                    command = command,
+                    stage = currentStage,
+                    succeeded = false,
+                    sent = false,
+                    callbackReceived = false,
+                    elapsedMs = elapsed,
+                    spec = spec,
+                    resolvedWorkDir = resolvedWorkDir,
+                    throwable = t
+                )
                 if (recordDebug) {
+                    recordDiagnostics(diag)
                     _lastSendDebug.value = TermuxLastSendDebug(
                         commandPreview = cmdPreview,
                         sentAccepted = false,
                         sendError = detail,
                         callbackReceived = false,
-                        timestampMs = System.currentTimeMillis()
+                        timestampMs = diag.timestampMs
                     )
                 }
                 return Result.failure(
-                    TermuxException(TermuxException.Kind.EXECUTION_FAILED, detail, t)
+                    TermuxException(TermuxException.Kind.EXECUTION_FAILED, detail, t, diag)
                 )
             }
 
+            currentStage = TermuxCommandStage.WAIT_CALLBACK
             if (recordDebug) {
                 _lastSendDebug.value = TermuxLastSendDebug(
                     commandPreview = cmdPreview,
@@ -585,27 +842,63 @@ class TermuxBridge(
                 deferred.await()
             }
             if (result == null) {
+                val elapsed = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
                 val callbackReceived = TermuxResultService.wasCallbackReceived(executionId)
                 val timeoutMsg = buildTimeoutDiagnosticsMessage(
                     timeoutSec = timeoutSec,
                     serviceStartAccepted = true,
                     callbackReceived = callbackReceived
                 )
+                val diag = buildDiagnostics(
+                    requestId = executionId,
+                    command = command,
+                    stage = currentStage,
+                    succeeded = false,
+                    sent = true,
+                    callbackReceived = callbackReceived,
+                    elapsedMs = elapsed,
+                    errmsg = timeoutMsg,
+                    spec = spec,
+                    resolvedWorkDir = resolvedWorkDir
+                )
                 if (recordDebug) {
+                    recordDiagnostics(diag)
                     _lastSendDebug.value = TermuxLastSendDebug(
                         commandPreview = cmdPreview,
                         sentAccepted = true,
                         callbackReceived = callbackReceived,
                         errmsg = timeoutMsg,
-                        timestampMs = System.currentTimeMillis()
+                        timestampMs = diag.timestampMs
                     )
                 }
                 return Result.failure(
-                    TermuxException(TermuxException.Kind.TIMEOUT, timeoutMsg)
+                    TermuxException(TermuxException.Kind.TIMEOUT, timeoutMsg, diagnostics = diag)
                 )
             }
 
+            currentStage = TermuxCommandStage.PARSE_RESULT
+            val elapsed = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
+            val isProbe = command.trim() == TermuxCommandSpec.TEST_PROBE_CMD
+            val overallSucceeded = result.isSuccess && (!isProbe || result.stdout.contains("aton_ok"))
+            val finalStage = if (overallSucceeded) TermuxCommandStage.SUCCESS else TermuxCommandStage.PARSE_RESULT
+            val diag = buildDiagnostics(
+                requestId = executionId,
+                command = command,
+                stage = finalStage,
+                succeeded = overallSucceeded,
+                sent = true,
+                callbackReceived = true,
+                elapsedMs = elapsed,
+                exitCode = result.exitCode,
+                err = result.internalErr,
+                errmsg = result.errorMessage,
+                stdoutRaw = result.stdout,
+                stderrRaw = result.stderr,
+                spec = spec,
+                resolvedWorkDir = resolvedWorkDir
+            )
             if (recordDebug) {
+                recordDiagnostics(diag)
                 _lastSendDebug.value = TermuxLastSendDebug(
                     commandPreview = cmdPreview,
                     sentAccepted = true,
@@ -613,10 +906,10 @@ class TermuxBridge(
                     exitCode = result.exitCode,
                     internalErr = result.internalErr,
                     errmsg = result.errorMessage,
-                    timestampMs = System.currentTimeMillis()
+                    timestampMs = diag.timestampMs
                 )
             }
-            Result.success(result)
+            Result.success(result.copy(diagnostics = diag))
         } finally {
             TermuxResultService.removePending(executionId)
         }

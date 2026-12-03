@@ -305,6 +305,8 @@ class AtonRepository(
             override suspend fun notifyUpdateAvailable(sessionId: String, release: TermuxReleaseCheckResult) {
                 postTermuxChatEvent(TermuxChatEvent.UpdateCheck(sessionId = sessionId, release = release))
             }
+
+            override fun latestDiagnostics() = bridge.lastDiagnostics.value
         }
     }
 

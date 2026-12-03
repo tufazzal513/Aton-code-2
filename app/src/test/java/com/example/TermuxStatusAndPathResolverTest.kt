@@ -374,8 +374,204 @@ class TermuxStatusAndPathResolverTest {
             sentAccepted = true,
             callbackReceived = true,
             exitCode = 0,
+            internalErr = -1,
             timestampMs = 1234L
         ).formatSummary()
-        assertEquals("Last send: sent=yes · callback=yes · exit=0", successSummary)
+        assertEquals("Last send: sent=yes · callback=yes · exit=0 · err=-1 (RESULT_OK)", successSummary)
+    }
+
+    @Test
+    fun resultBundleParsing_treatsResultOkMinusOneAsSuccess_andExitNonZeroAsCommandFailure() {
+        // Case 1: err = -1 (Activity.RESULT_OK), exitCode = 0, stdout = "aton_ok\n" => Connected / success
+        val okProbe = TermuxOutputProcessor.parseResultBundleData(
+            stdout = "aton_ok\n",
+            stderr = "",
+            exitCode = 0,
+            internalErr = -1,
+            errmsg = null
+        )
+        assertTrue(okProbe.isSuccess)
+        assertNull(okProbe.errorMessage)
+        assertFalse(okProbe.errorMessage.orEmpty().contains("Error code -1"))
+        assertTrue(okProbe.stdout.contains("aton_ok"))
+
+        val (probeMeaning, _) = TermuxOutputProcessor.diagnose(
+            command = TermuxCommandSpec.TEST_PROBE_CMD,
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.SUCCESS,
+            sent = true,
+            callbackReceived = true,
+            elapsedMs = 120L,
+            exitCode = okProbe.exitCode,
+            err = okProbe.internalErr,
+            errmsg = okProbe.errorMessage,
+            stdoutPreview = TermuxOutputProcessor.previewForDiagnostics(okProbe.stdout),
+            stderrPreview = TermuxOutputProcessor.previewForDiagnostics(okProbe.stderr),
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            exceptionClass = null,
+            exceptionMessage = null,
+            runCommandPermissionGranted = true
+        )
+        assertEquals("Connected", probeMeaning)
+
+        // Case 2: err = -1, exitCode = 1 => command failed (NOT external apps disabled)
+        val cmdFailed = TermuxOutputProcessor.parseResultBundleData(
+            stdout = "",
+            stderr = "pytest: error: unrecognized arguments",
+            exitCode = 1,
+            internalErr = -1,
+            errmsg = null
+        )
+        assertFalse(cmdFailed.isSuccess)
+        assertNull(cmdFailed.errorMessage)
+        val (failMeaning, failFix) = TermuxOutputProcessor.diagnose(
+            command = "pytest --bad",
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.PARSE_RESULT,
+            sent = true,
+            callbackReceived = true,
+            elapsedMs = 210L,
+            exitCode = cmdFailed.exitCode,
+            err = cmdFailed.internalErr,
+            errmsg = cmdFailed.errorMessage,
+            stdoutPreview = TermuxOutputProcessor.previewForDiagnostics(cmdFailed.stdout),
+            stderrPreview = TermuxOutputProcessor.previewForDiagnostics(cmdFailed.stderr),
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            exceptionClass = null,
+            exceptionMessage = null,
+            runCommandPermissionGranted = true
+        )
+        assertTrue(failMeaning.contains("failed", ignoreCase = true))
+        assertFalse(failMeaning.contains("allow-external-apps", ignoreCase = true))
+        assertTrue(failFix.contains("stderr", ignoreCase = true))
+    }
+
+    @Test
+    fun diagnostics_coversAllDiagnosisCases_previewCap_noRawNull_andSecretRedaction() {
+        // 1. SecurityException / permission denied
+        val (secMeaning, secFix) = TermuxOutputProcessor.diagnose(
+            command = "echo aton_ok",
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.SEND,
+            sent = false,
+            callbackReceived = false,
+            elapsedMs = 5L,
+            exitCode = null,
+            err = null,
+            errmsg = null,
+            stdoutPreview = "",
+            stderrPreview = "",
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            exceptionClass = "SecurityException",
+            exceptionMessage = "Permission denial",
+            runCommandPermissionGranted = false
+        )
+        assertTrue(secMeaning.contains("permission", ignoreCase = true))
+        assertTrue(secFix.contains("Run commands in Termux environment"))
+
+        // 2. allow-external-apps error
+        val (extMeaning, extFix) = TermuxOutputProcessor.diagnose(
+            command = "echo aton_ok",
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.PARSE_RESULT,
+            sent = true,
+            callbackReceived = true,
+            elapsedMs = 45L,
+            exitCode = null,
+            err = 2,
+            errmsg = "allow-external-apps is not set to true",
+            stdoutPreview = "",
+            stderrPreview = "",
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            exceptionClass = null,
+            exceptionMessage = null,
+            runCommandPermissionGranted = true
+        )
+        assertTrue(extMeaning.contains("allow-external-apps"))
+        assertTrue(extFix.contains("allow-external-apps = true"))
+        assertTrue(extFix.contains("restart Termux", ignoreCase = true))
+
+        // 3. sent=yes, callback=no
+        val (cbMeaning, cbFix) = TermuxOutputProcessor.diagnose(
+            command = "echo aton_ok",
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.WAIT_CALLBACK,
+            sent = true,
+            callbackReceived = false,
+            elapsedMs = 30_000L,
+            exitCode = null,
+            err = null,
+            errmsg = null,
+            stdoutPreview = "",
+            stderrPreview = "",
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            exceptionClass = null,
+            exceptionMessage = null,
+            runCommandPermissionGranted = true
+        )
+        assertTrue(cbMeaning.contains("did not answer", ignoreCase = true))
+        assertTrue(cbFix.contains("Battery", ignoreCase = true))
+        assertTrue(cbFix.contains("Autostart", ignoreCase = true))
+
+        // 4. executable not found
+        val (exeMeaning, exeFix) = TermuxOutputProcessor.diagnose(
+            command = "echo aton_ok",
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.PARSE_RESULT,
+            sent = true,
+            callbackReceived = true,
+            elapsedMs = 40L,
+            exitCode = 127,
+            err = -1,
+            errmsg = "/data/data/com.termux/files/usr/bin/bash: No such file or directory",
+            stdoutPreview = "",
+            stderrPreview = "",
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            exceptionClass = null,
+            exceptionMessage = null,
+            runCommandPermissionGranted = true
+        )
+        assertTrue(exeMeaning.contains(TermuxCommandSpec.TERMUX_BASH_PATH))
+        assertTrue(exeFix.contains(TermuxCommandSpec.TERMUX_BASH_PATH))
+
+        // 5. Preview capping at 2000 chars, secret redaction, and no literal "null" in plain text log
+        val longSecretOut = "OPENAI_API_KEY=sk-projAbCdEf1234567890 " + "a".repeat(2500)
+        val preview = TermuxOutputProcessor.previewForDiagnostics(longSecretOut)
+        assertFalse(preview.contains("sk-projAbCdEf"))
+        assertTrue(preview.length <= TermuxOutputProcessor.MAX_DIAGNOSTIC_PREVIEW_CHARS + 20)
+
+        val diag = com.atoncode.app.core.termux.TermuxDiagnostics(
+            timestampMs = 1700000000000L,
+            formattedTime = "2026-12-02 10:00:00.000",
+            requestId = "req-123",
+            command = "OPENAI_API_KEY=sk-projSecretValue999999 python app.py",
+            stage = com.atoncode.app.core.termux.TermuxCommandStage.PARSE_RESULT,
+            succeeded = false,
+            sent = true,
+            callbackReceived = true,
+            elapsedMs = 150L,
+            exitCode = 1,
+            err = -1,
+            errmsg = null,
+            stdoutPreview = preview,
+            stderrPreview = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+            intentComponent = "com.termux/com.termux.app.RunCommandService",
+            intentAction = "com.termux.RUN_COMMAND",
+            executablePath = TermuxCommandSpec.TERMUX_BASH_PATH,
+            arguments = listOf("-c", "echo hi"),
+            workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
+            background = true,
+            termuxVersion = null,
+            runCommandPermissionGranted = true,
+            androidApiLevel = 34,
+            deviceManufacturer = "Xiaomi",
+            whatThisMeans = "Command failed",
+            suggestedFix = "Check stderr"
+        )
+        val logText = diag.formatPlainTextLog()
+        assertFalse(logText.contains("sk-projSecretValue999999"))
+        assertFalse(logText.contains("eyJhbGciOiJIUzI1Ni"))
+        assertFalse(Regex("""\bnull\b""", RegexOption.IGNORE_CASE).containsMatchIn(logText))
+        assertTrue(logText.contains("-1 (Activity.RESULT_OK / success)"))
     }
 }

@@ -160,11 +160,17 @@ fun GroupedToolExecutionsBlock(
         } else if (regularTools.size > 1) {
             val collapsedTools = if (isRunningGroup) regularTools.dropLast(1) else regularTools
             val activeTrailing = if (isRunningGroup) regularTools.lastOrNull() else null
-            var groupExpanded by remember { mutableStateOf(false) }
-            val atonColors = LocalAtonColors.current
             val anyFailed = collapsedTools.any {
                 it.status == ToolExecutionStatus.FAILED.name || !it.errorMessage.isNullOrBlank()
             }
+            val anyTermuxFailed = collapsedTools.any {
+                it.toolName.startsWith("termux_", ignoreCase = true) &&
+                    (it.status == ToolExecutionStatus.FAILED.name || !it.errorMessage.isNullOrBlank())
+            }
+            var groupExpanded by remember(executions.size, anyTermuxFailed) {
+                mutableStateOf(anyTermuxFailed)
+            }
+            val atonColors = LocalAtonColors.current
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -415,6 +421,114 @@ fun ToolExecutionCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+
+            val isTermuxTool = execution.toolName.startsWith("termux_", ignoreCase = true)
+            val isTermuxFailure = isTermuxTool && !isInProgress && !isSuccess
+            if (isTermuxFailure) {
+                val parsedTermuxErr = remember(execution.errorMessage, execution.resultText) {
+                    parseTermuxToolError(
+                        errorMessage = execution.errorMessage,
+                        resultText = execution.resultText
+                    )
+                }
+                var showTermuxDetails by remember(execution.id) { mutableStateOf(false) }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .testTag("termux_tool_error_banner_${execution.id}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (!parsedTermuxErr.stage.isNullOrBlank()) {
+                            Text(
+                                text = "Stage: ${parsedTermuxErr.stage}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Text(
+                            text = parsedTermuxErr.error,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!parsedTermuxErr.suggestedFix.isNullOrBlank()) {
+                            Text(
+                                text = "Suggested fix: ${parsedTermuxErr.suggestedFix}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { showTermuxDetails = !showTermuxDetails },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("termux_tool_error_details_toggle_${execution.id}")
+                            ) {
+                                Text(
+                                    text = if (showTermuxDetails) "Hide details" else "Details",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = if (showTermuxDetails) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (showTermuxDetails) "Hide details" else "Show details",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (shellCommandInfo != null && onRerunTermuxCommand != null) {
+                                TextButton(
+                                    onClick = { onRerunTermuxCommand(shellCommandInfo.first, shellCommandInfo.second) },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Re-run", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showTermuxDetails) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = atonColors.codeSurface,
+                                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("termux_tool_error_details_body_${execution.id}")
+                            ) {
+                                Text(
+                                    text = execution.resultText.ifBlank {
+                                        execution.errorMessage ?: "No diagnostic details recorded."
+                                    },
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 240.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             AnimatedVisibility(visible = expanded) {
@@ -785,6 +899,51 @@ private fun splitTermuxOutputStreams(raw: String): Pair<String?, String?> {
         raw.substring(stderrIdx + "[stderr]".length).trim().takeIf { it.isNotEmpty() }
     } else null
     return stdoutText to stderrText
+}
+
+private data class ParsedTermuxToolError(
+    val stage: String?,
+    val error: String,
+    val suggestedFix: String?
+)
+
+private fun parseTermuxToolError(
+    errorMessage: String?,
+    resultText: String
+): ParsedTermuxToolError {
+    val lines = errorMessage.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
+    var stage: String? = null
+    var errorLine: String? = null
+    var fixLine: String? = null
+    val otherLines = mutableListOf<String>()
+
+    for (line in lines) {
+        when {
+            line.startsWith("Stage:", ignoreCase = true) ->
+                stage = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+            line.startsWith("Error:", ignoreCase = true) ->
+                errorLine = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+            line.startsWith("Fix:", ignoreCase = true) || line.startsWith("Suggested fix:", ignoreCase = true) ->
+                fixLine = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+            else -> otherLines.add(line)
+        }
+    }
+
+    if (stage == null && resultText.isNotBlank()) {
+        stage = Regex("""Stage:\s*([^\n]+)""").find(resultText)?.groupValues?.getOrNull(1)?.trim()
+    }
+    if (fixLine == null && resultText.isNotBlank()) {
+        fixLine = Regex("""Suggested fix:\s*([^\n]+)""").find(resultText)?.groupValues?.getOrNull(1)?.trim()
+    }
+
+    val resolvedError = errorLine
+        ?: otherLines.joinToString(" ").takeIf { it.isNotBlank() }
+        ?: "Termux command failed."
+    return ParsedTermuxToolError(
+        stage = stage,
+        error = resolvedError,
+        suggestedFix = fixLine
+    )
 }
 
 private fun prettyPrintJsonOrRaw(raw: String): String {

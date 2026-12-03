@@ -6,6 +6,8 @@ import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.core.termux.TermuxAccessPolicy
 import com.atoncode.app.core.termux.TermuxCommandDetector
 import com.atoncode.app.core.termux.TermuxCommandSpec
+import com.atoncode.app.core.termux.TermuxCommandStage
+import com.atoncode.app.core.termux.TermuxDiagnostics
 import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.core.termux.TermuxException
 import com.atoncode.app.core.termux.TermuxOutputProcessor
@@ -37,6 +39,62 @@ interface TermuxAgentGateway {
     suspend fun notifyGuidedConnect(sessionId: String, status: TermuxEnvironmentStatus)
     suspend fun notifyInteractiveCommand(sessionId: String, command: String, workDir: String?)
     suspend fun notifyUpdateAvailable(sessionId: String, release: TermuxReleaseCheckResult)
+    fun latestDiagnostics(): TermuxDiagnostics? = null
+}
+
+private fun formatTermuxToolFailure(
+    toolName: String,
+    summary: String,
+    targetPath: String?,
+    command: String,
+    res: TermuxRunResult?,
+    exception: TermuxException?,
+    gatewayDiag: TermuxDiagnostics?,
+    existingOutput: String = ""
+): AgentToolResult {
+    val diag = exception?.diagnostics ?: res?.diagnostics ?: gatewayDiag
+    val stage = diag?.stage ?: if (exception != null) TermuxCommandStage.SEND else TermuxCommandStage.PARSE_RESULT
+    val rawErr = when {
+        exception != null -> diag?.whatThisMeans?.takeIf { it.isNotBlank() } ?: exception.message
+        res != null -> res.errorMessage
+            ?: diag?.whatThisMeans?.takeIf { it.isNotBlank() }
+            ?: res.stderr.lines().firstOrNull { it.isNotBlank() }
+            ?: "Command exited with ${TermuxOutputProcessor.describeExitCode(res.exitCode)}"
+        else -> "Termux command failed."
+    }
+    val suggestedFix = diag?.suggestedFix?.takeIf { it.isNotBlank() } ?: when (exception?.kind) {
+        TermuxException.Kind.NOT_INSTALLED -> "Install Termux from F-Droid or GitHub Releases."
+        TermuxException.Kind.PERMISSION_MISSING -> "Grant 'Run commands in Termux environment' permission in Android Settings."
+        TermuxException.Kind.EXTERNAL_APPS_OFF -> "Add 'allow-external-apps = true' to ~/.termux/termux.properties and restart Termux."
+        TermuxException.Kind.NEVER_OPENED -> "Open Termux once until the prompt (~$) appears."
+        TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE -> "Run 'termux-setup-storage' in Termux or use an app-private workspace."
+        TermuxException.Kind.TIMEOUT -> "Open Termux once and disable Battery optimization for Termux."
+        else -> "Check stderr and Termux status in Settings."
+    }
+    val detailsOut = buildString {
+        if (existingOutput.isNotBlank()) {
+            appendLine(existingOutput)
+            appendLine()
+        }
+        if (diag != null) {
+            appendLine("[diagnostics]")
+            append(diag.formatPlainTextLog())
+        } else {
+            appendLine("[diagnostics]")
+            appendLine("Command: ${TermuxOutputProcessor.redactSecrets(command)}")
+            appendLine("Stage: ${stage.label}")
+            appendLine("Error: ${TermuxOutputProcessor.redactSecrets(rawErr)}")
+            append("Suggested fix: ${TermuxOutputProcessor.redactSecrets(suggestedFix)}")
+        }
+    }.trim()
+    return AgentToolResult(
+        toolName = toolName,
+        isSuccess = false,
+        summary = summary,
+        outputText = detailsOut,
+        targetPath = targetPath,
+        errorMessage = TermuxOutputProcessor.formatChatToolError(stage, rawErr, suggestedFix)
+    )
 }
 
 fun createTermuxTools(gateway: TermuxAgentGateway): List<AgentTool> = listOf(
@@ -176,12 +234,18 @@ private class TermuxOpenTool(private val gateway: TermuxAgentGateway) : AgentToo
             onFailure = { err ->
                 val status = gateway.checkStatus(workDir, probe = false)
                 gateway.notifyGuidedConnect(context.sessionId, status)
-                AgentToolResult(
+                formatTermuxToolFailure(
                     toolName = name,
-                    isSuccess = false,
                     summary = "Could not open Termux",
-                    outputText = "",
-                    errorMessage = err.message ?: "Termux is not installed."
+                    targetPath = workDir,
+                    command = cmd.ifBlank { "open Termux" },
+                    res = null,
+                    exception = err as? TermuxException ?: TermuxException(
+                        TermuxException.Kind.EXECUTION_FAILED,
+                        err.message ?: "Termux is not installed.",
+                        err
+                    ),
+                    gatewayDiag = gateway.latestDiagnostics()
                 )
             }
         )
@@ -420,17 +484,27 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
                 else -> "Exit ${res.exitCode ?: res.internalErr} · $rawCommand".take(80)
             }
 
-            AgentToolResult(
-                toolName = name,
-                isSuccess = succeeded,
-                summary = summaryMsg,
-                outputText = formattedOut,
-                targetPath = effectiveRunDir,
-                errorMessage = if (!succeeded) {
-                    res.errorMessage ?: res.stderr.takeIf { it.isNotBlank() }?.take(300)
-                        ?: "Command exited with code ${res.exitCode ?: res.internalErr}"
-                } else null
-            )
+            if (succeeded) {
+                AgentToolResult(
+                    toolName = name,
+                    isSuccess = true,
+                    summary = summaryMsg,
+                    outputText = formattedOut,
+                    targetPath = effectiveRunDir,
+                    errorMessage = null
+                )
+            } else {
+                formatTermuxToolFailure(
+                    toolName = name,
+                    summary = summaryMsg,
+                    targetPath = effectiveRunDir,
+                    command = rawCommand,
+                    res = res,
+                    exception = null,
+                    gatewayDiag = gateway.latestDiagnostics(),
+                    existingOutput = formattedOut
+                )
+            }
         } catch (te: TermuxException) {
             if (te.kind in setOf(
                     TermuxException.Kind.NOT_INSTALLED,
@@ -443,18 +517,14 @@ private class TermuxRunTool(private val gateway: TermuxAgentGateway) : AgentTool
                 val envStatus = gateway.checkStatus(effectiveRunDir, probe = false)
                 gateway.notifyGuidedConnect(context.sessionId, envStatus)
             }
-            val friendlyMsg = if (te.kind == TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE) {
-                "${te.message} If the folder is on shared storage, run '${TermuxCommandSpec.STORAGE_SETUP_CMD}' in Termux."
-            } else {
-                "Termux not connected: ${te.message}"
-            }
-            AgentToolResult(
+            formatTermuxToolFailure(
                 toolName = name,
-                isSuccess = false,
-                summary = if (te.kind == TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE) "Working directory unavailable" else "Termux not ready",
-                outputText = "",
+                summary = if (te.kind == TermuxException.Kind.WORKDIR_NOT_ACCESSIBLE) "Working directory unavailable" else "Termux command failed",
                 targetPath = effectiveRunDir,
-                errorMessage = friendlyMsg
+                command = rawCommand,
+                res = null,
+                exception = te,
+                gatewayDiag = gateway.latestDiagnostics()
             )
         }
     }
@@ -494,18 +564,39 @@ private class TermuxLogsTool(private val gateway: TermuxAgentGateway) : AgentToo
 
         return try {
             val res = gateway.runCommand(cmd, workDir, background = true, timeoutSec = 20)
-            AgentToolResult(
-                toolName = name,
-                isSuccess = res.isSuccess,
-                summary = "Logs (${safePath ?: "latest"})",
-                outputText = res.stdout.ifBlank { res.stderr },
-                targetPath = safePath ?: ".aton/logs",
-                errorMessage = res.errorMessage
-            )
+            if (res.isSuccess) {
+                AgentToolResult(
+                    toolName = name,
+                    isSuccess = true,
+                    summary = "Logs (${safePath ?: "latest"})",
+                    outputText = res.stdout.ifBlank { res.stderr },
+                    targetPath = safePath ?: ".aton/logs",
+                    errorMessage = null
+                )
+            } else {
+                formatTermuxToolFailure(
+                    toolName = name,
+                    summary = "Logs (${safePath ?: "latest"}) failed",
+                    targetPath = safePath ?: ".aton/logs",
+                    command = cmd,
+                    res = res,
+                    exception = null,
+                    gatewayDiag = gateway.latestDiagnostics(),
+                    existingOutput = res.stdout.ifBlank { res.stderr }
+                )
+            }
         } catch (te: TermuxException) {
             val envStatus = gateway.checkStatus(workDir, probe = false)
             gateway.notifyGuidedConnect(context.sessionId, envStatus)
-            AgentToolResult(name, false, "Termux not connected", "", errorMessage = "Termux not connected: ${te.message}")
+            formatTermuxToolFailure(
+                toolName = name,
+                summary = "Termux not connected",
+                targetPath = safePath ?: ".aton/logs",
+                command = cmd,
+                res = null,
+                exception = te,
+                gatewayDiag = gateway.latestDiagnostics()
+            )
         }
     }
 }
@@ -528,17 +619,39 @@ private class TermuxStopTool(private val gateway: TermuxAgentGateway) : AgentToo
 
     override suspend fun execute(args: JsonObject, context: AgentExecutionContext): AgentToolResult {
         val pid = args.optInt("pid", default = -1, min = 2, max = Int.MAX_VALUE)
+        val cmd = "kill -15 $pid 2>&1 || true"
         return try {
-            val res = gateway.runCommand("kill -15 $pid 2>&1 || true", null, background = true, timeoutSec = 15)
-            AgentToolResult(
-                toolName = name,
-                isSuccess = res.internalErr == 0,
-                summary = "Stopped PID $pid",
-                outputText = res.stdout.ifBlank { "Sent SIGTERM to PID $pid." },
-                errorMessage = res.errorMessage
-            )
+            val res = gateway.runCommand(cmd, null, background = true, timeoutSec = 15)
+            if (res.isSuccess) {
+                AgentToolResult(
+                    toolName = name,
+                    isSuccess = true,
+                    summary = "Stopped PID $pid",
+                    outputText = res.stdout.ifBlank { "Sent SIGTERM to PID $pid." },
+                    errorMessage = null
+                )
+            } else {
+                formatTermuxToolFailure(
+                    toolName = name,
+                    summary = "Failed to stop PID $pid",
+                    targetPath = null,
+                    command = cmd,
+                    res = res,
+                    exception = null,
+                    gatewayDiag = gateway.latestDiagnostics(),
+                    existingOutput = res.stdout.ifBlank { res.stderr }
+                )
+            }
         } catch (te: TermuxException) {
-            AgentToolResult(name, false, "Termux not connected", "", errorMessage = "Termux not connected: ${te.message}")
+            formatTermuxToolFailure(
+                toolName = name,
+                summary = "Termux not connected",
+                targetPath = null,
+                command = cmd,
+                res = null,
+                exception = te,
+                gatewayDiag = gateway.latestDiagnostics()
+            )
         }
     }
 }
@@ -602,22 +715,44 @@ private class TermuxUpdatePackagesTool(private val gateway: TermuxAgentGateway) 
 
         return try {
             val res = gateway.runCommand(cmd, TermuxCommandSpec.TERMUX_HOME_PATH, background = true, timeoutSec = 300)
-            AgentToolResult(
-                toolName = name,
-                isSuccess = res.isSuccess,
-                summary = if (res.isSuccess) "Termux packages updated" else "Package update failed",
-                outputText = buildString {
-                    appendLine("Command: $cmd")
-                    appendLine("Exit Code: ${res.exitCode ?: 0}")
-                    if (res.stdout.isNotBlank()) appendLine(res.stdout)
-                    if (res.stderr.isNotBlank()) appendLine(res.stderr)
-                }.trim(),
-                errorMessage = res.errorMessage
-            )
+            val pkgOut = buildString {
+                appendLine("Command: $cmd")
+                appendLine("Exit Code: ${res.exitCode ?: 0}")
+                if (res.stdout.isNotBlank()) appendLine(res.stdout)
+                if (res.stderr.isNotBlank()) appendLine(res.stderr)
+            }.trim()
+            if (res.isSuccess) {
+                AgentToolResult(
+                    toolName = name,
+                    isSuccess = true,
+                    summary = "Termux packages updated",
+                    outputText = pkgOut,
+                    errorMessage = null
+                )
+            } else {
+                formatTermuxToolFailure(
+                    toolName = name,
+                    summary = "Package update failed",
+                    targetPath = TermuxCommandSpec.TERMUX_HOME_PATH,
+                    command = cmd,
+                    res = res,
+                    exception = null,
+                    gatewayDiag = gateway.latestDiagnostics(),
+                    existingOutput = pkgOut
+                )
+            }
         } catch (te: TermuxException) {
             val envStatus = gateway.checkStatus(null, probe = false)
             gateway.notifyGuidedConnect(context.sessionId, envStatus)
-            AgentToolResult(name, false, "Termux not connected", "", errorMessage = "Termux not connected: ${te.message}")
+            formatTermuxToolFailure(
+                toolName = name,
+                summary = "Termux not connected",
+                targetPath = TermuxCommandSpec.TERMUX_HOME_PATH,
+                command = cmd,
+                res = null,
+                exception = te,
+                gatewayDiag = gateway.latestDiagnostics()
+            )
         }
     }
 }

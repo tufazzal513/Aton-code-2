@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Add
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -110,8 +114,10 @@ import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.core.termux.TermuxCommandSpec
+import com.atoncode.app.core.termux.TermuxDiagnostics
 import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.core.termux.TermuxLastSendDebug
+import com.atoncode.app.core.termux.TermuxOutputProcessor
 import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.termux.TermuxStrings
@@ -1593,12 +1599,59 @@ fun TermuxSectionCard(
     val atonColors = LocalAtonColors.current
     val copy = remember(appLanguage) { TermuxStrings.copyFor(appLanguage) }
     var copiedSetupCmd by remember { mutableStateOf(false) }
+    var copiedFullLog by remember { mutableStateOf(false) }
+    var showLastDetails by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var expandedHistoryIdx by remember { mutableStateOf<Int?>(null) }
+
     val liveSendDebug by (termuxBridge?.lastSendDebug?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(TermuxLastSendDebug()) })
+    val liveLastDiag by (termuxBridge?.lastDiagnostics?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf<TermuxDiagnostics?>(null) })
+    val liveDiagHistory by (termuxBridge?.diagnosticsHistory?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf<List<TermuxDiagnostics>>(emptyList()) })
+
     val effectiveSendDebug = if (liveSendDebug.timestampMs > 0L) {
         liveSendDebug
     } else {
         termuxStatus?.lastSendDebug ?: liveSendDebug
+    }
+    val effectiveDiagnostics = liveLastDiag ?: termuxStatus?.lastDiagnostics
+    val effectiveHistory = if (liveDiagHistory.isNotEmpty()) {
+        liveDiagHistory
+    } else {
+        termuxStatus?.diagnosticsHistory.orEmpty()
+    }
+
+    LaunchedEffect(copiedFullLog) {
+        if (copiedFullLog) {
+            kotlinx.coroutines.delay(1800L)
+            copiedFullLog = false
+        }
+    }
+
+    fun buildExportableDiagnosticsLog(): String {
+        val raw = buildString {
+            if (effectiveDiagnostics != null) {
+                append(effectiveDiagnostics.formatPlainTextLog())
+            } else {
+                appendLine("=== ATON Termux Diagnostics ===")
+                appendLine("Status: ${termuxStatus?.status?.name ?: "UNKNOWN"}")
+                appendLine("Detail: ${termuxStatus?.detailMessage?.takeIf { it.isNotBlank() } ?: "No command executed yet"}")
+                appendLine(effectiveSendDebug.formatSummary())
+            }
+            if (effectiveHistory.size > 1) {
+                appendLine()
+                appendLine("=== Recent History (${effectiveHistory.size}) ===")
+                effectiveHistory.forEachIndexed { idx, entry ->
+                    appendLine("${idx + 1}. ${entry.formatSummaryLine()}")
+                    appendLine("   Command: ${entry.command}")
+                    appendLine("   Meaning: ${entry.whatThisMeans}")
+                    appendLine("   Fix: ${entry.suggestedFix}")
+                }
+            }
+        }.trim()
+        return TermuxOutputProcessor.redactSecrets(raw)
     }
 
     fun openAtonAppPermissions() {
@@ -1644,8 +1697,16 @@ fun TermuxSectionCard(
         TermuxStatus.READY -> "Connected"
         TermuxStatus.NOT_INSTALLED -> "Not installed"
         TermuxStatus.INSTALLED_NO_PERMISSION -> "Permission missing"
-        TermuxStatus.INSTALLED_NOT_ALLOWED -> "External apps disabled"
-        null -> if (isCheckingTermux) "Checking…" else "External apps disabled"
+        TermuxStatus.INSTALLED_NOT_ALLOWED -> when {
+            termuxStatus.isExternalAppsDisabled -> "External apps disabled"
+            effectiveDiagnostics != null && effectiveDiagnostics.sent && !effectiveDiagnostics.callbackReceived ->
+                "Not responding"
+            effectiveDiagnostics != null && effectiveDiagnostics.callbackReceived &&
+                effectiveDiagnostics.exitCode != null && effectiveDiagnostics.exitCode != 0 ->
+                "Probe failed"
+            else -> "Not connected"
+        }
+        null -> if (isCheckingTermux) "Checking…" else "Not connected"
     }
     val chipBgColor = when (currentStatus) {
         TermuxStatus.READY -> atonColors.successContainer
@@ -1736,6 +1797,272 @@ fun TermuxSectionCard(
                     }
                 }
 
+                // Expandable "Last result details" + plain-language diagnosis + Copy/Share/History
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_termux_last_details_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { showLastDetails = !showLastDetails }
+                                .testTag("settings_termux_last_details_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Last result details",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = effectiveDiagnostics?.formatSummaryLine()
+                                        ?: effectiveSendDebug.formatSummary(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("settings_termux_debug_line")
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = if (showLastDetails) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = if (showLastDetails) "Hide last result details" else "Show last result details",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (effectiveDiagnostics != null) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (effectiveDiagnostics.succeeded) {
+                                    atonColors.successContainer.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "What this means: ${effectiveDiagnostics.whatThisMeans}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("settings_termux_what_this_means")
+                                    )
+                                    Text(
+                                        text = "Suggested fix: ${effectiveDiagnostics.suggestedFix}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("settings_termux_suggested_fix")
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(buildExportableDiagnosticsLog()))
+                                    copiedFullLog = true
+                                },
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_termux_copy_log_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (copiedFullLog) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (copiedFullLog) "Copied" else "Copy full log")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "ATON CODE Termux Diagnostics")
+                                            putExtra(Intent.EXTRA_TEXT, buildExportableDiagnosticsLog())
+                                        }
+                                        val chooser = Intent.createChooser(shareIntent, "Share Termux log")
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(chooser)
+                                    }
+                                },
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_termux_share_log_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Share log")
+                            }
+                            OutlinedButton(
+                                onClick = { showHistory = !showHistory },
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_termux_history_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    if (showHistory) "Hide history (${effectiveHistory.size})"
+                                    else "Show history (${effectiveHistory.size})"
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showLastDetails) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = atonColors.codeSurface,
+                                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_termux_last_details_body")
+                            ) {
+                                Text(
+                                    text = effectiveDiagnostics?.formatPlainTextLog()
+                                        ?: "No Termux command has been executed in this session yet. Tap Test connection to record diagnostics.",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 300.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(10.dp)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showHistory) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_termux_history_list")
+                            ) {
+                                if (effectiveHistory.isEmpty()) {
+                                    Text(
+                                        text = "No Termux command history yet (last 20 runs are stored here).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    effectiveHistory.forEachIndexed { idx, entry ->
+                                        val isItemExpanded = expandedHistoryIdx == idx
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    expandedHistoryIdx = if (isItemExpanded) null else idx
+                                                }
+                                                .testTag("settings_termux_history_item_$idx")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 36.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(8.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (entry.succeeded) atonColors.success
+                                                                else MaterialTheme.colorScheme.error
+                                                            )
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = entry.command.ifBlank { "(empty)" },
+                                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = entry.formatSummaryLine(),
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Icon(
+                                                        imageVector = if (isItemExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                        contentDescription = if (isItemExpanded) "Collapse" else "Expand",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                if (isItemExpanded) {
+                                                    Text(
+                                                        text = entry.formatPlainTextLog(),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(max = 240.dp)
+                                                            .verticalScroll(rememberScrollState())
+                                                            .horizontalScroll(rememberScrollState())
+                                                            .background(atonColors.codeSurface, RoundedCornerShape(6.dp))
+                                                            .padding(8.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1781,15 +2108,6 @@ fun TermuxSectionCard(
                         )
                     }
                 }
-
-                Text(
-                    text = effectiveSendDebug.formatSummary(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_termux_debug_line")
-                )
 
                 if (termuxStatus?.playStoreWarning == true) {
                     Surface(

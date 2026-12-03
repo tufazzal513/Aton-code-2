@@ -63,12 +63,18 @@ class TermuxResultService : Service() {
             val stdout = bundle?.getString("stdout")
             val stderr = bundle?.getString("stderr")
             val exitCode = if (bundle != null && bundle.containsKey("exitCode")) {
-                (bundle.get("exitCode") as? Number)?.toInt() ?: bundle.getInt("exitCode", 0)
+                val raw = bundle.get("exitCode")
+                (raw as? Number)?.toInt()
+                    ?: (raw as? String)?.trim()?.toIntOrNull()
+                    ?: bundle.getInt("exitCode", 0)
             } else {
                 null
             }
             val internalErr = if (bundle != null && bundle.containsKey("err")) {
-                (bundle.get("err") as? Number)?.toInt() ?: bundle.getInt("err", 0)
+                val raw = bundle.get("err")
+                (raw as? Number)?.toInt()
+                    ?: (raw as? String)?.trim()?.toIntOrNull()
+                    ?: bundle.getInt("err", 0)
             } else {
                 0
             }
