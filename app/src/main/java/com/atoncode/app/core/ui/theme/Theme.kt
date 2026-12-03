@@ -82,12 +82,20 @@ private val LightColorScheme = lightColorScheme(
 )
 
 val AtonShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
     large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
+
+object AtonSpacing {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+}
 
 @Immutable
 data class AtonSemanticColors(
@@ -98,6 +106,8 @@ data class AtonSemanticColors(
     val warningContainer: Color,
     val planAccent: Color,
     val planContainer: Color,
+    val infoAccent: Color,
+    val infoContainer: Color,
     val bannerTealContainer: Color,
     val bannerTealContent: Color,
     val codeSurface: Color,
@@ -114,6 +124,8 @@ val LocalAtonColors = staticCompositionLocalOf {
         warningContainer = AtonWarningContainer,
         planAccent = AtonPlanPurple,
         planContainer = AtonPlanPurpleContainer,
+        infoAccent = AtonAccentCyan,
+        infoContainer = Color(0xFF0E2F44),
         bannerTealContainer = AtonTealBannerDark,
         bannerTealContent = AtonTealBannerDarkContent,
         codeSurface = Color(0xFF0D1117),
@@ -143,6 +155,8 @@ fun AtonCodeTheme(
             warningContainer = AtonWarningContainer,
             planAccent = AtonPlanPurple,
             planContainer = AtonPlanPurpleContainer,
+            infoAccent = AtonAccentCyan,
+            infoContainer = Color(0xFF0E2F44),
             bannerTealContainer = AtonTealBannerDark,
             bannerTealContent = AtonTealBannerDarkContent,
             codeSurface = Color(0xFF0D1117),
@@ -152,17 +166,19 @@ fun AtonCodeTheme(
     } else {
         AtonSemanticColors(
             isDark = false,
-            success = Color(0xFF16A34A),
+            success = Color(0xFF15803D),
             successContainer = Color(0xFFDCFCE7),
-            warning = Color(0xFFD97706),
+            warning = Color(0xFFB45309),
             warningContainer = Color(0xFFFEF3C7),
             planAccent = Color(0xFF7E22CE),
             planContainer = Color(0xFFF3E8FF),
+            infoAccent = Color(0xFF0369A1),
+            infoContainer = Color(0xFFE0F2FE),
             bannerTealContainer = AtonTealBannerLight,
             bannerTealContent = AtonTealBannerLightContent,
             codeSurface = Color(0xFFF1F5F9),
             subtleBorder = AtonLightBorder,
-            mutedText = AtonLightTextMuted
+            mutedText = AtonLightTextSecondary
         )
     }
 

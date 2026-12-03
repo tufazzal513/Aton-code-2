@@ -5,16 +5,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.ui.components.SectionLabel
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 
 @Composable
@@ -32,12 +35,21 @@ fun GitHubFileBrowserScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search files or code…") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { viewModel.searchRepoCode(searchQuery) }, enabled = searchQuery.isNotBlank()) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search code")
             }
-            FilledTonalIconButton(onClick = { showCreateDialog = true }, modifier = Modifier.testTag("github_create_file_btn")) {
+            FilledTonalIconButton(
+                onClick = { showCreateDialog = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("github_create_file_btn")
+            ) {
                 Icon(Icons.Rounded.NoteAdd, contentDescription = "Create file")
             }
         }
@@ -47,23 +59,25 @@ fun GitHubFileBrowserScreen(
             TextButton(onClick = { viewModel.openFilesBrowser(parent) }) {
                 Icon(Icons.Rounded.DriveFolderUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Up from /${state.currentPath}")
+                Text("Up from /${state.currentPath}", style = AtonMonoTypography.small)
             }
         }
 
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (state.codeSearchResults.isNotEmpty()) {
-                item { Text("CODE SEARCH MATCHES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+                item { SectionLabel(text = "Code search matches") }
                 items(state.codeSearchResults) { hit ->
                     Surface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                        modifier = Modifier.fillMaxWidth().clickable { viewModel.openFileViewer(hit.path) }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { viewModel.openFileViewer(hit.path) }
                     ) {
-                        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(hit.path, style = MaterialTheme.typography.bodyMedium)
+                            Text(hit.path, style = AtonMonoTypography.medium)
                         }
                     }
                 }
@@ -71,23 +85,25 @@ fun GitHubFileBrowserScreen(
                 items(state.directoryItems, key = { it.path }) { item ->
                     val isDir = item.type == "dir"
                     Surface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            if (isDir) viewModel.openFilesBrowser(item.path) else viewModel.openFileViewer(item.path)
-                        }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                if (isDir) viewModel.openFilesBrowser(item.path) else viewModel.openFileViewer(item.path)
+                            }
                     ) {
-                        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = if (isDir) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile,
                                 contentDescription = item.type,
                                 tint = if (isDir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(item.name, style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium))
                                 if (!isDir) {
-                                    Text("${item.size} bytes · sha ${item.sha.take(7)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${item.size} bytes · sha ${item.sha.take(7)}", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             if (!isDir) {
@@ -108,12 +124,14 @@ fun GitHubFileBrowserScreen(
         var commitMsg by remember { mutableStateOf("Create file via ATON CODE") }
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text("Create File on ${state.selectedBranch}") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Create file on ${state.selectedBranch}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = newPath, onValueChange = { newPath = it }, label = { Text("File path") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = commitMsg, onValueChange = { commitMsg = it }, label = { Text("Commit message") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = newContent, onValueChange = { newContent = it }, label = { Text("Content") }, minLines = 5, maxLines = 10, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newPath, onValueChange = { newPath = it }, label = { Text("File path") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = commitMsg, onValueChange = { commitMsg = it }, label = { Text("Commit message") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newContent, onValueChange = { newContent = it }, label = { Text("Content") }, minLines = 5, maxLines = 10, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.small, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -122,8 +140,9 @@ fun GitHubFileBrowserScreen(
                         showCreateDialog = false
                         viewModel.saveRemoteFile(newPath, newContent, commitMsg, expectedSha = null, createOnly = true)
                     },
-                    enabled = newPath.isNotBlank() && commitMsg.isNotBlank()
-                ) { Text("Create & Commit") }
+                    enabled = newPath.isNotBlank() && commitMsg.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Create & commit") }
             },
             dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } }
         )
@@ -151,34 +170,54 @@ fun GitHubFileViewerScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
-            shape = MaterialTheme.shapes.small,
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(file.path, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text("${file.sizeBytes} bytes · SHA ${file.sha.take(10)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(file.path, style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold))
+                Text("${file.sizeBytes} bytes · SHA ${file.sha.take(10)}", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!file.isBinary && !file.isTooLargeForPreview) {
-                        OutlinedButton(onClick = { isEditing = !isEditing }) {
+                        Button(
+                            onClick = { isEditing = !isEditing },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) {
                             Text(if (isEditing) "View" else "Edit")
                         }
                         if (isEditing) {
-                            Button(onClick = { showCommitDialog = true }) { Text("Commit") }
+                            Button(
+                                onClick = { showCommitDialog = true },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Commit") }
                         }
                     }
-                    OutlinedButton(onClick = { showRenameDialog = true }) { Text("Rename") }
-                    OutlinedButton(
+                    Button(
+                        onClick = { showRenameDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text("Rename") }
+                    Button(
                         onClick = { showDeleteDialog = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        )
                     ) { Text("Delete") }
                 }
             }
         }
 
         if (file.isBinary || file.isTooLargeForPreview) {
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = if (file.isBinary) "Binary file (${file.sizeBytes} bytes). Text editing disabled."
                     else "File exceeds 512KB preview limit (${file.sizeBytes} bytes).",
@@ -189,13 +228,14 @@ fun GitHubFileViewerScreen(
             OutlinedTextField(
                 value = editedContent,
                 onValueChange = { editedContent = it },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                textStyle = AtonMonoTypography.small
             )
         } else {
             val lines = remember(file.content) { file.content.lines() }
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(12.dp),
                 color = LocalAtonColors.current.codeSurface,
                 border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -204,18 +244,18 @@ fun GitHubFileViewerScreen(
                     items(lines.size) { idx ->
                         Text(
                             text = "${(idx + 1).toString().padStart(4)}  ${lines[idx]}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                            style = AtonMonoTypography.small
                         )
                     }
                     if (state.viewedFileHistory.isNotEmpty()) {
                         item {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                            Text("FILE COMMIT HISTORY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            SectionLabel(text = "File commit history")
                         }
                         items(state.viewedFileHistory.take(8)) { c ->
                             Text(
                                 text = "${c.shortSha} · ${c.authorName}: ${c.message.lineSequence().firstOrNull().orEmpty()}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = AtonMonoTypography.small,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -229,14 +269,19 @@ fun GitHubFileViewerScreen(
         var msg by remember { mutableStateOf("Update ${file.name}") }
         AlertDialog(
             onDismissRequest = { showCommitDialog = false },
-            title = { Text("Commit File Update") },
-            text = { OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, modifier = Modifier.fillMaxWidth()) },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Commit file update", style = MaterialTheme.typography.titleLarge) },
+            text = { OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
-                Button(onClick = {
-                    showCommitDialog = false
-                    isEditing = false
-                    viewModel.saveRemoteFile(file.path, editedContent, msg, file.sha, createOnly = false)
-                }) { Text("Commit") }
+                Button(
+                    onClick = {
+                        showCommitDialog = false
+                        isEditing = false
+                        viewModel.saveRemoteFile(file.path, editedContent, msg, file.sha, createOnly = false)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Commit") }
             },
             dismissButton = { TextButton(onClick = { showCommitDialog = false }) { Text("Cancel") } }
         )
@@ -247,18 +292,23 @@ fun GitHubFileViewerScreen(
         var msg by remember { mutableStateOf("Rename ${file.path}") }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Rename Remote File") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Rename remote file", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = nextPath, onValueChange = { nextPath = it }, label = { Text("New path") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = nextPath, onValueChange = { nextPath = it }, label = { Text("New path") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    showRenameDialog = false
-                    viewModel.renameRemoteFile(file.path, nextPath, msg)
-                }) { Text("Rename") }
+                Button(
+                    onClick = {
+                        showRenameDialog = false
+                        viewModel.renameRemoteFile(file.path, nextPath, msg)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } }
         )
@@ -268,10 +318,13 @@ fun GitHubFileViewerScreen(
         var msg by remember { mutableStateOf("Delete ${file.name}") }
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Remote File?") },
-            text = { OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, modifier = Modifier.fillMaxWidth()) },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Delete remote file?", style = MaterialTheme.typography.titleLarge) },
+            text = { OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
                 Button(
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         showDeleteDialog = false

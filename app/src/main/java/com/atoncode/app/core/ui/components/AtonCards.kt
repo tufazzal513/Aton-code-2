@@ -1,10 +1,13 @@
 package com.atoncode.app.core.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,15 +16,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
@@ -46,8 +51,178 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.ConnectionStatus
+
+enum class StatusChipTone {
+    NEUTRAL,
+    SUCCESS,
+    WARNING,
+    ERROR,
+    INFO
+}
+
+enum class AtonTileTint {
+    BLUE,
+    CYAN,
+    PURPLE,
+    GREEN,
+    AMBER,
+    NEUTRAL
+}
+
+@Composable
+fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+fun StatusChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    tone: StatusChipTone = StatusChipTone.NEUTRAL,
+    showDot: Boolean = false,
+    leadingIcon: ImageVector? = null,
+    monospace: Boolean = false
+) {
+    val atonColors = LocalAtonColors.current
+    val (containerColor, contentColor, dotColor) = when (tone) {
+        StatusChipTone.SUCCESS -> Triple(
+            atonColors.successContainer,
+            atonColors.success,
+            atonColors.success
+        )
+        StatusChipTone.WARNING -> Triple(
+            atonColors.warningContainer,
+            atonColors.warning,
+            atonColors.warning
+        )
+        StatusChipTone.ERROR -> Triple(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.error,
+            MaterialTheme.colorScheme.error
+        )
+        StatusChipTone.INFO -> Triple(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.primary
+        )
+        StatusChipTone.NEUTRAL -> Triple(
+            MaterialTheme.colorScheme.surfaceContainer,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            } else if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = if (monospace) AtonMonoTypography.small.copy(fontWeight = FontWeight.Medium)
+                else MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun resolveTileTintColors(tint: AtonTileTint): Pair<Color, Color> {
+    val atonColors = LocalAtonColors.current
+    return when (tint) {
+        AtonTileTint.BLUE -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+        AtonTileTint.CYAN -> atonColors.infoContainer to atonColors.infoAccent
+        AtonTileTint.PURPLE -> atonColors.planContainer to atonColors.planAccent
+        AtonTileTint.GREEN -> atonColors.successContainer to atonColors.success
+        AtonTileTint.AMBER -> atonColors.warningContainer to atonColors.warning
+        AtonTileTint.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainer to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+@Composable
+fun TintedIconTile(
+    icon: ImageVector,
+    tint: AtonTileTint = AtonTileTint.BLUE,
+    modifier: Modifier = Modifier,
+    size: Dp = 34.dp,
+    iconSize: Dp = 18.dp,
+    contentDescription: String? = null
+) {
+    val (container, iconColor) = resolveTileTintColors(tint)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = container,
+        modifier = modifier.size(size)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconColor,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+@Composable
+fun TintedIconTile(
+    icon: ImageVector,
+    iconTint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 34.dp,
+    iconSize: Dp = 18.dp,
+    contentDescription: String? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = iconTint.copy(alpha = 0.14f),
+        modifier = modifier.size(size)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
 
 @Composable
 fun SettingsCard(
@@ -57,18 +232,12 @@ fun SettingsCard(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (!title.isNullOrBlank()) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
-            )
+            SectionLabel(text = title)
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder)
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 content()
@@ -83,6 +252,7 @@ fun SettingsItemRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconTint: Color = MaterialTheme.colorScheme.primary,
+    tileTint: AtonTileTint? = null,
     trailingText: String? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     showDivider: Boolean = true,
@@ -97,31 +267,22 @@ fun SettingsItemRow(
                 .then(
                     if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag(testTag),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = iconTint.copy(alpha = 0.12f),
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier
-                            .padding(7.dp)
-                            .size(20.dp)
-                    )
+                if (tileTint != null) {
+                    TintedIconTile(icon = icon, tint = tileTint, size = 34.dp, iconSize = 18.dp)
+                } else {
+                    TintedIconTile(icon = icon, iconTint = iconTint, size = 34.dp, iconSize = 18.dp)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -151,7 +312,7 @@ fun SettingsItemRow(
                 )
             }
             if (onClick != null && trailingContent == null) {
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
@@ -162,8 +323,9 @@ fun SettingsItemRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                thickness = 1.dp,
-                color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
         }
     }
@@ -188,6 +350,24 @@ fun connectionStatusColor(status: ConnectionStatus): Color {
     }
 }
 
+fun connectionStatusTone(status: ConnectionStatus, isEnabled: Boolean): StatusChipTone {
+    if (!isEnabled) return StatusChipTone.NEUTRAL
+    return when (status) {
+        ConnectionStatus.CONNECTED -> StatusChipTone.SUCCESS
+        ConnectionStatus.CONFIGURED,
+        ConnectionStatus.CONNECTING -> StatusChipTone.INFO
+        ConnectionStatus.RATE_LIMITED,
+        ConnectionStatus.QUOTA_EXCEEDED -> StatusChipTone.WARNING
+        ConnectionStatus.INVALID_API_KEY,
+        ConnectionStatus.MODEL_UNAVAILABLE,
+        ConnectionStatus.NETWORK_ERROR,
+        ConnectionStatus.ENDPOINT_ERROR,
+        ConnectionStatus.UNSUPPORTED_PROTOCOL,
+        ConnectionStatus.ERROR -> StatusChipTone.ERROR
+        ConnectionStatus.UNCONFIGURED -> StatusChipTone.NEUTRAL
+    }
+}
+
 @Composable
 fun ProviderBrandBadge(
     providerId: String,
@@ -195,7 +375,7 @@ fun ProviderBrandBadge(
     isCustom: Boolean = false,
     isLocal: Boolean = false,
     isEnabled: Boolean = true,
-    size: Dp = 42.dp
+    size: Dp = 40.dp
 ) {
     val atonColors = LocalAtonColors.current
     val (monogram, accent, iconVector) = when (providerId.lowercase()) {
@@ -227,12 +407,11 @@ fun ProviderBrandBadge(
 
     val effectiveTint = if (isEnabled) accent else atonColors.mutedText
     Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = RoundedCornerShape(10.dp),
         color = effectiveTint.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, effectiveTint.copy(alpha = 0.32f)),
         modifier = Modifier.size(size)
     ) {
-        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+        Box(contentAlignment = Alignment.Center) {
             if (iconVector != null && (providerId in setOf("openrouter", "perplexity", "ollama", "lmstudio") || isCustom || isLocal)) {
                 Icon(
                     imageVector = iconVector,
@@ -263,20 +442,18 @@ fun ProviderCard(
     val atonColors = LocalAtonColors.current
     val status = runCatching { ConnectionStatus.valueOf(provider.connectionStatus) }
         .getOrDefault(ConnectionStatus.UNCONFIGURED)
-    val statusColor = connectionStatusColor(status)
     val activeModel = provider.customModelId.ifBlank { provider.defaultModelId }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("provider_card_${provider.id}"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -302,50 +479,44 @@ fun ProviderCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                text = provider.category,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusChip(
+                            text = provider.category,
+                            tone = StatusChipTone.NEUTRAL
+                        )
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = buildString {
-                            if (activeModel.isNotBlank()) {
-                                append(activeModel)
-                            } else {
-                                append(provider.baseUrl.removePrefix("https://").removePrefix("http://"))
-                            }
-                            append(" • $keyCount key${if (keyCount == 1) "" else "s"}")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (activeModel.isNotBlank()) activeModel else provider.baseUrl.removePrefix("https://").removePrefix("http://"),
+                            style = AtonMonoTypography.small,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Text(
+                            text = "• $keyCount key${if (keyCount == 1) "" else "s"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = statusColor.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = if (provider.isEnabled) status.label else "Disabled",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (provider.isEnabled) statusColor else atonColors.mutedText,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                StatusChip(
+                    text = if (provider.isEnabled) status.label else "Disabled",
+                    tone = connectionStatusTone(status, provider.isEnabled)
+                )
             }
             if (onToggleEnabled != null || onRemove != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.5f))
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -355,7 +526,7 @@ fun ProviderCard(
                 ) {
                     Text(
                         text = if (provider.isEnabled) "Active" else "Disabled",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -387,11 +558,38 @@ fun ProviderCard(
     }
 }
 
+private fun templateBadgeMeta(templateType: String): Pair<String, AtonTileTint> {
+    val norm = templateType.lowercase()
+    return when {
+        norm.contains("html") || norm.contains("web") || norm.contains("static") -> "HTML" to AtonTileTint.AMBER
+        norm.contains("kotlin") || norm.contains("android") || norm.contains("compose") -> "KT" to AtonTileTint.PURPLE
+        norm.contains("python") || norm.contains("py") -> "PY" to AtonTileTint.GREEN
+        norm.contains("node") || norm.contains("js") || norm.contains("ts") || norm.contains("react") -> "JS" to AtonTileTint.CYAN
+        norm.contains("rust") -> "RS" to AtonTileTint.AMBER
+        norm.contains("go") -> "GO" to AtonTileTint.CYAN
+        else -> "PRJ" to AtonTileTint.BLUE
+    }
+}
+
+private fun formatShortProjectPath(displayPath: String): String {
+    val clean = displayPath.trim()
+    if (clean.isBlank()) return ""
+    val prefix = "/storage/emulated/0/"
+    return if (clean.startsWith(prefix)) {
+        "../${clean.removePrefix(prefix)}"
+    } else {
+        clean
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProjectCard(
     project: ProjectEntity,
     onClick: () -> Unit,
     sessionCount: Int = 0,
+    gitBranch: String? = null,
+    onMoreClick: (() -> Unit)? = null,
     onStartSession: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -403,40 +601,43 @@ fun ProjectCard(
             android.text.format.DateUtils.MINUTE_IN_MILLIS
         ).toString()
     }
+    val (badgeLabel, badgeTint) = remember(project.templateType) { templateBadgeMeta(project.templateType) }
+    val (badgeContainer, badgeTextColor) = resolveTileTintColors(badgeTint)
+    val shortPath = remember(project.displayPath) { formatShortProjectPath(project.displayPath) }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("project_card_${project.id}"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(16.dp),
+            verticalAlignment = Alignment.Top
         ) {
             Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                modifier = Modifier.size(42.dp)
+                shape = RoundedCornerShape(10.dp),
+                color = badgeContainer,
+                modifier = Modifier.size(40.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = project.name,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(9.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = badgeTextColor
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = project.name,
@@ -444,68 +645,95 @@ fun ProjectCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier.weight(1f)
                     )
-                    if (project.templateType.isNotBlank()) {
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                    if (onMoreClick != null) {
+                        IconButton(
+                            onClick = onMoreClick,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("project_more_${project.id}")
                         ) {
-                            Text(
-                                text = project.templateType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More actions for ${project.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = project.displayPath,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val metaText = buildString {
-                    if (project.fileCount > 0) append("${project.fileCount} files")
-                    if (sessionCount > 0) {
-                        if (isNotEmpty()) append(" • ")
-                        append(if (sessionCount == 1) "1 session" else "$sessionCount sessions")
-                    }
-                    if (relativeTime.isNotBlank()) {
-                        if (isNotEmpty()) append(" • ")
-                        append(relativeTime)
-                    }
-                }
-                if (metaText.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                if (shortPath.isNotBlank()) {
                     Text(
-                        text = metaText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = atonColors.mutedText,
+                        text = shortPath,
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            if (onStartSession != null) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable(onClick = onStartSession)
-                        .testTag("project_start_session_${project.id}")
+                if (project.templateType.isNotBlank() || !gitBranch.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (project.templateType.isNotBlank()) {
+                            StatusChip(
+                                text = project.templateType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
+                                tone = StatusChipTone.NEUTRAL
+                            )
+                        }
+                        if (!gitBranch.isNullOrBlank()) {
+                            StatusChip(
+                                text = gitBranch,
+                                tone = StatusChipTone.NEUTRAL,
+                                monospace = true
+                            )
+                        }
+                    }
+                }
+                val metaText = buildString {
+                    append("${project.fileCount} ${if (project.fileCount == 1) "file" else "files"}")
+                    append(" • ")
+                    append(if (sessionCount == 1) "1 session" else "$sessionCount sessions")
+                    if (relativeTime.isNotBlank()) {
+                        append(" • ")
+                        append(relativeTime)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Code",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        text = metaText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = atonColors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (onStartSession != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onStartSession)
+                                .testTag("project_start_session_${project.id}")
+                        ) {
+                            Text(
+                                text = "Code",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -522,28 +750,27 @@ fun ModelSelector(
 ) {
     Surface(
         modifier = modifier
-            .heightIn(min = 40.dp)
-            .clip(MaterialTheme.shapes.small)
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder)
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = if (modelId.isNotBlank()) "$providerName · $modelId" else "$providerName · Select model",
-                style = MaterialTheme.typography.labelMedium,
+                style = AtonMonoTypography.medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -47,7 +47,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Psychology
@@ -63,11 +67,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -89,7 +93,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -121,9 +124,15 @@ import com.atoncode.app.core.termux.TermuxOutputProcessor
 import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.termux.TermuxStrings
+import com.atoncode.app.core.ui.components.AtonTileTint
+import com.atoncode.app.core.ui.components.SectionLabel
+import com.atoncode.app.core.ui.components.SettingsItemRow
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TermuxAccessLevelSelector
 import com.atoncode.app.core.ui.components.TermuxUpdateCard
-import com.atoncode.app.core.ui.components.SettingsItemRow
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.UserPreferences
@@ -141,12 +150,7 @@ fun SectionHeadingText(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier
-    )
+    SectionLabel(text = text, modifier = modifier)
 }
 
 @Composable
@@ -158,64 +162,67 @@ fun <T> SegmentedPillSelector(
     testTagPrefix: String,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .border(1.dp, atonColors.subtleBorder, shape),
-        verticalAlignment = Alignment.CenterVertically
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        options.forEachIndexed { index, option ->
-            val selected = option == selectedOption
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surface
-                    )
-                    .clickable { onSelect(option) }
-                    .testTag("${testTagPrefix}_${labelFor(option).lowercase()}")
-                    .padding(horizontal = 4.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Text(
-                        text = labelFor(option),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (index < options.lastIndex) {
-                Box(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEach { option ->
+                val selected = option == selectedOption
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
                     modifier = Modifier
-                        .width(1.dp)
-                        .height(48.dp)
-                        .background(atonColors.subtleBorder)
-                )
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect(option) }
+                        .testTag("${testTagPrefix}_${labelFor(option).lowercase()}")
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = labelFor(option),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -226,19 +233,22 @@ fun AutoApprovePermissionsCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_auto_approve_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            TintedIconTile(
+                icon = Icons.Rounded.Lock,
+                tint = AtonTileTint.AMBER
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Auto-approve all permissions",
@@ -343,18 +353,30 @@ fun BackgroundWorkAndVoiceCard(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Background work & voice")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TintedIconTile(
+                        icon = Icons.Rounded.Notifications,
+                        tint = AtonTileTint.GREEN
+                    )
+                    Text(
+                        text = "Background work & voice",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 Text(
                     text = "These permissions let the agent keep working when the screen is locked or the app is closed.",
                     style = MaterialTheme.typography.bodySmall,
@@ -463,38 +485,27 @@ private fun SettingsPermissionRow(
         }
         Spacer(modifier = Modifier.width(12.dp))
         if (showGrantedTick && granted) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            StatusChip(
+                text = "Allowed",
+                tone = StatusChipTone.SUCCESS,
+                leadingIcon = Icons.Rounded.Check,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
                     .testTag(testTag)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Allowed",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Allowed",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            )
         } else {
             Button(
                 onClick = onAction,
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ),
-                modifier = Modifier.testTag(testTag)
+                modifier = Modifier
+                    .heightIn(min = 42.dp)
+                    .testTag(testTag)
             ) {
                 Text(
                     text = buttonLabel,
@@ -522,21 +533,40 @@ fun ReasoningEffortCard(
     onAiResponseLanguageChange: (AiResponseLanguage) -> Unit = {}
 ) {
     val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Reasoning")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TintedIconTile(
+                        icon = Icons.Rounded.AutoAwesome,
+                        tint = AtonTileTint.PURPLE
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Reasoning",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Effort, output tokens, temperature, context",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
                     text = "Reasoning effort (default)",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 SegmentedPillSelector(
@@ -552,7 +582,7 @@ fun ReasoningEffortCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -566,8 +596,7 @@ fun ReasoningEffortCard(
                     )
                     Text(
                         text = if (maxOutputTokens <= 0) "Auto" else "$maxOutputTokens",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -581,7 +610,19 @@ fun ReasoningEffortCard(
                         FilterChip(
                             selected = maxOutputTokens == preset,
                             onClick = { onMaxOutputTokensChange(preset) },
-                            label = { Text("$preset") },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            label = {
+                                Text(
+                                    text = "$preset",
+                                    style = AtonMonoTypography.small
+                                )
+                            },
                             modifier = Modifier.testTag("settings_max_tokens_$preset")
                         )
                     }
@@ -599,8 +640,7 @@ fun ReasoningEffortCard(
                     )
                     Text(
                         text = String.format(Locale.US, "%.1f", temperature),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -615,7 +655,7 @@ fun ReasoningEffortCard(
                     modifier = Modifier.testTag("settings_temperature_slider")
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -629,8 +669,7 @@ fun ReasoningEffortCard(
                     )
                     Text(
                         text = "$contextLimit msgs",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -644,7 +683,19 @@ fun ReasoningEffortCard(
                         FilterChip(
                             selected = contextLimit == limit,
                             onClick = { onContextLimitChange(limit) },
-                            label = { Text("$limit msgs") },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            label = {
+                                Text(
+                                    text = "$limit msgs",
+                                    style = AtonMonoTypography.small
+                                )
+                            },
                             modifier = Modifier.testTag("settings_context_limit_$limit")
                         )
                     }
@@ -657,13 +708,22 @@ fun ReasoningEffortCard(
                     testTagPrefix = "context_strategy"
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
-                Text(
-                    text = "AI response language",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TintedIconTile(
+                        icon = Icons.Rounded.Language,
+                        tint = AtonTileTint.GREEN
+                    )
+                    Text(
+                        text = "AI response language",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 SegmentedPillSelector(
                     options = AiResponseLanguage.entries,
                     selectedOption = aiResponseLanguage,
@@ -691,135 +751,145 @@ fun McpServersSectionCard(
     onAddClick: () -> Unit,
     onInspectAllClick: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("MCP servers")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Remote MCP servers (HTTP). Their tools are available to the agent automatically. Example: https://mcp.context7.com/mcp",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                TintedIconTile(
+                    icon = Icons.Rounded.Tune,
+                    tint = AtonTileTint.CYAN
                 )
-
-                if (servers.isEmpty()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No servers yet.",
+                        text = "MCP servers",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Remote MCP servers (HTTP). Tools become available automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        servers.forEach { srv ->
-                            val snap = snapshots[srv.id]
-                            val connState = snap?.state ?: if (srv.isConnected) McpConnectionState.CONNECTED else McpConnectionState.DISCONNECTED
-                            val toolsCount = snap?.tools?.size ?: srv.discoveredToolsCount
-                            val err = snap?.lastError ?: srv.lastError
+                }
+            }
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onInspectAllClick)
-                                    .testTag("mcp_server_row_${srv.id}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = srv.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = srv.endpoint,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    when {
-                                        connState == McpConnectionState.CONNECTING -> {
-                                            Text(
-                                                text = "testing...",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        !err.isNullOrBlank() -> {
-                                            Text(
-                                                text = err,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.error,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        connState == McpConnectionState.CONNECTED -> {
-                                            Text(
-                                                text = "OK $toolsCount tools",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+            if (servers.isEmpty()) {
+                Text(
+                    text = "No servers yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    servers.forEach { srv ->
+                        val snap = snapshots[srv.id]
+                        val connState = snap?.state ?: if (srv.isConnected) McpConnectionState.CONNECTED else McpConnectionState.DISCONNECTED
+                        val toolsCount = snap?.tools?.size ?: srv.discoveredToolsCount
+                        val err = snap?.lastError ?: srv.lastError
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onInspectAllClick)
+                                .testTag("mcp_server_row_${srv.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = srv.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = srv.endpoint,
+                                    style = AtonMonoTypography.small,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                when {
+                                    connState == McpConnectionState.CONNECTING -> {
+                                        StatusChip(text = "Testing…", tone = StatusChipTone.NEUTRAL)
+                                    }
+                                    !err.isNullOrBlank() -> {
+                                        Text(
+                                            text = err,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    connState == McpConnectionState.CONNECTED -> {
+                                        StatusChip(
+                                            text = "$toolsCount tools",
+                                            tone = StatusChipTone.SUCCESS,
+                                            showDot = true
+                                        )
                                     }
                                 }
-                                TextButton(
-                                    onClick = { onTestServer(srv.id) },
-                                    enabled = srv.isEnabled && connState != McpConnectionState.CONNECTING,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("mcp_test_${srv.id}")
-                                ) {
-                                    Text("Test")
-                                }
-                                Switch(
-                                    checked = srv.isEnabled,
-                                    onCheckedChange = { onToggleEnabled(srv, it) },
-                                    modifier = Modifier.testTag("mcp_switch_${srv.id}")
+                            }
+                            TextButton(
+                                onClick = { onTestServer(srv.id) },
+                                enabled = srv.isEnabled && connState != McpConnectionState.CONNECTING,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("mcp_test_${srv.id}")
+                            ) {
+                                Text("Test")
+                            }
+                            Switch(
+                                checked = srv.isEnabled,
+                                onCheckedChange = { onToggleEnabled(srv, it) },
+                                modifier = Modifier.testTag("mcp_switch_${srv.id}")
+                            )
+                            IconButton(
+                                onClick = { onDeleteServer(srv.id) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("mcp_delete_${srv.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = "Delete MCP server",
+                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                    modifier = Modifier.size(19.dp)
                                 )
-                                IconButton(
-                                    onClick = { onDeleteServer(srv.id) },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("mcp_delete_${srv.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete MCP server",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
                             }
                         }
                     }
                 }
+            }
 
-                Button(
-                    onClick = onAddClick,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier.testTag("settings_add_mcp_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add MCP server")
-                }
+            Button(
+                onClick = onAddClick,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("settings_add_mcp_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add MCP server")
             }
         }
     }
@@ -836,7 +906,9 @@ fun AddMcpServerSimpleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("MCP server") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("MCP server", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -844,6 +916,7 @@ fun AddMcpServerSimpleDialog(
                     onValueChange = { name = it },
                     label = { Text("Name (e.g. context7)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("mcp_dialog_name_input")
@@ -854,6 +927,8 @@ fun AddMcpServerSimpleDialog(
                     label = { Text("URL") },
                     placeholder = { Text("https://mcp.context7.com/mcp") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("mcp_dialog_url_input")
@@ -864,6 +939,8 @@ fun AddMcpServerSimpleDialog(
                     label = { Text("Headers (optional)") },
                     minLines = 2,
                     maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("mcp_dialog_headers_input")
@@ -874,7 +951,7 @@ fun AddMcpServerSimpleDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (name.isNotBlank() && url.isNotBlank()) {
                         onAdd(name.trim(), url.trim(), headers.trim())
@@ -882,6 +959,7 @@ fun AddMcpServerSimpleDialog(
                     }
                 },
                 enabled = name.isNotBlank() && url.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("mcp_dialog_add_btn")
             ) {
                 Text("Add")
@@ -896,123 +974,132 @@ fun PermissionRulesSectionCard(
     onDeleteRule: (String) -> Unit,
     onAddRuleClick: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
     val customRules = remember(rules) { rules.filter { it.scope != "GLOBAL" } }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Permission rules")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Allow/ask/deny by file or command. * works as a wildcard in patterns. The last matching rule wins. Permissions from the project folder's aton.json (or opencode.json) are also read.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                TintedIconTile(
+                    icon = Icons.Rounded.Security,
+                    tint = AtonTileTint.AMBER
                 )
-
-                if (customRules.isEmpty()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No rules yet.",
+                        text = "Permission rules",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Allow, ask, or deny by file pattern or command (* wildcard)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        customRules.forEach { rule ->
-                            val isProject = ProjectConfigLoader.isProjectRule(rule)
-                            val (toolLabel, patternLabel) = if (':' in rule.scope) {
-                                rule.scope.substringBefore(':') to rule.scope.substringAfter(':')
-                            } else {
-                                rule.category.lowercase() to rule.scope
-                            }
-                            val decisionLabel = when (rule.decision) {
-                                PermissionDecision.ALWAYS_ALLOW.name -> "allow"
-                                PermissionDecision.DENY.name -> "deny"
-                                else -> "ask"
-                            }
-                            val decisionColor = when (decisionLabel) {
-                                "allow" -> MaterialTheme.colorScheme.primary
-                                "deny" -> MaterialTheme.colorScheme.error
-                                else -> atonColors.warning
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("perm_rule_row_${rule.id}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = toolLabel,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = decisionLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = decisionColor
-                                        )
-                                        if (isProject) {
-                                            ProjectSourceBadge(testTag = "perm_rule_project_badge_${rule.id}")
-                                        }
-                                    }
+                }
+            }
+
+            if (customRules.isEmpty()) {
+                Text(
+                    text = "No rules yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    customRules.forEach { rule ->
+                        val isProject = ProjectConfigLoader.isProjectRule(rule)
+                        val (toolLabel, patternLabel) = if (':' in rule.scope) {
+                            rule.scope.substringBefore(':') to rule.scope.substringAfter(':')
+                        } else {
+                            rule.category.lowercase() to rule.scope
+                        }
+                        val decisionLabel = when (rule.decision) {
+                            PermissionDecision.ALWAYS_ALLOW.name -> "allow"
+                            PermissionDecision.DENY.name -> "deny"
+                            else -> "ask"
+                        }
+                        val decisionTone = when (decisionLabel) {
+                            "allow" -> StatusChipTone.SUCCESS
+                            "deny" -> StatusChipTone.ERROR
+                            else -> StatusChipTone.WARNING
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("perm_rule_row_${rule.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
-                                        text = patternLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = toolLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
-                                }
-                                if (!isProject) {
-                                    IconButton(
-                                        onClick = { onDeleteRule(rule.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("perm_rule_delete_${rule.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete permission rule",
-                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                            modifier = Modifier.size(19.dp)
-                                        )
+                                    StatusChip(text = decisionLabel, tone = decisionTone)
+                                    if (isProject) {
+                                        ProjectSourceBadge(testTag = "perm_rule_project_badge_${rule.id}")
                                     }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = patternLabel,
+                                    style = AtonMonoTypography.small,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (!isProject) {
+                                IconButton(
+                                    onClick = { onDeleteRule(rule.id) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("perm_rule_delete_${rule.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete permission rule",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                Button(
-                    onClick = onAddRuleClick,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier.testTag("settings_add_perm_rule_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add rule")
-                }
+            Button(
+                onClick = onAddRuleClick,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("settings_add_perm_rule_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add rule")
             }
         }
     }
@@ -1055,7 +1142,9 @@ fun AddPermissionRuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Permission rule") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Permission rule", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -1068,7 +1157,14 @@ fun AddPermissionRuleDialog(
                         FilterChip(
                             selected = selectedTool == toolKey,
                             onClick = { selectedTool = toolKey },
-                            label = { Text(toolKey) },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            label = { Text(toolKey, style = AtonMonoTypography.small) },
                             modifier = Modifier.testTag("perm_dialog_chip_$toolKey")
                         )
                     }
@@ -1079,6 +1175,8 @@ fun AddPermissionRuleDialog(
                     label = { Text("Pattern") },
                     placeholder = { Text(patternPlaceholder) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("perm_dialog_pattern_input")
@@ -1096,11 +1194,12 @@ fun AddPermissionRuleDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     onAdd(selectedTool, pattern, selectedDecision.decision)
                     onDismiss()
                 },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("perm_dialog_add_btn")
             ) {
                 Text("Add")
@@ -1116,104 +1215,117 @@ fun CustomCommandsSectionCard(
     onEditCommandClick: (CustomCommandEntity) -> Unit,
     onDeleteCommand: (String) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Custom commands")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Your own slash commands. Type /name in chat. You can use \$ARGUMENTS or \$1 \$2 in the prompt. .aton/commands/*.md files in the project are loaded automatically too.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                TintedIconTile(
+                    icon = Icons.Rounded.Code,
+                    tint = AtonTileTint.BLUE
                 )
-
-                if (commands.isEmpty()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No custom commands yet.",
+                        text = "Custom commands",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Slash commands for chat. Supports \$ARGUMENTS or \$1 \$2 and .aton/commands/*.md",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        commands.forEach { cmd ->
-                            val isProject = ProjectConfigLoader.isProjectCommand(cmd)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (!isProject) Modifier.clickable { onEditCommandClick(cmd) } else Modifier)
-                                    .testTag("custom_cmd_row_${cmd.id}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = if (cmd.name.startsWith("/")) cmd.name else "/${cmd.name}",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (isProject) {
-                                            ProjectSourceBadge(testTag = "custom_cmd_project_badge_${cmd.id}")
-                                        }
-                                    }
-                                    val subtitle = cmd.description.ifBlank { cmd.promptInstructions }
-                                    if (subtitle.isNotBlank()) {
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                }
+            }
+
+            if (commands.isEmpty()) {
+                Text(
+                    text = "No custom commands yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    commands.forEach { cmd ->
+                        val isProject = ProjectConfigLoader.isProjectCommand(cmd)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (!isProject) Modifier.clickable { onEditCommandClick(cmd) } else Modifier)
+                                .testTag("custom_cmd_row_${cmd.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (cmd.name.startsWith("/")) cmd.name else "/${cmd.name}",
+                                        style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isProject) {
+                                        ProjectSourceBadge(testTag = "custom_cmd_project_badge_${cmd.id}")
                                     }
                                 }
-                                if (!isProject) {
-                                    IconButton(
-                                        onClick = { onDeleteCommand(cmd.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("custom_cmd_delete_${cmd.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete custom command",
-                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
+                                val subtitle = cmd.description.ifBlank { cmd.promptInstructions }
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (!isProject) {
+                                IconButton(
+                                    onClick = { onDeleteCommand(cmd.id) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("custom_cmd_delete_${cmd.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete custom command",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                Button(
-                    onClick = onAddCommandClick,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier.testTag("settings_add_command_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add command")
-                }
+            Button(
+                onClick = onAddCommandClick,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("settings_add_command_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add command")
             }
         }
     }
@@ -1237,7 +1349,9 @@ fun CustomCommandSimpleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Custom command") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Custom command", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1245,6 +1359,8 @@ fun CustomCommandSimpleDialog(
                     onValueChange = { name = it },
                     label = { Text("Name (without /)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cmd_dialog_name_input")
@@ -1254,6 +1370,7 @@ fun CustomCommandSimpleDialog(
                     onValueChange = { description = it },
                     label = { Text("Description") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cmd_dialog_desc_input")
@@ -1265,6 +1382,7 @@ fun CustomCommandSimpleDialog(
                     placeholder = { Text("Review this code:\n\$ARGUMENTS") },
                     minLines = 3,
                     maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cmd_dialog_prompt_input")
@@ -1275,7 +1393,7 @@ fun CustomCommandSimpleDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (name.isNotBlank() && prompt.isNotBlank()) {
                         onSave(
@@ -1289,6 +1407,7 @@ fun CustomCommandSimpleDialog(
                     }
                 },
                 enabled = name.isNotBlank() && prompt.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("cmd_dialog_save_btn")
             ) {
                 Text("Save")
@@ -1304,104 +1423,117 @@ fun SkillsSectionCard(
     onEditSkillClick: (SkillEntity) -> Unit,
     onDeleteSkill: (String) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Skills")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Skills = reusable instructions that the agent loads on its own when needed (skill tool). .aton/skills/<name>/SKILL.md or .claude/skills in the project are detected automatically too.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                TintedIconTile(
+                    icon = Icons.Rounded.Psychology,
+                    tint = AtonTileTint.PURPLE
                 )
-
-                if (skills.isEmpty()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No skills yet.",
+                        text = "Skills",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Reusable instructions loaded on demand (.aton/skills & .claude/skills)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        skills.forEach { skill ->
-                            val isProject = ProjectConfigLoader.isProjectSkill(skill)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (!isProject) Modifier.clickable { onEditSkillClick(skill) } else Modifier)
-                                    .testTag("skill_row_${skill.id}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = skill.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (isProject) {
-                                            ProjectSourceBadge(testTag = "skill_project_badge_${skill.id}")
-                                        }
-                                    }
-                                    val sub = skill.description.ifBlank { skill.instructions }
-                                    if (sub.isNotBlank()) {
-                                        Text(
-                                            text = sub,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                }
+            }
+
+            if (skills.isEmpty()) {
+                Text(
+                    text = "No skills yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    skills.forEach { skill ->
+                        val isProject = ProjectConfigLoader.isProjectSkill(skill)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (!isProject) Modifier.clickable { onEditSkillClick(skill) } else Modifier)
+                                .testTag("skill_row_${skill.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = skill.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isProject) {
+                                        ProjectSourceBadge(testTag = "skill_project_badge_${skill.id}")
                                     }
                                 }
-                                if (!isProject) {
-                                    IconButton(
-                                        onClick = { onDeleteSkill(skill.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("skill_delete_${skill.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete skill",
-                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
+                                val sub = skill.description.ifBlank { skill.instructions }
+                                if (sub.isNotBlank()) {
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (!isProject) {
+                                IconButton(
+                                    onClick = { onDeleteSkill(skill.id) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("skill_delete_${skill.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete skill",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                Button(
-                    onClick = onAddSkillClick,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier.testTag("settings_add_skill_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add skill")
-                }
+            Button(
+                onClick = onAddSkillClick,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("settings_add_skill_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add skill")
             }
         }
     }
@@ -1419,7 +1551,9 @@ fun SkillSimpleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Skill") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Skill", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1427,6 +1561,8 @@ fun SkillSimpleDialog(
                     onValueChange = { name = it },
                     label = { Text("Name (e.g. android-compose)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("skill_dialog_name_input")
@@ -1436,6 +1572,7 @@ fun SkillSimpleDialog(
                     onValueChange = { description = it },
                     label = { Text("When to use it (description)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("skill_dialog_desc_input")
@@ -1446,6 +1583,7 @@ fun SkillSimpleDialog(
                     label = { Text("Instructions") },
                     minLines = 3,
                     maxLines = 6,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("skill_dialog_instructions_input")
@@ -1456,7 +1594,7 @@ fun SkillSimpleDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (name.isNotBlank() && instructions.isNotBlank()) {
                         onSave(
@@ -1470,6 +1608,7 @@ fun SkillSimpleDialog(
                     }
                 },
                 enabled = name.isNotBlank() && instructions.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("skill_dialog_save_btn")
             ) {
                 Text("Save")
@@ -1487,44 +1626,54 @@ fun AppearanceSectionCard(
 ) {
     val atonColors = LocalAtonColors.current
     val languageOptions = remember { listOf("system" to "System", "en" to "English", "bn" to "বাংলা") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Appearance")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                TintedIconTile(
+                    icon = Icons.Rounded.Palette,
+                    tint = AtonTileTint.PURPLE
+                )
                 Text(
-                    text = "Theme",
+                    text = "Appearance",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
-                )
-                SegmentedPillSelector(
-                    options = ThemeMode.entries,
-                    selectedOption = currentTheme,
-                    labelFor = { it.label },
-                    onSelect = onSelectTheme,
-                    testTagPrefix = "theme_segment"
-                )
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
-                Text(
-                    text = "Language",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                SegmentedPillSelector(
-                    options = languageOptions.map { it.first },
-                    selectedOption = currentLanguage.takeIf { code -> languageOptions.any { it.first == code } } ?: "system",
-                    labelFor = { code -> languageOptions.firstOrNull { it.first == code }?.second ?: "System" },
-                    onSelect = onSelectLanguage,
-                    testTagPrefix = "language_segment"
                 )
             }
+            Text(
+                text = "Theme",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SegmentedPillSelector(
+                options = ThemeMode.entries,
+                selectedOption = currentTheme,
+                labelFor = { it.label },
+                onSelect = onSelectTheme,
+                testTagPrefix = "theme_segment"
+            )
+            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+            Text(
+                text = "App language",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SegmentedPillSelector(
+                options = languageOptions.map { it.first },
+                selectedOption = currentLanguage.takeIf { code -> languageOptions.any { it.first == code } } ?: "system",
+                labelFor = { code -> languageOptions.firstOrNull { it.first == code }?.second ?: "System" },
+                onSelect = onSelectLanguage,
+                testTagPrefix = "language_segment"
+            )
         }
     }
 }
@@ -1534,65 +1683,70 @@ fun ConnectionSectionCard(
     projectFolderPath: String,
     onDisconnect: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Connection")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TintedIconTile(
+                    icon = Icons.Rounded.Link,
+                    tint = AtonTileTint.CYAN
+                )
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Mode",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "On-device",
+                        text = "Connection",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Project folder",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "On-device workspace link",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = projectFolderPath.ifBlank { "No project folder linked yet" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
+            }
 
-                OutlinedButton(
-                    onClick = onDisconnect,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
-                    modifier = Modifier.testTag("connection_disconnect_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Disconnect",
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Project folder",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = projectFolderPath.ifBlank { "No project folder linked yet" },
+                    style = AtonMonoTypography.small,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Button(
+                onClick = onDisconnect,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("connection_disconnect_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = "Disconnect")
             }
         }
     }
@@ -1731,352 +1885,324 @@ fun TermuxSectionCard(
         }
         null -> if (isCheckingTermux) "Checking…" else "Not connected"
     }
-    val chipBgColor = when (currentStatus) {
-        TermuxStatus.READY -> atonColors.successContainer
-        TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.errorContainer
-        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> atonColors.warningContainer
-    }
-    val chipTextColor = when (currentStatus) {
-        TermuxStatus.READY -> atonColors.success
-        TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.onErrorContainer
-        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> atonColors.warning
-    }
-    val dotColor = when (currentStatus) {
-        TermuxStatus.READY -> atonColors.success
-        TermuxStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.error
-        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> atonColors.warning
+    val chipTone = when (currentStatus) {
+        TermuxStatus.READY -> StatusChipTone.SUCCESS
+        TermuxStatus.NOT_INSTALLED -> StatusChipTone.ERROR
+        TermuxStatus.INSTALLED_NO_PERMISSION, TermuxStatus.INSTALLED_NOT_ALLOWED, null -> StatusChipTone.WARNING
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Termux")
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_termux_card"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_termux_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Terminal,
-                        contentDescription = "Termux",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                TintedIconTile(
+                    icon = Icons.Rounded.Terminal,
+                    tint = AtonTileTint.GREEN
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Termux",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Termux",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val meta = buildString {
-                            if (termuxStatus?.versionName != null) {
-                                append("${termuxStatus.versionName} • ${termuxStatus.installSource.label}")
-                            } else {
-                                append("External shell runner (Python, Git, Node, pkg)")
-                            }
+                    val meta = buildString {
+                        if (termuxStatus?.versionName != null) {
+                            append("${termuxStatus.versionName} · ${termuxStatus.installSource.label}")
+                        } else {
+                            append("External shell runner (Python, Git, Node, pkg)")
                         }
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = chipBgColor,
-                        modifier = Modifier.testTag("settings_termux_status_badge")
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                StatusChip(
+                    text = chipLabel,
+                    tone = chipTone,
+                    showDot = true,
+                    modifier = Modifier.testTag("settings_termux_status_badge")
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_termux_last_details_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { showLastDetails = !showLastDetails }
+                            .testTag("settings_termux_last_details_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Last result details",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = chipLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = chipTextColor
+                                text = effectiveDiagnostics?.formatSummaryLine()
+                                    ?: effectiveSendDebug.formatSummary(),
+                                style = AtonMonoTypography.small,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("settings_termux_debug_line")
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = if (showLastDetails) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (showLastDetails) "Hide last result details" else "Show last result details",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (effectiveDiagnostics != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (effectiveDiagnostics.succeeded) {
+                                atonColors.successContainer.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "What this means: ${effectiveDiagnostics.whatThisMeans}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.testTag("settings_termux_what_this_means")
+                                )
+                                Text(
+                                    text = "Suggested fix: ${effectiveDiagnostics.suggestedFix}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("settings_termux_suggested_fix")
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(buildExportableDiagnosticsLog()))
+                                copiedFullLog = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .testTag("settings_termux_copy_log_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (copiedFullLog) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (copiedFullLog) "Copied" else "Copy full log")
+                        }
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "ATON CODE Termux Diagnostics")
+                                        putExtra(Intent.EXTRA_TEXT, buildExportableDiagnosticsLog())
+                                    }
+                                    val chooser = Intent.createChooser(shareIntent, "Share Termux log")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(chooser)
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .testTag("settings_termux_share_log_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share log")
+                        }
+                        Button(
+                            onClick = { showHistory = !showHistory },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .testTag("settings_termux_history_toggle")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                if (showHistory) "Hide history (${effectiveHistory.size})"
+                                else "Show history (${effectiveHistory.size})"
                             )
                         }
                     }
-                }
 
-                // Expandable "Last result details" + plain-language diagnosis + Copy/Share/History
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_termux_last_details_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
+                    AnimatedVisibility(visible = showLastDetails) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = atonColors.codeSurface,
+                            border = BorderStroke(1.dp, atonColors.subtleBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable { showLastDetails = !showLastDetails }
-                                .testTag("settings_termux_last_details_toggle"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .testTag("settings_termux_last_details_body")
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Last result details",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = effectiveDiagnostics?.formatSummaryLine()
-                                        ?: effectiveSendDebug.formatSummary(),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("settings_termux_debug_line")
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = if (showLastDetails) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = if (showLastDetails) "Hide last result details" else "Show last result details",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Text(
+                                text = effectiveDiagnostics?.formatPlainTextLog()
+                                    ?: "No Termux command has been executed in this session yet. Tap Test connection to record diagnostics.",
+                                style = AtonMonoTypography.small,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 300.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(10.dp)
                             )
                         }
+                    }
 
-                        if (effectiveDiagnostics != null) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (effectiveDiagnostics.succeeded) {
-                                    atonColors.successContainer.copy(alpha = 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "What this means: ${effectiveDiagnostics.whatThisMeans}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.testTag("settings_termux_what_this_means")
-                                    )
-                                    Text(
-                                        text = "Suggested fix: ${effectiveDiagnostics.suggestedFix}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.testTag("settings_termux_suggested_fix")
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
+                    AnimatedVisibility(visible = showHistory) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .testTag("settings_termux_history_list")
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    clipboard.setText(AnnotatedString(buildExportableDiagnosticsLog()))
-                                    copiedFullLog = true
-                                },
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_termux_copy_log_btn")
-                            ) {
-                                Icon(
-                                    imageVector = if (copiedFullLog) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (copiedFullLog) "Copied" else "Copy full log")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "ATON CODE Termux Diagnostics")
-                                            putExtra(Intent.EXTRA_TEXT, buildExportableDiagnosticsLog())
-                                        }
-                                        val chooser = Intent.createChooser(shareIntent, "Share Termux log")
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(chooser)
-                                    }
-                                },
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_termux_share_log_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Share,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share log")
-                            }
-                            OutlinedButton(
-                                onClick = { showHistory = !showHistory },
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_termux_history_toggle")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                            if (effectiveHistory.isEmpty()) {
                                 Text(
-                                    if (showHistory) "Hide history (${effectiveHistory.size})"
-                                    else "Show history (${effectiveHistory.size})"
+                                    text = "No Termux command history yet (last 20 runs are stored here).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                        }
-
-                        AnimatedVisibility(visible = showLastDetails) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = atonColors.codeSurface,
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_termux_last_details_body")
-                            ) {
-                                Text(
-                                    text = effectiveDiagnostics?.formatPlainTextLog()
-                                        ?: "No Termux command has been executed in this session yet. Tap Test connection to record diagnostics.",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 300.dp)
-                                        .verticalScroll(rememberScrollState())
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(10.dp)
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(visible = showHistory) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_termux_history_list")
-                            ) {
-                                if (effectiveHistory.isEmpty()) {
-                                    Text(
-                                        text = "No Termux command history yet (last 20 runs are stored here).",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else {
-                                    effectiveHistory.forEachIndexed { idx, entry ->
-                                        val isItemExpanded = expandedHistoryIdx == idx
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.surface,
-                                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    expandedHistoryIdx = if (isItemExpanded) null else idx
-                                                }
-                                                .testTag("settings_termux_history_item_$idx")
+                            } else {
+                                effectiveHistory.forEachIndexed { idx, entry ->
+                                    val isItemExpanded = expandedHistoryIdx == idx
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                expandedHistoryIdx = if (isItemExpanded) null else idx
+                                            }
+                                            .testTag("settings_termux_history_item_$idx")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Column(
-                                                modifier = Modifier.padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 36.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Row(
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (entry.succeeded) atonColors.success
+                                                            else MaterialTheme.colorScheme.error
+                                                        )
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = entry.command.ifBlank { "(empty)" },
+                                                        style = AtonMonoTypography.medium,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = entry.formatSummaryLine(),
+                                                        style = AtonMonoTypography.small,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = if (isItemExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = if (isItemExpanded) "Collapse" else "Expand",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (isItemExpanded) {
+                                                Text(
+                                                    text = entry.formatPlainTextLog(),
+                                                    style = AtonMonoTypography.small,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .heightIn(min = 36.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(8.dp)
-                                                            .clip(CircleShape)
-                                                            .background(
-                                                                if (entry.succeeded) atonColors.success
-                                                                else MaterialTheme.colorScheme.error
-                                                            )
-                                                    )
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = entry.command.ifBlank { "(empty)" },
-                                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = entry.formatSummaryLine(),
-                                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    Icon(
-                                                        imageVector = if (isItemExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                                        contentDescription = if (isItemExpanded) "Collapse" else "Expand",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                if (isItemExpanded) {
-                                                    Text(
-                                                        text = entry.formatPlainTextLog(),
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(max = 240.dp)
-                                                            .verticalScroll(rememberScrollState())
-                                                            .horizontalScroll(rememberScrollState())
-                                                            .background(atonColors.codeSurface, RoundedCornerShape(6.dp))
-                                                            .padding(8.dp)
-                                                    )
-                                                }
+                                                        .heightIn(max = 240.dp)
+                                                        .verticalScroll(rememberScrollState())
+                                                        .horizontalScroll(rememberScrollState())
+                                                        .background(atonColors.codeSurface, RoundedCornerShape(8.dp))
+                                                        .padding(8.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -2085,6 +2211,7 @@ fun TermuxSectionCard(
                         }
                     }
                 }
+            }
 
                 Row(
                     modifier = Modifier
@@ -2151,7 +2278,7 @@ fun TermuxSectionCard(
                         onClick = {
                             runCommandPermissionLauncher.launch(TermuxCommandSpec.PERMISSION_RUN_COMMAND)
                         },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -2172,9 +2299,9 @@ fun TermuxSectionCard(
                     Button(
                         onClick = onTestConnection,
                         enabled = !isCheckingTermux,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 44.dp)
                             .testTag("settings_termux_connect_btn")
                     ) {
                         if (isCheckingTermux) {
@@ -2189,37 +2316,46 @@ fun TermuxSectionCard(
                             Text("Test connection")
                         }
                     }
-                    OutlinedButton(
+                    Button(
                         onClick = onOpenTermuxApp,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 44.dp)
                             .testTag("settings_termux_open_btn")
                     ) {
                         Text("Open Termux")
                     }
-                    OutlinedButton(
+                    Button(
                         onClick = onCheckTermuxUpdate,
                         enabled = !isCheckingTermux,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 44.dp)
                             .testTag("settings_termux_update_btn")
                     ) {
                         Text("Check for update")
                     }
                     if (isConnected || termuxLastCheckedAt > 0L) {
-                        OutlinedButton(
+                        Button(
                             onClick = onDisconnectTermux,
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 44.dp)
                                 .testTag("settings_termux_disconnect_btn")
                         ) {
-                            Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                            Text("Disconnect")
                         }
                     }
                 }
@@ -2227,8 +2363,7 @@ fun TermuxSectionCard(
                 if (!isConnected) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_termux_setup_steps")
@@ -2248,13 +2383,13 @@ fun TermuxSectionCard(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = atonColors.codeSurface,
                                 border = BorderStroke(1.dp, atonColors.subtleBorder)
                             ) {
                                 Text(
                                     text = TermuxCommandSpec.EXTERNAL_APPS_ENABLE_CMD,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    style = AtonMonoTypography.small,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -2265,24 +2400,32 @@ fun TermuxSectionCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedButton(
+                                Button(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(TermuxCommandSpec.EXTERNAL_APPS_ENABLE_CMD))
                                         copiedSetupCmd = true
                                     },
-                                    shape = RoundedCornerShape(50),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
                                     modifier = Modifier
-                                        .heightIn(min = 48.dp)
+                                        .heightIn(min = 44.dp)
                                         .testTag("settings_termux_copy_cmd_btn")
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(if (copiedSetupCmd) "Copied" else "Copy command")
                                 }
-                                OutlinedButton(
+                                Button(
                                     onClick = onOpenTermuxApp,
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier.heightIn(min = 44.dp)
                                 ) {
                                     Text("Open Termux")
                                 }
@@ -2350,58 +2493,56 @@ fun TermuxSectionCard(
             }
         }
     }
-}
 
 @Composable
 fun AboutSectionCard() {
-    val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("About")
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "ATON CODE",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                TintedIconTile(
+                    icon = Icons.Rounded.Info,
+                    tint = AtonTileTint.NEUTRAL
                 )
-                Text(
-                    text = "v1.0",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "On-device AI coding agent. Bring your own API key; your keys stay on this device and are sent only to the provider you choose.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ATON CODE",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "About this app",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusChip(text = "v1.0", tone = StatusChipTone.NEUTRAL, monospace = true)
             }
+            Text(
+                text = "On-device AI coding agent. Bring your own API key; your keys stay on this device and are sent only to the provider you choose.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
 private fun ProjectSourceBadge(testTag: String) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+    StatusChip(
+        text = "project",
+        tone = StatusChipTone.INFO,
         modifier = Modifier.testTag(testTag)
-    ) {
-        Text(
-            text = "project",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
+    )
 }
 
 @Suppress("UNUSED_PARAMETER")
@@ -2430,8 +2571,7 @@ fun AdvancedToolsSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -2462,6 +2602,7 @@ fun AdvancedToolsSectionCard(
                         title = "Default Model",
                         subtitle = defaultModelSubtitle,
                         icon = Icons.Rounded.AutoAwesome,
+                        tileTint = AtonTileTint.PURPLE,
                         onClick = onOpenDefaultModel,
                         testTag = "settings_default_model_row"
                     )
@@ -2470,6 +2611,7 @@ fun AdvancedToolsSectionCard(
                     title = "Agent Context & Mode",
                     subtitle = "${prefs.defaultAgentMode.label} · ${prefs.contextCompactionLimit} msgs",
                     icon = Icons.Rounded.Psychology,
+                    tileTint = AtonTileTint.PURPLE,
                     onClick = onOpenAgentSettings,
                     testTag = "settings_agent_limits_row"
                 )
@@ -2477,17 +2619,15 @@ fun AdvancedToolsSectionCard(
                     title = "Category Permission Defaults",
                     subtitle = prefs.permissionMode.label,
                     icon = Icons.Rounded.Security,
+                    tileTint = AtonTileTint.AMBER,
                     onClick = onOpenPermissionsManager,
                     testTag = "settings_perm_defaults_row"
                 )
-                // hidden: not in reference UI (Web Search entry removed)
-                // hidden: not in reference UI (GitHub Control Center entry removed)
-                // hidden: not in reference UI (Open Native Terminal entry removed)
-                // hidden: not in reference UI (Terminal Configuration entry removed)
                 SettingsItemRow(
                     title = "Background Tasks",
                     subtitle = if (activeBgTasksCount > 0) "$activeBgTasksCount active · $totalBgTasksCount total" else "$totalBgTasksCount recorded",
                     icon = Icons.Rounded.Speed,
+                    tileTint = AtonTileTint.GREEN,
                     onClick = onOpenBackgroundTasks,
                     testTag = "settings_background_tasks_row"
                 )
@@ -2495,6 +2635,7 @@ fun AdvancedToolsSectionCard(
                     title = "Export Workspace Summary",
                     subtitle = "Save configuration snapshot as JSON",
                     icon = Icons.Rounded.Download,
+                    tileTint = AtonTileTint.BLUE,
                     onClick = onExportWorkspace,
                     testTag = "settings_export_workspace_row"
                 )
@@ -2506,11 +2647,11 @@ fun AdvancedToolsSectionCard(
                     onClick = onClearHistory,
                     testTag = "settings_clear_history_row"
                 )
-                // hidden: not in reference UI (Privacy & Security Architecture entry removed)
                 SettingsItemRow(
                     title = "Open-Source Licenses",
                     subtitle = "Jetpack Compose, Material 3, Room, OkHttp",
                     icon = Icons.Rounded.Info,
+                    tileTint = AtonTileTint.NEUTRAL,
                     showDivider = false,
                     onClick = onOpenLicenses,
                     testTag = "settings_licenses_row"
@@ -2527,32 +2668,33 @@ fun StorageWorkspaceSectionCard(
     isLimitedStorageMode: Boolean = false,
     onOpenStorage: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Storage & Workspace")
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_storage_card"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
-        ) {
-            val basePath = workspacePath.ifBlank { "/storage/emulated/0/AtonCodeProjects" }
-            val subtitleText = when {
-                isLimitedStorageMode -> "Limited storage mode · $basePath"
-                customSafUri.isNotBlank() -> "$basePath + linked SAF folder"
-                else -> basePath
-            }
-            SettingsItemRow(
-                title = "Storage & Workspace",
-                subtitle = subtitleText,
-                icon = Icons.Rounded.Folder,
-                showDivider = false,
-                onClick = onOpenStorage,
-                testTag = "settings_storage_row"
-            )
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_storage_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        val basePath = workspacePath.ifBlank { "/storage/emulated/0/AtonCodeProjects" }
+        val subtitleText = when {
+            isLimitedStorageMode -> "Limited storage mode · $basePath"
+            customSafUri.isNotBlank() -> "$basePath + linked SAF folder"
+            else -> basePath
         }
+        SettingsItemRow(
+            title = "Storage & Workspace",
+            subtitle = subtitleText,
+            icon = Icons.Rounded.Folder,
+            tileTint = AtonTileTint.BLUE,
+            trailingContent = {
+                if (isLimitedStorageMode) {
+                    StatusChip(text = "Limited", tone = StatusChipTone.WARNING)
+                }
+            },
+            showDivider = false,
+            onClick = onOpenStorage,
+            testTag = "settings_storage_row"
+        )
     }
 }
 
@@ -2565,67 +2707,75 @@ fun CommandsExecutionSectionCard(
 ) {
     val atonColors = LocalAtonColors.current
     val timeoutOptions = listOf(30, 60, 120, 300)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("Commands & Execution")
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_commands_card"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_commands_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Auto-approve commands",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Allow the AI to run shell commands inside your project workspace without asking each time.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = autoApproveCommands,
-                        onCheckedChange = onToggleAutoApprove,
-                        modifier = Modifier.testTag("settings_auto_approve_commands_switch")
+                TintedIconTile(
+                    icon = Icons.Rounded.Terminal,
+                    tint = AtonTileTint.CYAN
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Auto-approve commands",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Allow the AI to run shell commands inside your project workspace without asking each time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
-
-                Text(
-                    text = "Command timeout",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = autoApproveCommands,
+                    onCheckedChange = onToggleAutoApprove,
+                    modifier = Modifier.testTag("settings_auto_approve_commands_switch")
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    timeoutOptions.forEach { seconds ->
-                        val selected = commandTimeoutSeconds == seconds
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectTimeoutSeconds(seconds) },
-                            label = { Text("${seconds}s") },
-                            modifier = Modifier.testTag("settings_cmd_timeout_$seconds")
-                        )
-                    }
+            }
+
+            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+
+            Text(
+                text = "Command timeout",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                timeoutOptions.forEach { seconds ->
+                    val selected = commandTimeoutSeconds == seconds
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectTimeoutSeconds(seconds) },
+                        shape = RoundedCornerShape(8.dp),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        label = { Text("${seconds}s", style = AtonMonoTypography.small) },
+                        modifier = Modifier.testTag("settings_cmd_timeout_$seconds")
+                    )
                 }
             }
         }
@@ -2660,308 +2810,334 @@ fun GitHubSettingsSectionCard(
         clipboard.setText(AnnotatedString(code))
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeadingText("GitHub")
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_github_card"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_github_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                TintedIconTile(
+                    icon = Icons.Rounded.Code,
+                    tint = AtonTileTint.NEUTRAL
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "GitHub",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (activeAccount != null && activeAccount.isConnected) "@${activeAccount.login}" else "Connect account for repos, PRs, Actions",
+                        style = if (activeAccount != null && activeAccount.isConnected) AtonMonoTypography.small else MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (activeAccount != null && activeAccount.isConnected) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            if (activeAccount.avatarUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = activeAccount.avatarUrl,
-                                    contentDescription = "@${activeAccount.login} avatar",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                )
-                            }
-                        }
+                    StatusChip(text = "Connected", tone = StatusChipTone.SUCCESS, showDot = true)
+                }
+            }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = activeAccount.displayName.ifBlank { activeAccount.login },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "@${activeAccount.login}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+            if (activeAccount != null && activeAccount.isConnected) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (activeAccount.avatarUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = activeAccount.avatarUrl,
+                                contentDescription = "@${activeAccount.login} avatar",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
                             )
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeAccount.displayName.ifBlank { activeAccount.login },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "@${activeAccount.login}",
+                            style = AtonMonoTypography.small,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onOpenGitHub,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_github_open_btn")
                     ) {
-                        Button(
-                            onClick = onOpenGitHub,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("settings_github_open_btn")
+                        Text("Open GitHub")
+                    }
+                    Button(
+                        onClick = onDisconnectGitHub,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_github_disconnect_btn")
+                    ) {
+                        Text("Disconnect")
+                    }
+                }
+            } else {
+                Text(
+                    text = "Personal Access Token",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                OutlinedTextField(
+                    value = patInput,
+                    onValueChange = { patInput = it },
+                    label = { Text("GitHub PAT (classic or fine-grained)") },
+                    placeholder = { Text("ghp_... or github_pat_...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    visualTransformation = if (showPat) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showPat = !showPat },
+                            modifier = Modifier.testTag("settings_github_pat_toggle")
                         ) {
-                            Text("Open GitHub")
+                            Icon(
+                                imageVector = if (showPat) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (showPat) "Hide token" else "Show token"
+                            )
                         }
-                        OutlinedButton(
-                            onClick = onDisconnectGitHub,
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("settings_github_disconnect_btn")
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_github_pat_input")
+                )
+                if (!patError.isNullOrBlank()) {
+                    Text(
+                        text = patError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("settings_github_pat_error")
+                    )
+                }
+                Button(
+                    onClick = { onConnectPat(patInput) },
+                    enabled = patInput.isNotBlank() && !isVerifyingPat,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_github_pat_connect_btn")
+                ) {
+                    if (isVerifyingPat) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (isVerifyingPat) "Verifying…" else "Verify & Connect")
+                }
+
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+
+                Text(
+                    text = "Browser OAuth (Device Flow)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Create at github.com/settings/developers → New OAuth App → Enable Device Flow",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = clientIdInput,
+                    onValueChange = {
+                        clientIdInput = it
+                        onClientIdChanged(it)
+                    },
+                    label = { Text("GitHub OAuth Client ID") },
+                    placeholder = { Text("Ov23li...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_github_client_id_input")
+                )
+
+                if (deviceCode != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                            Text(
+                                text = "Code copied to clipboard — enter it in browser:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = deviceCode.userCode,
+                                    style = AtonMonoTypography.body.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("settings_github_device_user_code")
+                                )
+                                TextButton(
+                                    onClick = { clipboard.setText(AnnotatedString(deviceCode.userCode)) },
+                                    modifier = Modifier.testTag("settings_github_copy_code_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy code",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Copy")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val uri = Uri.parse(deviceCode.verificationUri.ifBlank { "https://github.com/login/device" })
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_github_open_device_url_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.OpenInBrowser,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Open github.com/login/device", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Button(
+                                    onClick = onCancelDeviceFlow,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_github_cancel_device_btn")
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                            if (isPollingDevice) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        text = "Waiting for browser authorization…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
-                    Text(
-                        text = "Personal Access Token",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    OutlinedTextField(
-                        value = patInput,
-                        onValueChange = { patInput = it },
-                        label = { Text("GitHub PAT (classic or fine-grained)") },
-                        placeholder = { Text("ghp_... or github_pat_...") },
-                        singleLine = true,
-                        visualTransformation = if (showPat) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showPat = !showPat },
-                                modifier = Modifier.testTag("settings_github_pat_toggle")
-                            ) {
-                                Icon(
-                                    imageVector = if (showPat) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (showPat) "Hide token" else "Show token"
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_github_pat_input")
-                    )
-                    if (!patError.isNullOrBlank()) {
-                        Text(
-                            text = patError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("settings_github_pat_error")
-                        )
-                    }
                     Button(
-                        onClick = { onConnectPat(patInput) },
-                        enabled = patInput.isNotBlank() && !isVerifyingPat,
-                        shape = RoundedCornerShape(50),
+                        onClick = { onStartDeviceFlow(clientIdInput) },
+                        enabled = clientIdInput.isNotBlank() && !isPollingDevice,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .testTag("settings_github_pat_connect_btn")
+                            .testTag("settings_github_browser_login_btn")
                     ) {
-                        if (isVerifyingPat) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(if (isVerifyingPat) "Verifying…" else "Verify & Connect")
-                    }
-
-                    HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
-
-                    Text(
-                        text = "Browser OAuth (Device Flow)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Create at github.com/settings/developers → New OAuth App → Enable Device Flow",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = clientIdInput,
-                        onValueChange = {
-                            clientIdInput = it
-                            onClientIdChanged(it)
-                        },
-                        label = { Text("GitHub OAuth Client ID") },
-                        placeholder = { Text("Ov23li...") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_github_client_id_input")
-                    )
-
-                    if (deviceCode != null) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Code copied to clipboard — enter it in browser:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = deviceCode.userCode,
-                                        style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.testTag("settings_github_device_user_code")
-                                    )
-                                    TextButton(
-                                        onClick = { clipboard.setText(AnnotatedString(deviceCode.userCode)) },
-                                        modifier = Modifier.testTag("settings_github_copy_code_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ContentCopy,
-                                            contentDescription = "Copy code",
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Copy")
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            val uri = Uri.parse(deviceCode.verificationUri.ifBlank { "https://github.com/login/device" })
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                )
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("settings_github_open_device_url_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.OpenInBrowser,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Open github.com/login/device", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    OutlinedButton(
-                                        onClick = onCancelDeviceFlow,
-                                        shape = RoundedCornerShape(50),
-                                        border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("settings_github_cancel_device_btn")
-                                    ) {
-                                        Text("Cancel")
-                                    }
-                                }
-                                if (isPollingDevice) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                        Text(
-                                            text = "Waiting for browser authorization…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Button(
-                            onClick = { onStartDeviceFlow(clientIdInput) },
-                            enabled = clientIdInput.isNotBlank() && !isPollingDevice,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("settings_github_browser_login_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInBrowser,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Login with Browser")
-                        }
-                    }
-
-                    if (!authError.isNullOrBlank()) {
-                        Text(
-                            text = authError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("settings_github_auth_error")
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInBrowser,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Login with Browser")
                     }
+                }
+
+                if (!authError.isNullOrBlank()) {
+                    Text(
+                        text = authError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("settings_github_auth_error")
+                    )
                 }
             }
         }

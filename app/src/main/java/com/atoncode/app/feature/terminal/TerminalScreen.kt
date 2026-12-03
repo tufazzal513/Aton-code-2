@@ -1,7 +1,6 @@
 package com.atoncode.app.feature.terminal
 
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -75,7 +74,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.database.TerminalExecutionStatus
 import com.atoncode.app.core.terminal.TerminalForegroundService
 import com.atoncode.app.core.terminal.TerminalSessionSnapshot
-import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import kotlinx.coroutines.launch
 
@@ -164,14 +165,10 @@ fun TerminalScreen(
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                                    atonColors.infoContainer.copy(alpha = 0.65f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else atonColors.subtleBorder
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(MaterialTheme.shapes.medium)
@@ -199,13 +196,12 @@ fun TerminalScreen(
                                         color = if (isSelected) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
-                                            MaterialTheme.colorScheme.surfaceVariant
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
                                         }
                                     ) {
                                         Text(
                                             text = "[${idx + 1}]",
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = AtonMonoTypography.small,
                                             color = if (isSelected) {
                                                 MaterialTheme.colorScheme.onPrimary
                                             } else {
@@ -225,25 +221,17 @@ fun TerminalScreen(
                                         )
                                         Text(
                                             text = sess.currentWorkingDirectory,
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = AtonMonoTypography.small,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     if (sess.isRunning) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.extraSmall,
-                                            color = atonColors.success.copy(alpha = 0.2f)
-                                        ) {
-                                            Text(
-                                                text = "RUN",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = atonColors.success,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                            )
-                                        }
+                                        StatusChip(
+                                            text = "Running",
+                                            tone = StatusChipTone.SUCCESS
+                                        )
                                     }
                                 }
                             }
@@ -269,6 +257,7 @@ fun TerminalScreen(
                                     keyboardController?.show()
                                 }
                             },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("terminal_drawer_keyboard_button")
@@ -286,6 +275,7 @@ fun TerminalScreen(
                                 viewModel.createNewSession()
                                 scope.launch { drawerState.close() }
                             },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("terminal_new_session_button")
@@ -349,13 +339,13 @@ fun TerminalScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 active?.let { sess ->
-                                    val statusColor = when {
-                                        sess.isRunning -> MaterialTheme.colorScheme.primary
-                                        sess.lastCommandStatus == TerminalExecutionStatus.COMPLETED -> atonColors.success
+                                    val statusTone = when {
+                                        sess.isRunning -> StatusChipTone.INFO
+                                        sess.lastCommandStatus == TerminalExecutionStatus.COMPLETED -> StatusChipTone.SUCCESS
                                         sess.lastCommandStatus == TerminalExecutionStatus.TIMED_OUT ||
-                                            sess.lastCommandStatus == TerminalExecutionStatus.CANCELLED -> atonColors.warning
-                                        sess.lastCommandStatus != null -> MaterialTheme.colorScheme.error
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            sess.lastCommandStatus == TerminalExecutionStatus.CANCELLED -> StatusChipTone.WARNING
+                                        sess.lastCommandStatus != null -> StatusChipTone.ERROR
+                                        else -> StatusChipTone.NEUTRAL
                                     }
                                     val badgeText = when {
                                         sess.isRunning -> "Running"
@@ -363,17 +353,10 @@ fun TerminalScreen(
                                         sess.lastCommandStatus != null -> sess.lastCommandStatus
                                         else -> "Idle"
                                     }
-                                    Surface(
-                                        shape = MaterialTheme.shapes.extraSmall,
-                                        color = statusColor.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            text = badgeText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = statusColor,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
+                                    StatusChip(
+                                        text = badgeText,
+                                        tone = statusTone
+                                    )
                                 }
                             }
                             val shellSummary = uiState.environmentInfo?.shellPath ?: "POSIX Sandbox"
@@ -486,8 +469,7 @@ fun TerminalScreen(
             ) {
                 active?.let { sess ->
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = BorderStroke(1.dp, atonColors.subtleBorder),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -504,8 +486,7 @@ fun TerminalScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = sess.currentWorkingDirectory,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = AtonMonoTypography.small,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -515,7 +496,7 @@ fun TerminalScreen(
                             sess.workingDirectoryResolution?.safLimitationNotice?.let { safNotice ->
                                 Text(
                                     text = safNotice,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = atonColors.warning,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -523,6 +504,7 @@ fun TerminalScreen(
                             }
                         }
                     }
+                    HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
@@ -543,7 +525,9 @@ fun TerminalScreen(
     sessionForActions?.let { targetSess ->
         AlertDialog(
             onDismissRequest = { sessionForActions = null },
-            title = { Text("Manage ${targetSess.title}") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Manage ${targetSess.title}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -551,6 +535,7 @@ fun TerminalScreen(
                         onValueChange = { renameDraft = it },
                         label = { Text("Session name") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("terminal_session_rename_input")
@@ -574,6 +559,7 @@ fun TerminalScreen(
                             sessionForActions = null
                         },
                         enabled = renameDraft.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("terminal_session_rename_save_button")
                     ) {
                         Text("Rename")

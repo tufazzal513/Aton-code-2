@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.providers
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -39,8 +39,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
+import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.PrimaryButton
-import com.atoncode.app.core.ui.components.connectionStatusColor
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.components.connectionStatusTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.ConnectionStatus
 
@@ -58,30 +63,25 @@ fun ApiKeyMetadataCard(
     val atonColors = LocalAtonColors.current
     val keyStatus = runCatching { ConnectionStatus.valueOf(key.connectionStatus) }
         .getOrDefault(ConnectionStatus.CONFIGURED)
-    val statusColor = connectionStatusColor(keyStatus)
     val inCooldown = key.cooldownUntilMs > System.currentTimeMillis()
+    val chipTone = if (inCooldown) StatusChipTone.WARNING else connectionStatusTone(keyStatus, key.isEnabled)
 
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (key.isDefault) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else atonColors.subtleBorder
-        ),
+        shape = RoundedCornerShape(16.dp),
+        color = if (key.isDefault) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("api_key_card_${key.id}")
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Key,
-                    contentDescription = null,
-                    tint = if (key.isEnabled) MaterialTheme.colorScheme.primary else atonColors.mutedText,
-                    modifier = Modifier.size(20.dp)
+                TintedIconTile(
+                    icon = Icons.Rounded.Key,
+                    tint = if (key.isEnabled) AtonTileTint.BLUE else AtonTileTint.NEUTRAL,
+                    size = 34.dp
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -96,22 +96,15 @@ fun ApiKeyMetadataCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = statusColor.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = if (inCooldown) "Cooldown" else keyStatus.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (inCooldown) atonColors.warning else statusColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusChip(
+                            text = if (inCooldown) "Cooldown" else keyStatus.label,
+                            tone = chipTone
+                        )
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "${key.maskedPreview} • ${if (key.isDefault) "Default" else "Fallback"}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -209,7 +202,9 @@ fun AddApiKeyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Encrypted API Key") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Add encrypted API key", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -217,6 +212,7 @@ fun AddApiKeyDialog(
                     onValueChange = { label = it },
                     label = { Text("Key label") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("add_api_key_label_input")
@@ -227,6 +223,8 @@ fun AddApiKeyDialog(
                     label = { Text("API key") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("add_api_key_value_input")
@@ -244,7 +242,7 @@ fun AddApiKeyDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         confirmButton = {
             PrimaryButton(
-                text = "Save Key",
+                text = "Save key",
                 enabled = rawKey.isNotBlank(),
                 testTag = "confirm_save_api_key",
                 onClick = { onSave(label, rawKey, makeDefault) }
@@ -264,12 +262,14 @@ fun EditApiKeyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit API Key") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Edit API key", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Current masked preview: ${key.maskedPreview}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = AtonMonoTypography.small,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
@@ -277,6 +277,7 @@ fun EditApiKeyDialog(
                     onValueChange = { label = it },
                     label = { Text("Key label") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -285,6 +286,8 @@ fun EditApiKeyDialog(
                     label = { Text("Replace secret (leave blank to keep current)") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

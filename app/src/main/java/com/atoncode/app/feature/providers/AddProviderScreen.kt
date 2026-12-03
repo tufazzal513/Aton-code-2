@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.providers
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +53,7 @@ import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.components.ProviderBrandBadge
 import com.atoncode.app.core.ui.components.SecondaryButton
 import com.atoncode.app.core.ui.components.SettingsCard
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.domain.model.ApiProtocol
@@ -235,7 +237,7 @@ fun AddProviderScreen(
                 },
                 title = {
                     Column {
-                        Text("Add AI Provider", style = MaterialTheme.typography.titleLarge)
+                        Text("Add AI provider", style = MaterialTheme.typography.titleLarge)
                         Text(
                             text = preset?.category ?: "Custom",
                             style = MaterialTheme.typography.labelSmall,
@@ -254,8 +256,8 @@ fun AddProviderScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                SettingsCard(title = "Provider Template") {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsCard(title = "Provider template") {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -266,6 +268,13 @@ fun AddProviderScreen(
                                 FilterChip(
                                     selected = p.id == uiState.selectedPresetId,
                                     onClick = { viewModel.selectPreset(p.id) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
                                     label = { Text(p.name) },
                                     modifier = Modifier.testTag("preset_chip_${p.id}")
                                 )
@@ -293,9 +302,9 @@ fun AddProviderScreen(
             }
 
             item {
-                SettingsCard(title = "Endpoint & Credentials") {
+                SettingsCard(title = "Endpoint & credentials") {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedTextField(
@@ -304,6 +313,7 @@ fun AddProviderScreen(
                             label = { Text("Provider name") },
                             placeholder = { Text("e.g. OpenAI, vLLM Local, Anthropic Proxy") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("add_provider_name_input")
@@ -320,6 +330,8 @@ fun AddProviderScreen(
                             },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.small,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("add_provider_api_key_input")
@@ -336,6 +348,8 @@ fun AddProviderScreen(
                                 if (msg != null) Text(msg)
                             },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("add_provider_base_url_input")
@@ -362,7 +376,7 @@ fun AddProviderScreen(
                             }
                         }
 
-                        Text("API Protocol", style = MaterialTheme.typography.titleSmall)
+                        Text("API protocol", style = MaterialTheme.typography.titleSmall)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -373,6 +387,13 @@ fun AddProviderScreen(
                                 FilterChip(
                                     selected = uiState.protocol == p,
                                     onClick = { viewModel.updateProtocol(p) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
                                     label = { Text(p.label) },
                                     modifier = Modifier.testTag("protocol_chip_${p.name.lowercase()}")
                                 )
@@ -385,6 +406,8 @@ fun AddProviderScreen(
                             label = { Text("Default model ID") },
                             placeholder = { Text("e.g. gpt-4o, claude-3-7-sonnet-latest, llama3.2") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("add_provider_default_model_input")
@@ -395,6 +418,8 @@ fun AddProviderScreen(
                             onValueChange = viewModel::updateCustomModelId,
                             label = { Text("Custom model ID override (optional)") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("add_provider_custom_model_input")
@@ -404,9 +429,9 @@ fun AddProviderScreen(
             }
 
             item {
-                SettingsCard(title = "Capabilities & Headers") {
+                SettingsCard(title = "Capabilities & headers") {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -465,6 +490,8 @@ fun AddProviderScreen(
                                 placeholder = { Text("X-Title: ATON CODE") },
                                 minLines = 2,
                                 maxLines = 4,
+                                shape = RoundedCornerShape(12.dp),
+                                textStyle = AtonMonoTypography.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("add_provider_headers_input")
@@ -478,13 +505,8 @@ fun AddProviderScreen(
                 item {
                     val isOk = uiState.statusSuccess == true
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(12.dp),
                         color = if (isOk) LocalAtonColors.current.successContainer else MaterialTheme.colorScheme.errorContainer,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isOk) LocalAtonColors.current.success.copy(alpha = 0.4f)
-                            else MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -511,7 +533,7 @@ fun AddProviderScreen(
             if (endpointCheck.securityWarning != null) {
                 item {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(12.dp),
                         color = LocalAtonColors.current.warningContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -542,14 +564,14 @@ fun AddProviderScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SecondaryButton(
-                        text = if (uiState.isTesting) "Testing…" else "Test Connection",
+                        text = if (uiState.isTesting) "Testing…" else "Test connection",
                         enabled = !uiState.isTesting && !uiState.isSaving,
                         onClick = viewModel::testConnection,
                         modifier = Modifier.weight(1f),
                         testTag = "add_provider_test_button"
                     )
                     PrimaryButton(
-                        text = if (uiState.isSaving) "Saving…" else "Save Provider",
+                        text = if (uiState.isSaving) "Saving…" else "Save provider",
                         enabled = !uiState.isSaving && !uiState.isTesting,
                         onClick = { viewModel.saveProvider(onSaved) },
                         modifier = Modifier.weight(1f),

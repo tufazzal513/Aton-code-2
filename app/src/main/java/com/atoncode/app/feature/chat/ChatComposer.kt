@@ -2,32 +2,35 @@ package com.atoncode.app.feature.chat
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.DropdownMenu
@@ -54,7 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ImageSupportAssessment
 import com.atoncode.app.core.database.CustomCommandEntity
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.PermissionMode
 
 @Composable
 fun ChatComposer(
@@ -67,6 +73,10 @@ fun ChatComposer(
     fallbackNotice: String?,
     commands: List<CustomCommandEntity>,
     projectFiles: List<String> = emptyList(),
+    agentMode: AgentMode = AgentMode.BUILD,
+    permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME,
+    onOpenAgentModePicker: (() -> Unit)? = null,
+    onOpenPermissionModePicker: (() -> Unit)? = null,
     onPickImage: () -> Unit,
     onOpenCopyFromProject: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -90,9 +100,8 @@ fun ChatComposer(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // Fallback notice banner
             fallbackNotice?.let { notice ->
                 NoticeBanner(
                     text = notice,
@@ -104,7 +113,6 @@ fun ChatComposer(
                 )
             }
 
-            // Attachment / capability warning banner
             attachmentWarning?.let { warning ->
                 NoticeBanner(
                     text = warning,
@@ -116,12 +124,10 @@ fun ChatComposer(
                 )
             }
 
-            // Attached image chips above input (Screenshots 45 & 47)
             if (pendingAttachments.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .padding(bottom = 8.dp)
                         .testTag("attached_images_pill")
@@ -134,18 +140,17 @@ fun ChatComposer(
                         Icon(
                             imageVector = Icons.Rounded.Image,
                             contentDescription = null,
-                            tint = Color(0xFFFBBF24),
+                            tint = atonColors.warning,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${pendingAttachments.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
+                            text = "${pendingAttachments.size} image${if (pendingAttachments.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         IconButton(
                             onClick = { pendingAttachments.forEach { onRemoveAttachment(it.id) } },
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -169,8 +174,7 @@ fun ChatComposer(
                             .padding(bottom = 6.dp)
                             .testTag("active_slash_command_preview"),
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -179,7 +183,7 @@ fun ChatComposer(
                         ) {
                             Text(
                                 text = exactMatch.name,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = AtonMonoTypography.medium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
@@ -201,11 +205,10 @@ fun ChatComposer(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 6.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder)
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
-                            Column {
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                 matches.take(5).forEach { cmd ->
                                     Row(
                                         modifier = Modifier
@@ -218,7 +221,7 @@ fun ChatComposer(
                                     ) {
                                         Text(
                                             text = cmd.name,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = AtonMonoTypography.medium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -263,14 +266,14 @@ fun ChatComposer(
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
                             .testTag("at_mention_popup"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, atonColors.subtleBorder)
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 220.dp)
+                                .padding(vertical = 4.dp)
                         ) {
                             itemsIndexed(matchedFiles) { index, path ->
                                 Row(
@@ -280,7 +283,7 @@ fun ChatComposer(
                                             val prefix = inputText.substring(0, activeMention.first)
                                             onInputChange("$prefix@$path ")
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                        .padding(horizontal = 14.dp, vertical = 9.dp)
                                         .testTag("at_mention_option_$index"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -293,7 +296,7 @@ fun ChatComposer(
                                     )
                                     Text(
                                         text = path,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = AtonMonoTypography.small,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -306,11 +309,84 @@ fun ChatComposer(
                 }
             }
 
-            // Rounded Composer Pill (Screenshots 6, 44, 45, 47, 48, 56)
+            // Mode & Access chips above the pill composer
+            if (onOpenAgentModePicker != null || onOpenPermissionModePicker != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onOpenAgentModePicker != null) {
+                        val isPlan = agentMode == AgentMode.PLAN
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isPlan) atonColors.planContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isStreaming, onClick = onOpenAgentModePicker)
+                                .testTag("composer_agent_mode_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (isPlan) "Plan" else "Act",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isPlan) atonColors.planAccent else MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Choose agent mode",
+                                    tint = if (isPlan) atonColors.planAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (onOpenPermissionModePicker != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenPermissionModePicker)
+                                .testTag("composer_permission_mode_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = permissionMode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Rounded 28dp Pill Composer
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("chat_composer_bar")
@@ -325,14 +401,14 @@ fun ChatComposer(
                         IconButton(
                             onClick = { showAddMenu = true },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
                                 .testTag("chat_composer_add_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Add attachment or project context",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
 
@@ -371,7 +447,7 @@ fun ChatComposer(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
 
                     Box(
                         modifier = Modifier
@@ -381,9 +457,11 @@ fun ChatComposer(
                     ) {
                         if (inputText.isEmpty()) {
                             Text(
-                                text = "Type a message...",
+                                text = "Message ATON…",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                color = atonColors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         BasicTextField(
@@ -403,10 +481,9 @@ fun ChatComposer(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     if (isStreaming) {
-                        // Light-red / salmon stop button (Screenshot 48)
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFFFB4AB),
+                            color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
@@ -417,16 +494,15 @@ fun ChatComposer(
                                 Icon(
                                     imageVector = Icons.Rounded.Stop,
                                     contentDescription = "Stop generation",
-                                    tint = Color(0xFF690005),
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     } else {
-                        // Blue circular send button (Screenshots 6, 44, 45, 47, 56)
                         Surface(
                             shape = CircleShape,
-                            color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
@@ -435,9 +511,9 @@ fun ChatComposer(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    imageVector = Icons.Rounded.ArrowUpward,
                                     contentDescription = "Send prompt",
-                                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else atonColors.mutedText,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -459,7 +535,7 @@ private fun NoticeBanner(
     testTag: String
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = containerColor,
         modifier = Modifier
             .fillMaxWidth()
@@ -467,20 +543,20 @@ private fun NoticeBanner(
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = contentColor,
                 modifier = Modifier.weight(1f)
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     Icons.Rounded.Close,

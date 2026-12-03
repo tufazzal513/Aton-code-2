@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.terminal
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -166,16 +167,17 @@ fun TerminalCommandInput(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
             // Termux 2-Row Extra Keys Toolbar
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -242,6 +244,7 @@ fun TerminalCommandInput(
                             )
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         textStyle = TextStyle(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 13.sp,
@@ -301,8 +304,7 @@ fun TerminalCommandInput(
                     QuickTerminalShortcuts.forEach { (label, cmd) ->
                         Surface(
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .clickable {
@@ -408,6 +410,7 @@ fun TerminalCommandInput(
                             )
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         textStyle = TextStyle(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 13.sp,
@@ -441,6 +444,7 @@ fun TerminalCommandInput(
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -485,8 +489,7 @@ private fun ExtraKeyButton(
             .then(interactionModifier)
             .testTag("terminal_extra_key_$text"),
         shape = MaterialTheme.shapes.extraSmall,
-        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, if (isActive) MaterialTheme.colorScheme.primary else atonColors.subtleBorder)
+        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(

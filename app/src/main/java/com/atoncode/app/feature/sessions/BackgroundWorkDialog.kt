@@ -197,7 +197,7 @@ fun BackgroundWorkDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 24.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp
         ) {
@@ -206,7 +206,7 @@ fun BackgroundWorkDialog(
             ) {
                 Text(
                     text = stringResource(R.string.bg_work_dialog_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -281,10 +281,10 @@ fun BackgroundWorkDialog(
                         onClick = onLater,
                         modifier = Modifier.testTag("background_work_later_button")
                     ) {
-                        Text("Later", color = MaterialTheme.colorScheme.primary)
+                        Text("Later", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(
+                    androidx.compose.material3.Button(
                         onClick = {
                             when {
                                 !status.notificationsGranted -> requestNotifications()
@@ -292,12 +292,10 @@ fun BackgroundWorkDialog(
                                 else -> onCompleted()
                             }
                         },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("background_work_allow_next_button")
                     ) {
-                        Text(
-                            text = if (status.allDetectableGranted) "Done" else "Allow next",
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Text(text = if (status.allDetectableGranted) "Done" else "Allow next")
                     }
                 }
             }

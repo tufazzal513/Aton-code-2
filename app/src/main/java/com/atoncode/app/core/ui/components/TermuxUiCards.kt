@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +77,7 @@ import com.atoncode.app.core.termux.TermuxEnvironmentStatus
 import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.termux.TermuxStrings
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import kotlinx.coroutines.delay
 
@@ -123,16 +123,8 @@ fun TermuxGuidedSetupCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("termux_guided_setup_card"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = when {
-                status?.playStoreWarning == true -> MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
-                step == TermuxDiagnosisStep.READY -> atonColors.success.copy(alpha = 0.45f)
-                else -> LocalAtonColors.current.subtleBorder
-            }
-        )
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -187,9 +179,8 @@ fun TermuxGuidedSetupCard(
 
             if (status?.playStoreWarning == true) {
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f))
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Row(
                         modifier = Modifier
@@ -420,11 +411,12 @@ fun TermuxGuidedSetupCard(
                     if (!packageInstallMessage.isNullOrBlank()) {
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = atonColors.codeSurface
+                            color = atonColors.codeSurface,
+                            border = BorderStroke(1.dp, atonColors.subtleBorder)
                         ) {
                             Text(
                                 text = packageInstallMessage,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = AtonMonoTypography.medium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(10.dp)
                             )
@@ -512,11 +504,7 @@ fun TermuxAccessLevelSelector(
                 val isSelected = selected == level
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) MaterialTheme.colorScheme.primary else LocalAtonColors.current.subtleBorder
-                    ),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -572,7 +560,7 @@ private fun TermuxMonospaceCommandBox(
         ) {
             Text(
                 text = command,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                style = AtonMonoTypography.medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .weight(1f)
@@ -620,8 +608,8 @@ fun TermuxSetupModalDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 24.dp),
-            shape = RoundedCornerShape(24.dp),
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp
         ) {
@@ -678,14 +666,13 @@ fun TermuxInteractiveCommandCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("termux_interactive_card"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, atonColors.warning.copy(alpha = 0.55f))
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,11 +690,12 @@ fun TermuxInteractiveCommandCard(
             )
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = atonColors.codeSurface
+                color = atonColors.codeSurface,
+                border = BorderStroke(1.dp, atonColors.subtleBorder)
             ) {
                 Text(
                     text = if (workDir.isNullOrBlank()) "$ $command" else "$workDir $ $command",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = AtonMonoTypography.medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -783,13 +771,8 @@ fun TermuxUpdateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("termux_update_card"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            1.dp,
-            if (release.signatureMismatchWarning) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
-            else atonColors.subtleBorder
-        )
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -927,9 +910,8 @@ fun TermuxAccessChangeApprovalCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("termux_access_approval_card"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier

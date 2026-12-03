@@ -1,7 +1,7 @@
 package com.atoncode.app.feature.github
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Warning
@@ -15,6 +15,9 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.github.GitHubApprovalDecision
 import com.atoncode.app.core.github.GitHubApprovalRequest
 import com.atoncode.app.core.github.GitHubRiskLevel
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 
 @Composable
@@ -28,9 +31,16 @@ fun GitHubApprovalDialog(
         GitHubRiskLevel.MEDIUM -> semantic.warning
         GitHubRiskLevel.LOW, GitHubRiskLevel.READ_ONLY -> MaterialTheme.colorScheme.primary
     }
+    val riskTone = when (request.riskLevel) {
+        GitHubRiskLevel.CRITICAL, GitHubRiskLevel.HIGH -> StatusChipTone.ERROR
+        GitHubRiskLevel.MEDIUM -> StatusChipTone.WARNING
+        GitHubRiskLevel.LOW, GitHubRiskLevel.READ_ONLY -> StatusChipTone.INFO
+    }
 
     AlertDialog(
         onDismissRequest = { onDecision(GitHubApprovalDecision.DENY) },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
             Icon(
                 imageVector = if (request.riskLevel == GitHubRiskLevel.CRITICAL || request.riskLevel == GitHubRiskLevel.HIGH) {
@@ -43,43 +53,40 @@ fun GitHubApprovalDialog(
             )
         },
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(request.actionTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = riskColor.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, riskColor.copy(alpha = 0.35f))
-                ) {
-                    Text(
-                        text = "${request.category.label} · ${request.riskLevel.label}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = riskColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(request.actionTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                StatusChip(
+                    text = "${request.category.label} · ${request.riskLevel.label}",
+                    tone = riskTone
+                )
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(request.actionSummary, style = MaterialTheme.typography.bodyMedium)
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, semantic.subtleBorder),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "Repository: ${request.repoFullName}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium
+                            style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Medium)
                         )
                         request.targetBranch?.let {
-                            Text("Branch: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "Branch: $it",
+                                style = AtonMonoTypography.small,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Text(
                             text = "Target: ${request.affectedTarget}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = AtonMonoTypography.small,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -96,8 +103,13 @@ fun GitHubApprovalDialog(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (request.allowAlwaysOption) {
-                    OutlinedButton(
+                    Button(
                         onClick = { onDecision(GitHubApprovalDecision.ALLOW_CATEGORY_ALWAYS) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         modifier = Modifier.testTag("github_approve_always_btn")
                     ) {
                         Text("Always")
@@ -105,9 +117,13 @@ fun GitHubApprovalDialog(
                 }
                 Button(
                     onClick = { onDecision(GitHubApprovalDecision.APPROVE_ONCE) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("github_approve_once_btn"),
                     colors = if (request.riskLevel == GitHubRiskLevel.CRITICAL || request.riskLevel == GitHubRiskLevel.HIGH) {
-                        ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
                     } else {
                         ButtonDefaults.buttonColors()
                     }

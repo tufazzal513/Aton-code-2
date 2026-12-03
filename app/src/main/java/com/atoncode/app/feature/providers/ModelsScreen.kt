@@ -1,8 +1,6 @@
 package com.atoncode.app.feature.providers
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,25 +17,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,7 +60,9 @@ import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.PrimaryButton
-import com.atoncode.app.core.ui.components.SecondaryButton
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
@@ -233,10 +230,10 @@ fun ModelsScreen(
                 },
                 title = {
                     Column {
-                        Text("Model Context Windows", style = MaterialTheme.typography.titleLarge)
+                        Text("Model context windows", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = provider?.name ?: "Select Provider",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = provider?.name ?: "Select provider",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -255,6 +252,11 @@ fun ModelsScreen(
                 placeholder = { Text("Filter models…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -264,14 +266,14 @@ fun ModelsScreen(
             uiState.statusMessage?.let { msg ->
                 val isOk = uiState.statusSuccess == true
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(12.dp),
                     color = if (isOk) LocalAtonColors.current.successContainer else MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -306,16 +308,15 @@ fun ModelsScreen(
                 ) {
                     items(uiState.models, key = { it.id }) { model ->
                         Surface(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.medium)
+                                .clip(RoundedCornerShape(16.dp))
                                 .clickable { editingContextModel = model }
                                 .testTag("model_card_${model.modelId}")
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(16.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -324,13 +325,13 @@ fun ModelsScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = model.displayName,
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = model.modelId,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = AtonMonoTypography.small,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -352,7 +353,7 @@ fun ModelsScreen(
                                         val ctxLabel = model.contextWindow?.takeIf { it > 0 }?.let { ctx ->
                                             if (ctx >= 1000 && ctx % 1000 == 0) "${ctx / 1000}K" else "$ctx"
                                         } ?: "Set ctx"
-                                        Text(ctxLabel)
+                                        Text(ctxLabel, style = AtonMonoTypography.small)
                                     }
                                 }
 
@@ -370,20 +371,14 @@ fun ModelsScreen(
                                     Spacer(modifier = Modifier.height(8.dp))
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         badges.forEach { badge ->
-                                            Surface(
-                                                shape = MaterialTheme.shapes.extraSmall,
-                                                color = MaterialTheme.colorScheme.surfaceVariant
-                                            ) {
-                                                Text(
-                                                    text = badge,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
+                                            StatusChip(
+                                                text = badge,
+                                                tone = StatusChipTone.NEUTRAL,
+                                                monospace = badge.endsWith("ctx")
+                                            )
                                         }
                                     }
                                 }
@@ -405,12 +400,14 @@ fun ModelsScreen(
 
         AlertDialog(
             onDismissRequest = { editingContextModel = null },
-            title = { Text("Edit Context Window") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Edit context window", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = target.modelId,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
@@ -427,6 +424,8 @@ fun ModelsScreen(
                         isError = !isValid,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AtonMonoTypography.medium,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("context_window_input")

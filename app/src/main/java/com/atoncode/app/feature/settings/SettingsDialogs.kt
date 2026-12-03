@@ -1,29 +1,26 @@
 package com.atoncode.app.feature.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,15 +29,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.atoncode.app.core.database.CustomCommandEntity
-import com.atoncode.app.core.database.McpServerEntity
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.ProviderEntity
-import com.atoncode.app.core.database.SkillEntity
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
@@ -49,6 +43,7 @@ import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgentSettingsDialog(
     prefs: UserPreferences,
@@ -61,30 +56,46 @@ fun AgentSettingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Agent Settings") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Agent settings", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Default Mode", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Default mode", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AgentMode.entries.forEach {
                         FilterChip(
                             selected = mode == it,
                             onClick = { mode = it },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
                             label = { Text(it.label) }
                         )
                     }
                 }
-                Text("Reasoning Effort", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Reasoning effort", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReasoningEffort.entries.forEach {
                         FilterChip(
                             selected = effort == it,
                             onClick = { effort = it },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
                             label = { Text(it.label) }
                         )
                     }
                 }
-                Text("Context Message Window: ${contextLimit.roundToInt()}", style = MaterialTheme.typography.titleSmall)
+                Text("Context message window: ${contextLimit.roundToInt()}", style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = contextLimit,
                     onValueChange = { contextLimit = it },
@@ -94,10 +105,13 @@ fun AgentSettingsDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(mode, effort, contextLimit.roundToInt())
-                onDismiss()
-            }) { Text("Save") }
+            Button(
+                onClick = {
+                    onSave(mode, effort, contextLimit.roundToInt())
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Save") }
         }
     )
 }
@@ -115,7 +129,9 @@ fun DefaultModelDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Default Provider & Model") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Default provider & model", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LazyColumn(modifier = Modifier.height(180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -124,17 +140,19 @@ fun DefaultModelDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     selectedProvider = p.id
                                     if (p.defaultModelId.isNotBlank()) modelInput = p.defaultModelId
                                 },
-                            shape = MaterialTheme.shapes.small,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
                             Text(
                                 text = p.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(10.dp)
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             )
                         }
                     }
@@ -142,23 +160,29 @@ fun DefaultModelDialog(
                 OutlinedTextField(
                     value = modelInput,
                     onValueChange = { modelInput = it },
-                    label = { Text("Default Model ID") },
+                    label = { Text("Default model ID") },
                     placeholder = { Text("Exact model ID") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(selectedProvider, modelInput.trim())
-                onDismiss()
-            }) { Text("Save") }
+            Button(
+                onClick = {
+                    onSave(selectedProvider, modelInput.trim())
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Save") }
         }
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PermissionsManagerDialog(
     currentPermissionMode: PermissionMode,
@@ -169,7 +193,9 @@ fun PermissionsManagerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Agent Permissions & Rules") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Agent permissions & rules", style = MaterialTheme.typography.titleLarge) },
         text = {
             LazyColumn(
                 modifier = Modifier.height(360.dp),
@@ -177,13 +203,12 @@ fun PermissionsManagerDialog(
             ) {
                 item {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Default Permission Mode", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Default permission mode", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 currentPermissionMode.description,
                                 style = MaterialTheme.typography.bodySmall,
@@ -193,6 +218,13 @@ fun PermissionsManagerDialog(
                                 FilterChip(
                                     selected = currentPermissionMode == mode,
                                     onClick = { onUpdatePermissionMode(mode) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
                                     label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
@@ -206,12 +238,11 @@ fun PermissionsManagerDialog(
                     }.getOrDefault(PermissionDecision.ALLOW_ONCE)
 
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Text(cat.label, style = MaterialTheme.typography.titleSmall)
                             Text(
                                 cat.description,
@@ -219,11 +250,21 @@ fun PermissionsManagerDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 PermissionDecision.entries.forEach { d ->
                                     FilterChip(
                                         selected = currentDecision == d,
                                         onClick = { onUpdateRule(cat, "GLOBAL", d) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
                                         label = { Text(d.label, style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
@@ -233,7 +274,11 @@ fun PermissionsManagerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Done") }
+        }
     )
 }
-

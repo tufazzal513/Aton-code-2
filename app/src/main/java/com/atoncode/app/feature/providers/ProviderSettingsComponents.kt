@@ -1,11 +1,10 @@
 package com.atoncode.app.feature.providers
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,32 +18,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,6 +67,12 @@ import androidx.compose.ui.window.Dialog
 import com.atoncode.app.core.ai.ProviderCatalog
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.core.ui.components.AtonTileTint
+import com.atoncode.app.core.ui.components.ProviderBrandBadge
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
@@ -90,76 +92,70 @@ fun ConnectedProviderCard(
     onOpenModels: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
-    val initial = provider.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "P"
     val status = runCatching { ConnectionStatus.valueOf(provider.connectionStatus) }
         .getOrDefault(ConnectionStatus.UNCONFIGURED)
-    val isReady = status == ConnectionStatus.CONNECTED ||
-        status == ConnectionStatus.CONFIGURED ||
-        hasKeys ||
-        provider.isLocal
     val typeLabel = if (provider.isCustom) "Custom" else provider.category
-    val statusTint = when {
-        status == ConnectionStatus.CONNECTED || hasKeys || provider.isLocal -> atonColors.success
-        status == ConnectionStatus.RATE_LIMITED || status == ConnectionStatus.QUOTA_EXCEEDED -> atonColors.warning
-        status == ConnectionStatus.UNCONFIGURED -> atonColors.mutedText
-        else -> MaterialTheme.colorScheme.error
+    val statusTone = when {
+        status == ConnectionStatus.CONNECTED || hasKeys || provider.isLocal -> StatusChipTone.SUCCESS
+        status == ConnectionStatus.RATE_LIMITED || status == ConnectionStatus.QUOTA_EXCEEDED -> StatusChipTone.WARNING
+        status == ConnectionStatus.UNCONFIGURED -> StatusChipTone.NEUTRAL
+        else -> StatusChipTone.ERROR
+    }
+    val statusLabel = when {
+        status == ConnectionStatus.CONNECTED || hasKeys || provider.isLocal -> "Ready"
+        status == ConnectionStatus.RATE_LIMITED || status == ConnectionStatus.QUOTA_EXCEEDED -> "Limited"
+        status == ConnectionStatus.UNCONFIGURED -> "Needs key"
+        else -> status.label
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("connected_provider_card_${provider.id}"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                ProviderBrandBadge(
+                    providerId = provider.id,
+                    name = provider.name,
+                    isCustom = provider.isCustom,
+                    isLocal = provider.isLocal,
+                    isEnabled = provider.isEnabled,
+                    size = 38.dp
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = provider.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        StatusChip(
+                            text = statusLabel,
+                            tone = statusTone,
+                            showDot = statusTone == StatusChipTone.SUCCESS
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = provider.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = "$typeLabel · ${provider.baseUrl}",
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = statusTint,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "$typeLabel · ${provider.baseUrl}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
                 IconButton(
                     onClick = onEdit,
@@ -170,8 +166,8 @@ fun ConnectedProviderCard(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Edit ${provider.name}",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 IconButton(
@@ -184,7 +180,7 @@ fun ConnectedProviderCard(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = "Delete ${provider.name}",
                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -202,7 +198,7 @@ fun ConnectedProviderCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (provider.isEnabled) "ON - in use" else "OFF",
+                    text = if (provider.isEnabled) "Active" else "Off",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (provider.isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -289,7 +285,8 @@ fun ChooseProviderBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
@@ -306,7 +303,7 @@ fun ChooseProviderBottomSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search...") },
+                placeholder = { Text("Search providers") },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -315,7 +312,11 @@ fun ChooseProviderBottomSheet(
                     )
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("choose_provider_search_input")
@@ -327,28 +328,39 @@ fun ChooseProviderBottomSheet(
                     .heightIn(max = 440.dp)
             ) {
                 items(presets, key = { it.id }) { preset ->
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelectPreset(preset) }
                             .padding(vertical = 12.dp)
-                            .testTag("choose_provider_item_${preset.id}")
+                            .testTag("choose_provider_item_${preset.id}"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                        ProviderBrandBadge(
+                            providerId = preset.id,
+                            name = preset.name,
+                            isCustom = preset.isCustom,
+                            isLocal = preset.isLocal,
+                            size = 36.dp
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = preset.id,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = preset.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = preset.id,
+                                style = AtonMonoTypography.small,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     HorizontalDivider(
-                        thickness = 1.dp,
-                        color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                 }
             }
@@ -356,6 +368,7 @@ fun ChooseProviderBottomSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomProviderDialog(
     editingProvider: ProviderEntity? = null,
@@ -381,7 +394,6 @@ fun CustomProviderDialog(
 ) {
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val atonColors = LocalAtonColors.current
 
     var name by remember(editingProvider?.id, initialPreset?.id) {
         mutableStateOf(editingProvider?.name ?: initialPreset?.name.orEmpty())
@@ -433,9 +445,8 @@ fun CustomProviderDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, atonColors.subtleBorder),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -456,7 +467,7 @@ fun CustomProviderDialog(
 
                 if (editingProvider == null && initialPreset == null) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = useOllamaProtocol && name.equals("Ollama", ignoreCase = true),
                             onClick = {
@@ -467,6 +478,13 @@ fun CustomProviderDialog(
                                 useGeminiProtocol = false
                                 fetchStatus = null
                             },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
                             label = { Text("Ollama") }
                         )
                         FilterChip(
@@ -479,6 +497,13 @@ fun CustomProviderDialog(
                                 useGeminiProtocol = false
                                 fetchStatus = null
                             },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
                             label = { Text("LM Studio") }
                         )
                     }
@@ -490,6 +515,7 @@ fun CustomProviderDialog(
                     onValueChange = { name = it },
                     label = { Text("Name") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_provider_name_input")
@@ -504,6 +530,8 @@ fun CustomProviderDialog(
                     },
                     label = { Text("Base URL") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_provider_url_input")
@@ -516,6 +544,8 @@ fun CustomProviderDialog(
                     label = { Text("Model IDs (comma separated)") },
                     minLines = 1,
                     maxLines = 6,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_provider_models_input")
@@ -531,6 +561,8 @@ fun CustomProviderDialog(
                         )
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     visualTransformation = if (hideKey) PasswordVisualTransformation() else VisualTransformation.None,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -570,7 +602,7 @@ fun CustomProviderDialog(
                                         if (discovered.isNotEmpty()) {
                                             modelIdsCsv = discovered.joinToString(", ")
                                         }
-                                        fetchStatus = "${discovered.size} models found ✓"
+                                        fetchStatus = "${discovered.size} models found"
                                         fetchError = false
                                     },
                                     onFailure = { err ->
@@ -610,77 +642,86 @@ fun CustomProviderDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        val openAiSelected = apiStyle == ApiProtocol.OPENAI_CHAT_COMPLETIONS
-                        Surface(
-                            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-                            color = if (openAiSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp)
-                                .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
-                                .clickable {
-                                    apiStyle = ApiProtocol.OPENAI_CHAT_COMPLETIONS
-                                }
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                            val openAiSelected = apiStyle == ApiProtocol.OPENAI_CHAT_COMPLETIONS
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (openAiSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        apiStyle = ApiProtocol.OPENAI_CHAT_COMPLETIONS
+                                    }
                             ) {
-                                if (openAiSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (openAiSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = "OpenAI-compatible",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (openAiSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
                                 }
-                                Text(
-                                    text = "OpenAI-compatible",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (openAiSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
-                            color = if (!openAiSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp)
-                                .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
-                                .clickable {
-                                    apiStyle = ApiProtocol.ANTHROPIC_MESSAGES
-                                    useOllamaProtocol = false
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (!openAiSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        apiStyle = ApiProtocol.ANTHROPIC_MESSAGES
+                                        useOllamaProtocol = false
+                                    }
                             ) {
-                                if (!openAiSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (!openAiSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = "Anthropic",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (!openAiSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
                                 }
-                                Text(
-                                    text = "Anthropic",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (!openAiSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
                             }
                         }
                     }
@@ -695,7 +736,7 @@ fun CustomProviderDialog(
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(
+                    Button(
                         enabled = name.isNotBlank() && baseUrl.isNotBlank(),
                         onClick = {
                             onSave(
@@ -709,6 +750,7 @@ fun CustomProviderDialog(
                                 allowInsecureHttp
                             )
                         },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("custom_provider_save_btn")
                     ) {
                         Text(if (editingProvider != null) "Save" else "Add")
@@ -728,15 +770,13 @@ fun ProviderKeysDialog(
     onDismiss: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    val atonColors = LocalAtonColors.current
     var newKeyInput by remember { mutableStateOf("") }
     var showNewKey by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, atonColors.subtleBorder),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -744,25 +784,22 @@ fun ProviderKeysDialog(
                     .fillMaxWidth()
                     .padding(20.dp)
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                    TintedIconTile(
+                        icon = Icons.Rounded.Lock,
+                        tint = AtonTileTint.BLUE
+                    )
+                    Text(
+                        text = provider.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = provider.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "The key at the top is used first. When its credit / limit is finished, the app flags it and switches to the next key automatically. The flag clears by itself the next day.",
@@ -775,7 +812,8 @@ fun ProviderKeysDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 200.dp)
+                            .heightIn(max = 200.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         itemsIndexed(keys, key = { _, k -> k.id }) { idx, key ->
                             val now = System.currentTimeMillis()
@@ -785,74 +823,56 @@ fun ProviderKeysDialog(
                             val isInvalid = key.connectionStatus == ConnectionStatus.INVALID_API_KEY.name ||
                                 key.connectionStatus == ConnectionStatus.ERROR.name
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${idx + 1}. ${key.maskedPreview}",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = when {
-                                                isFlagged -> Icons.Rounded.WarningAmber
-                                                isInvalid -> Icons.Rounded.ErrorOutline
-                                                else -> Icons.Rounded.Check
-                                            },
-                                            contentDescription = null,
-                                            tint = when {
-                                                isFlagged -> atonColors.warning
-                                                isInvalid -> MaterialTheme.colorScheme.error
-                                                else -> MaterialTheme.colorScheme.primary
-                                            },
-                                            modifier = Modifier.size(14.dp)
-                                        )
                                         Text(
+                                            text = "${idx + 1}. ${key.maskedPreview}",
+                                            style = AtonMonoTypography.medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        StatusChip(
                                             text = when {
                                                 isFlagged -> "Limit flagged"
                                                 isInvalid -> key.lastError ?: "Error"
                                                 else -> "Ready"
                                             },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = when {
-                                                isFlagged -> atonColors.warning
-                                                isInvalid -> MaterialTheme.colorScheme.error
-                                                else -> MaterialTheme.colorScheme.primary
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            tone = when {
+                                                isFlagged -> StatusChipTone.WARNING
+                                                isInvalid -> StatusChipTone.ERROR
+                                                else -> StatusChipTone.SUCCESS
+                                            }
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteKey(key.id) },
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .testTag("dialog_delete_key_${key.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Delete key ${idx + 1}",
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onDeleteKey(key.id) },
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .testTag("dialog_delete_key_${key.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete key ${idx + 1}",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
                             }
-                            HorizontalDivider(
-                                thickness = 1.dp,
-                                color = atonColors.subtleBorder.copy(alpha = 0.6f)
-                            )
                         }
                     }
                 }
@@ -863,6 +883,8 @@ fun ProviderKeysDialog(
                     onValueChange = { newKeyInput = it },
                     label = { Text("New API key") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     visualTransformation = if (showNewKey) VisualTransformation.None else PasswordVisualTransformation(),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -895,7 +917,7 @@ fun ProviderKeysDialog(
                                 newKeyInput = ""
                             }
                         },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -913,8 +935,9 @@ fun ProviderKeysDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(
+                    Button(
                         onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("provider_keys_done_btn")
                     ) {
                         Text("Done")
@@ -950,7 +973,8 @@ fun ChooseFallbackModelBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
@@ -967,7 +991,7 @@ fun ChooseFallbackModelBottomSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search...") },
+                placeholder = { Text("Search models") },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -976,7 +1000,11 @@ fun ChooseFallbackModelBottomSheet(
                     )
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("choose_fallback_search_input")
@@ -1005,14 +1033,14 @@ fun ChooseFallbackModelBottomSheet(
                         ) {
                             Text(
                                 text = choice.modelId,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${choice.providerName} · ${choice.modelId}",
+                                text = choice.providerName,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1020,8 +1048,8 @@ fun ChooseFallbackModelBottomSheet(
                             )
                         }
                         HorizontalDivider(
-                            thickness = 1.dp,
-                            color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
                     }
                 }

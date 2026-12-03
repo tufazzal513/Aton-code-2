@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,18 +13,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -40,15 +44,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
@@ -64,8 +66,9 @@ fun AgentModePickerDialog(
     onDismiss: () -> Unit
 ) {
     var agentSearch by remember { mutableStateOf("") }
+    val atonColors = LocalAtonColors.current
     val modes = listOf(
-        AgentMode.BUILD to ("Build" to "Full access agent for development work"),
+        AgentMode.BUILD to ("Act" to "Full access agent for development work"),
         AgentMode.PLAN to ("Plan" to "Read-only agent for exploring the codebase and planning")
     )
     val filtered = modes.filter { (_, textPair) ->
@@ -74,10 +77,10 @@ fun AgentModePickerDialog(
             textPair.second.contains(agentSearch, ignoreCase = true)
     }
 
-    androidx.compose.material3.ModalBottomSheet(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
@@ -89,7 +92,7 @@ fun AgentModePickerDialog(
             Text(
                 text = "Choose agent",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -99,39 +102,56 @@ fun AgentModePickerDialog(
                 placeholder = { Text("Search…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("choose_agent_search_input")
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 filtered.forEach { (mode, pair) ->
                     val (title, subtitle) = pair
                     val selected = mode == currentMode
-                    Column(
+                    Surface(
+                        onClick = {
+                            onSelectMode(mode)
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                onSelectMode(mode)
-                                onDismiss()
-                            }
-                            .padding(vertical = 12.dp, horizontal = 6.dp)
                             .testTag("choose_agent_${mode.name.lowercase()}")
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -158,17 +178,19 @@ fun CopyFromProjectChatDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Copy from another project",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                androidx.compose.material3.FilledTonalButton(
+                FilledTonalButton(
                     onClick = { sourcePicker.launch(null) },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Choose source project")
@@ -179,6 +201,8 @@ fun CopyFromProjectChatDialog(
                     onValueChange = { sourceFolder = it },
                     label = { Text("Source project folder") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -188,6 +212,7 @@ fun CopyFromProjectChatDialog(
                     label = { Text("What to copy (empty = everything)") },
                     minLines = 2,
                     maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -202,16 +227,16 @@ fun CopyFromProjectChatDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = { onStart(sourceFolder.trim(), whatToCopy.trim()) },
-                enabled = sourceFolder.isNotBlank()
+                enabled = sourceFolder.isNotBlank(),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Start", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("Start")
             }
         }
     )
 }
-
 
 @Composable
 fun ProviderModelPickerDialog(
@@ -225,6 +250,7 @@ fun ProviderModelPickerDialog(
     onApply: (providerId: String, modelId: String, preferredApiKeyId: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val atonColors = LocalAtonColors.current
     val safeInitialProvider = remember(providers, initialProviderId) {
         providers.firstOrNull { it.id == initialProviderId }?.id
             ?: providers.firstOrNull()?.id.orEmpty()
@@ -242,9 +268,11 @@ fun ProviderModelPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Provider, Key & Model") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Provider, Key & Model", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (providers.isEmpty()) {
                     Text(
                         text = "No enabled providers configured. Add and enable a provider in Settings first.",
@@ -271,16 +299,21 @@ fun ProviderModelPickerDialog(
                                             customModelInput = fallbackModel
                                         }
                                     },
-                                shape = MaterialTheme.shapes.small,
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(p.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        p.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
                                     Text(
                                         p.connectionStatus,
                                         style = MaterialTheme.typography.labelSmall,
@@ -292,7 +325,7 @@ fun ProviderModelPickerDialog(
                     }
 
                     if (providerKeys.isNotEmpty()) {
-                        Text("API Key Selection", style = MaterialTheme.typography.titleSmall)
+                        Text("API key selection", style = MaterialTheme.typography.titleSmall)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -302,20 +335,32 @@ fun ProviderModelPickerDialog(
                             FilterChip(
                                 selected = selectedKeyId == null,
                                 onClick = { selectedKeyId = null },
-                                label = { Text("Auto / Default") }
+                                label = { Text("Auto / Default") },
+                                shape = RoundedCornerShape(8.dp),
+                                border = null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                )
                             )
                             providerKeys.forEach { k ->
                                 FilterChip(
                                     selected = selectedKeyId == k.id,
                                     onClick = { selectedKeyId = k.id },
-                                    label = { Text("${k.label} (${k.maskedPreview})") }
+                                    label = { Text("${k.label} (${k.maskedPreview})") },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
                                 )
                             }
                         }
                     }
 
                     if (providerModels.isNotEmpty()) {
-                        Text("Available Models", style = MaterialTheme.typography.titleSmall)
+                        Text("Available models", style = MaterialTheme.typography.titleSmall)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -326,7 +371,13 @@ fun ProviderModelPickerDialog(
                                 FilterChip(
                                     selected = customModelInput == m.modelId,
                                     onClick = { customModelInput = m.modelId },
-                                    label = { Text(m.modelId) }
+                                    label = { Text(m.modelId, style = AtonMonoTypography.small) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
                                 )
                             }
                         }
@@ -338,6 +389,8 @@ fun ProviderModelPickerDialog(
                         label = { Text("Model ID") },
                         placeholder = { Text("Enter exact provider model ID") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AtonMonoTypography.medium,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("session_model_input")
@@ -346,7 +399,7 @@ fun ProviderModelPickerDialog(
             }
         },
         dismissButton = {
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (selectedProviderId.isNotBlank()) {
                     TextButton(
                         onClick = {
@@ -359,12 +412,13 @@ fun ProviderModelPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     onApply(selectedProviderId, customModelInput.trim(), selectedKeyId)
                     onDismiss()
                 },
                 enabled = selectedProviderId.isNotBlank() && customModelInput.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("apply_session_model_button")
             ) { Text("Apply") }
         }
@@ -387,13 +441,16 @@ fun ChatContextDialog(
     onSummarizeOlder: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val atonColors = LocalAtonColors.current
     var sliderVal by remember(currentLimit) { mutableFloatStateOf(currentLimit.toFloat()) }
     var tempVal by remember(currentTemperature) { mutableFloatStateOf(currentTemperature.coerceIn(0.0f, 1.5f)) }
     var maxTokensVal by remember(currentMaxOutputTokens) { mutableFloatStateOf(currentMaxOutputTokens.coerceIn(0, 8192).toFloat()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Conversation Context") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Conversation context", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -409,27 +466,41 @@ fun ChatContextDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Text("Context Strategy", style = MaterialTheme.typography.titleSmall)
+                Text("Context strategy", style = MaterialTheme.typography.titleSmall)
                 ContextStrategy.entries.forEach { strategy ->
                     val selected = strategy == currentStrategy
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSetStrategy(strategy) },
-                        shape = MaterialTheme.shapes.small,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else LocalAtonColors.current.subtleBorder
-                        )
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(strategy.label, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                strategy.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    strategy.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    strategy.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -491,7 +562,7 @@ fun ChatContextDialog(
                     )
                     Text(
                         text = "Applies to OpenAI-compatible providers. Set 0 for server default.",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -500,6 +571,7 @@ fun ChatContextDialog(
                     OutlinedButton(
                         onClick = onSummarizeOlder,
                         enabled = !isSummarizing,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("summarize_context_button")
@@ -509,19 +581,22 @@ fun ChatContextDialog(
                             Text("Summarizing via AI…")
                         } else {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                            Text("Summarize Earlier Turns")
+                            Text("Summarize earlier turns")
                         }
                     }
                     Text(
                         text = "Uses your active AI provider to create a summary note without deleting history.",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Done") }
         }
     )
 }
@@ -532,9 +607,12 @@ fun PermissionModePickerDialog(
     onSelectMode: (PermissionMode) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val atonColors = LocalAtonColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Permission Mode") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Permission mode", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PermissionMode.entries.forEach { mode ->
@@ -547,20 +625,34 @@ fun PermissionModePickerDialog(
                                 onDismiss()
                             }
                             .testTag("permission_mode_option_${mode.name.lowercase()}"),
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else LocalAtonColors.current.subtleBorder
-                        )
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(mode.label, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                mode.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    mode.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    mode.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -579,7 +671,9 @@ fun SelectTextDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select text") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Select text", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier
@@ -597,7 +691,10 @@ fun SelectTextDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Done") }
         }
     )
 }
@@ -612,7 +709,9 @@ fun EditMessageDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit message") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Edit message", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -620,6 +719,7 @@ fun EditMessageDialog(
                     onValueChange = { draft = it },
                     minLines = 3,
                     maxLines = 8,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("edit_message_input")
@@ -635,7 +735,7 @@ fun EditMessageDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     val trimmed = draft.trim()
                     if (trimmed.isNotEmpty()) {
@@ -644,9 +744,10 @@ fun EditMessageDialog(
                     }
                 },
                 enabled = draft.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("save_edited_message_button")
             ) {
-                Text("Save & Send", fontWeight = FontWeight.SemiBold)
+                Text("Save & Send")
             }
         }
     )

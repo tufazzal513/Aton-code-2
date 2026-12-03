@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +38,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -51,7 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderEntity
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.ToolCallingMode
 
@@ -65,6 +65,7 @@ fun ChooseModelBottomSheet(
     selectedModelId: String,
     isRefreshingModels: Boolean,
     selectedToolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
+    modelsMetadata: List<ModelEntity> = emptyList(),
     onSearchQueryChange: (String) -> Unit,
     onSelectProviderChip: (String) -> Unit,
     onSelectModel: (ModelEntry) -> Unit,
@@ -78,19 +79,22 @@ fun ChooseModelBottomSheet(
     val filteredModels = remember(allModels, searchQuery) {
         ModelSelectionHelper.filterModels(allModels, searchQuery)
     }
+    val contextWindowByKey = remember(modelsMetadata) {
+        modelsMetadata.associate { (it.providerId to it.modelId.trim()) to it.contextWindow }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.testTag("choose_model_bottom_sheet")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -106,7 +110,7 @@ fun ChooseModelBottomSheet(
                 ) {
                     Text(
                         text = "Choose model",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -122,19 +126,17 @@ fun ChooseModelBottomSheet(
                     }
                 }
                 if (enabledProviders.isNotEmpty()) {
-                    TextButton(
+                    IconButton(
                         onClick = onManageAdvanced,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .size(48.dp)
                             .testTag("choose_model_manage_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            contentDescription = "Manage models and providers",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Manage")
                     }
                 }
             }
@@ -148,12 +150,20 @@ fun ChooseModelBottomSheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Key,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(36.dp)
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(56.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Key,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = "No enabled providers",
                         style = MaterialTheme.typography.titleMedium,
@@ -173,7 +183,7 @@ fun ChooseModelBottomSheet(
                             onDismiss()
                             onOpenSettings()
                         },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("choose_model_open_settings_button")
@@ -190,7 +200,7 @@ fun ChooseModelBottomSheet(
             } else {
                 Text(
                     text = "Tap a provider to use the model you used last with it",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -204,23 +214,15 @@ fun ChooseModelBottomSheet(
                     items(enabledProviders, key = { it.id }) { provider ->
                         val isActiveProvider = provider.id == selectedProviderId
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (isActiveProvider) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHighest
                             },
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isActiveProvider) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    atonColors.subtleBorder
-                                }
-                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onSelectProviderChip(provider.id) }
                                 .testTag("choose_model_provider_chip_${provider.id}")
                         ) {
@@ -233,9 +235,9 @@ fun ChooseModelBottomSheet(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isActiveProvider) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                        MaterialTheme.colorScheme.onPrimary
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -248,7 +250,7 @@ fun ChooseModelBottomSheet(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Search...") },
+                    placeholder = { Text("Search models") },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -270,8 +272,10 @@ fun ChooseModelBottomSheet(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         unfocusedBorderColor = atonColors.subtleBorder,
                         focusedBorderColor = MaterialTheme.colorScheme.primary
                     ),
@@ -300,23 +304,15 @@ fun ChooseModelBottomSheet(
                             items(ToolCallingMode.entries, key = { it.name }) { mode ->
                                 val active = mode == selectedToolCallingMode
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = if (active) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerHighest
                                     },
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        color = if (active) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            atonColors.subtleBorder
-                                        }
-                                    ),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .clickable { onSelectToolCallingMode(mode) }
                                         .testTag("tool_calling_mode_chip_${mode.name.lowercase()}")
                                 ) {
@@ -361,7 +357,7 @@ fun ChooseModelBottomSheet(
                         )
                         Text(
                             text = if (searchQuery.isBlank()) {
-                                "Tap Manage to enter a model ID manually or discover models."
+                                "Tap the tune button above to enter a model ID manually or discover models."
                             } else {
                                 "Try a different model ID or provider name."
                             },
@@ -376,7 +372,8 @@ fun ChooseModelBottomSheet(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .testTag("choose_model_list"),
-                        contentPadding = PaddingValues(bottom = 8.dp)
+                        contentPadding = PaddingValues(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         items(
                             items = filteredModels,
@@ -384,13 +381,17 @@ fun ChooseModelBottomSheet(
                         ) { entry ->
                             val isSelected = entry.providerId == selectedProviderId &&
                                 entry.modelId == selectedModelId
+                            val contextLabel = formatContextWindowLabel(
+                                contextWindowByKey[entry.providerId to entry.modelId]
+                            )
+
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         if (isSelected) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                                            atonColors.infoContainer.copy(alpha = 0.55f)
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerHigh
                                         }
@@ -402,7 +403,7 @@ fun ChooseModelBottomSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 56.dp)
-                                        .padding(horizontal = 6.dp, vertical = 12.dp),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -412,10 +413,11 @@ fun ChooseModelBottomSheet(
                                     ) {
                                         Text(
                                             text = entry.modelId,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            style = AtonMonoTypography.body.copy(
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
                                             color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
+                                                MaterialTheme.colorScheme.onSurface
                                             } else {
                                                 MaterialTheme.colorScheme.onSurface
                                             },
@@ -430,25 +432,52 @@ fun ChooseModelBottomSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (isSelected) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (contextLabel != null) {
+                                            Text(
+                                                text = contextLabel,
+                                                style = AtonMonoTypography.small,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = atonColors.subtleBorder.copy(alpha = 0.6f)
-                                )
+                                if (!isSelected) {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = atonColors.subtleBorder.copy(alpha = 0.45f),
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private fun formatContextWindowLabel(contextWindow: Int?): String? {
+    if (contextWindow == null || contextWindow <= 0) return null
+    return when {
+        contextWindow >= 1_000_000 -> {
+            val m = contextWindow / 1_000_000
+            val rem = (contextWindow % 1_000_000) / 100_000
+            if (rem == 0) "${m}M" else "${m}.${rem}M"
+        }
+        contextWindow >= 1_000 -> "${contextWindow / 1_000}K"
+        else -> contextWindow.toString()
     }
 }

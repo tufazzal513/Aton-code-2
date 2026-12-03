@@ -6,16 +6,21 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.ui.components.SectionLabel
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 
 @Composable
@@ -28,30 +33,53 @@ fun GitHubBranchesScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { showCreateBranch = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Button(
+                onClick = { showCreateBranch = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("New Branch")
+                Text("New branch")
             }
-            OutlinedButton(onClick = { showMergeDialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Button(
+                onClick = { showMergeDialog = true },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            ) {
                 Icon(Icons.Rounded.MergeType, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Merge")
             }
         }
 
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(state.branches, key = { it.name }) { br ->
+                val isSelected = br.name == state.selectedBranch
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (br.name == state.selectedBranch) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                    modifier = Modifier.fillMaxWidth().clickable { viewModel.selectBranch(br.name) }
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { viewModel.selectBranch(br.name) }
                 ) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(br.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("SHA ${br.commitSha.take(7)}${if (br.isDefault) " · default" else ""}${if (br.isProtected) " · protected" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(br.name, style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold))
+                                if (br.isDefault) {
+                                    StatusChip(text = "Default", tone = StatusChipTone.INFO)
+                                }
+                                if (br.isProtected) {
+                                    StatusChip(text = "Protected", tone = StatusChipTone.WARNING)
+                                }
+                            }
+                            Text("SHA ${br.commitSha.take(7)}", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (!br.isDefault && !br.isProtected) {
                             IconButton(onClick = { viewModel.deleteBranch(br.name) }) {
@@ -69,18 +97,24 @@ fun GitHubBranchesScreen(
         var from by remember { mutableStateOf(state.selectedBranch.ifBlank { state.selectedRepo?.defaultBranch ?: "main" }) }
         AlertDialog(
             onDismissRequest = { showCreateBranch = false },
-            title = { Text("Create GitHub Branch") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Create GitHub branch", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("New branch name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = from, onValueChange = { from = it }, label = { Text("Source branch or SHA") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("New branch name") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = from, onValueChange = { from = it }, label = { Text("Source branch or SHA") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    showCreateBranch = false
-                    viewModel.createBranch(name, from)
-                }, enabled = name.isNotBlank() && from.isNotBlank()) { Text("Create") }
+                Button(
+                    onClick = {
+                        showCreateBranch = false
+                        viewModel.createBranch(name, from)
+                    },
+                    enabled = name.isNotBlank() && from.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showCreateBranch = false }) { Text("Cancel") } }
         )
@@ -92,19 +126,25 @@ fun GitHubBranchesScreen(
         var msg by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showMergeDialog = false },
-            title = { Text("Merge Branches") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Merge branches", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = head, onValueChange = { head = it }, label = { Text("Head (source branch)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("Base (target branch)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message (optional)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = head, onValueChange = { head = it }, label = { Text("Head (source branch)") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("Base (target branch)") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message (optional)") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    showMergeDialog = false
-                    viewModel.mergeBranches(base, head, msg)
-                }, enabled = base.isNotBlank() && head.isNotBlank()) { Text("Merge") }
+                Button(
+                    onClick = {
+                        showMergeDialog = false
+                        viewModel.mergeBranches(base, head, msg)
+                    },
+                    enabled = base.isNotBlank() && head.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Merge") }
             },
             dismissButton = { TextButton(onClick = { showMergeDialog = false }) { Text("Cancel") } }
         )
@@ -128,19 +168,25 @@ fun GitHubCommitsScreen(
     ) {
         item {
             Surface(
-                shape = MaterialTheme.shapes.medium,
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Local Project Snapshot Sync (Git Data API)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Local project snapshot sync (Git Data API)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     if (state.availableProjects.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(state.availableProjects) { p ->
                                 FilterChip(
                                     selected = p.id == state.selectedProjectId,
                                     onClick = { viewModel.selectProjectForSync(p.id) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
                                     label = { Text(p.name) }
                                 )
                             }
@@ -150,11 +196,23 @@ fun GitHubCommitsScreen(
                         Text(sync.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { viewModel.pullSnapshotToWorkspace() }, modifier = Modifier.weight(1f).testTag("github_pull_snapshot_btn")) {
-                            Text("Pull Snapshot")
+                        Button(
+                            onClick = { viewModel.pullSnapshotToWorkspace() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.weight(1f).testTag("github_pull_snapshot_btn")
+                        ) {
+                            Text("Pull snapshot")
                         }
-                        Button(onClick = { showPushDialog = true }, modifier = Modifier.weight(1f).testTag("github_push_snapshot_btn")) {
-                            Text("Push Changes")
+                        Button(
+                            onClick = { showPushDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("github_push_snapshot_btn")
+                        ) {
+                            Text("Push changes")
                         }
                     }
                 }
@@ -163,18 +221,25 @@ fun GitHubCommitsScreen(
 
         item {
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Compare Branches", style = MaterialTheme.typography.labelLarge)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Compare branches", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = compareBase, onValueChange = { compareBase = it }, label = { Text("Base") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = compareHead, onValueChange = { compareHead = it }, label = { Text("Head") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = compareBase, onValueChange = { compareBase = it }, label = { Text("Base") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = compareHead, onValueChange = { compareHead = it }, label = { Text("Head") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.weight(1f))
                     }
-                    OutlinedButton(onClick = { viewModel.compareBranches(compareBase, compareHead) }, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { viewModel.compareBranches(compareBase, compareHead) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text("Compare")
                     }
                     state.branchCompareResult?.let { cmp ->
@@ -187,16 +252,16 @@ fun GitHubCommitsScreen(
         state.selectedCommitDetail?.let { detail ->
             item {
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(12.dp),
                     color = LocalAtonColors.current.codeSurface,
                     border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Commit ${detail.summary.shortSha} (+${detail.additions}/-${detail.deletions})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         Text(detail.summary.message, style = MaterialTheme.typography.bodySmall)
                         detail.files.take(10).forEach { f ->
-                            Text("${f.filename} [${f.status}] (+${f.additions}/-${f.deletions})", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                            Text("${f.filename} [${f.status}] (+${f.additions}/-${f.deletions})", style = AtonMonoTypography.small)
                         }
                     }
                 }
@@ -204,18 +269,20 @@ fun GitHubCommitsScreen(
         }
 
         item {
-            Text("RECENT COMMITS (${state.selectedBranch})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionLabel(text = "Recent commits (${state.selectedBranch})")
         }
         items(state.commits, key = { it.sha }) { commit ->
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                modifier = Modifier.fillMaxWidth().clickable { viewModel.inspectCommit(commit.sha) }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { viewModel.inspectCommit(commit.sha) }
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(commit.shortSha, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                        Text(commit.shortSha, style = AtonMonoTypography.medium, color = MaterialTheme.colorScheme.primary)
                         Text(commit.authorName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(commit.message.lineSequence().firstOrNull().orEmpty(), style = MaterialTheme.typography.bodyMedium)
@@ -227,13 +294,19 @@ fun GitHubCommitsScreen(
     if (showPushDialog) {
         AlertDialog(
             onDismissRequest = { showPushDialog = false },
-            title = { Text("Push Workspace Changes to GitHub") },
-            text = { OutlinedTextField(value = pushMessage, onValueChange = { pushMessage = it }, label = { Text("Commit message") }, modifier = Modifier.fillMaxWidth()) },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Push workspace changes", style = MaterialTheme.typography.titleLarge) },
+            text = { OutlinedTextField(value = pushMessage, onValueChange = { pushMessage = it }, label = { Text("Commit message") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
-                Button(onClick = {
-                    showPushDialog = false
-                    viewModel.pushWorkspaceToGitHub(pushMessage)
-                }, enabled = pushMessage.isNotBlank()) { Text("Push") }
+                Button(
+                    onClick = {
+                        showPushDialog = false
+                        viewModel.pushWorkspaceToGitHub(pushMessage)
+                    },
+                    enabled = pushMessage.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Push") }
             },
             dismissButton = { TextButton(onClick = { showPushDialog = false }) { Text("Cancel") } }
         )

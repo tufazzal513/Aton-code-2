@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.providers
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,13 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -27,12 +26,16 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -60,7 +63,9 @@ import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.components.ProviderBrandBadge
 import com.atoncode.app.core.ui.components.ProviderCard
 import com.atoncode.app.core.ui.components.SecondaryButton
+import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.SettingsCard
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.ApiProtocol
 
@@ -91,10 +96,10 @@ fun ProvidersListScreen(
                 },
                 title = {
                     Column {
-                        Text("AI Providers", style = MaterialTheme.typography.titleLarge)
+                        Text("AI providers", style = MaterialTheme.typography.headlineLarge)
                         Text(
                             text = "${uiState.providers.size} provider(s)",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -123,6 +128,11 @@ fun ProvidersListScreen(
                 placeholder = { Text("Search Anthropic, OpenAI, Gemini, Ollama…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -140,6 +150,13 @@ fun ProvidersListScreen(
                     FilterChip(
                         selected = uiState.selectedCategory == category,
                         onClick = { viewModel.selectCategory(category) },
+                        shape = RoundedCornerShape(8.dp),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
                         label = { Text(category) },
                         modifier = Modifier.testTag("provider_category_${category.lowercase().replace(" ", "_")}")
                     )
@@ -152,7 +169,7 @@ fun ProvidersListScreen(
                         icon = Icons.Rounded.Memory,
                         title = "No matching providers",
                         subtitle = "Adjust your search filter or add a new built-in or custom endpoint.",
-                        actionLabel = "Add Provider",
+                        actionLabel = "Add provider",
                         onAction = { onOpenAddProvider(null) }
                     )
                 }
@@ -181,19 +198,26 @@ fun ProvidersListScreen(
     removeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { removeTarget = null },
-            title = { Text("Remove Provider?") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Remove provider?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("Remove '${target.name}' and delete its ${uiState.keyCounts[target.id] ?: 0} encrypted API key(s) from this device?")
             },
             dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.deleteProvider(target.id)
                         removeTarget = null
-                    }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                    Text("Remove")
                 }
             }
         )
@@ -327,7 +351,7 @@ fun ProviderDetailScreen(
             uiState.connection?.let { conn ->
                 if (conn.diagnosticMessage.isNotBlank()) {
                     item {
-                        SettingsCard(title = "Connection Diagnostics") {
+                        SettingsCard(title = "Connection diagnostics") {
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -362,9 +386,9 @@ fun ProviderDetailScreen(
             }
 
             item {
-                SettingsCard(title = "Connection & Protocol") {
+                SettingsCard(title = "Connection & protocol") {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -380,18 +404,21 @@ fun ProviderDetailScreen(
                             onValueChange = { name = it },
                             label = { Text("Provider name") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = baseUrl,
                             onValueChange = { baseUrl = it },
-                            label = { Text("API Base URL") },
+                            label = { Text("API base URL") },
                             isError = baseUrl.isNotBlank() && !endpointCheck.isValid,
                             supportingText = {
                                 val msg = endpointCheck.errorMessage ?: endpointCheck.securityWarning
                                 if (msg != null) Text(msg)
                             },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.medium,
                             modifier = Modifier.fillMaxWidth()
                         )
                         if (baseUrl.trim().lowercase().startsWith("http://") && !endpointCheck.isLocalHost) {
@@ -416,6 +443,13 @@ fun ProviderDetailScreen(
                                     FilterChip(
                                         selected = protocol == p,
                                         onClick = { protocol = p },
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
                                         label = { Text(p.label) }
                                     )
                                 }
@@ -433,6 +467,8 @@ fun ProviderDetailScreen(
                             label = { Text("Default model ID") },
                             placeholder = { Text("Exact model ID from provider") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.medium,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -440,6 +476,8 @@ fun ProviderDetailScreen(
                             onValueChange = { customModel = it },
                             label = { Text("Custom model ID (optional)") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.medium,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -449,6 +487,8 @@ fun ProviderDetailScreen(
                             placeholder = { Text("JSON or Key: Value lines") },
                             minLines = 1,
                             maxLines = 3,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.small,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -480,7 +520,7 @@ fun ProviderDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             SecondaryButton(
-                                text = if (uiState.isTesting) "Testing…" else "Test Connection",
+                                text = if (uiState.isTesting) "Testing…" else "Test connection",
                                 enabled = !uiState.isTesting,
                                 onClick = {
                                     viewModel.saveProviderConfig(
@@ -508,7 +548,7 @@ fun ProviderDetailScreen(
 
                         if (provider != null) {
                             SecondaryButton(
-                                text = "Models & Discovery (${uiState.models.size} cached)",
+                                text = "Models & discovery (${uiState.models.size} cached)",
                                 onClick = { onOpenModels(provider.id) },
                                 modifier = Modifier.fillMaxWidth(),
                                 testTag = "provider_detail_models_button"
@@ -518,12 +558,12 @@ fun ProviderDetailScreen(
                         uiState.testMessage?.let { msg ->
                             val isOk = uiState.testSuccess == true
                             Surface(
-                                shape = MaterialTheme.shapes.small,
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (isOk) LocalAtonColors.current.successContainer else MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(10.dp),
+                                    modifier = Modifier.padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -551,18 +591,14 @@ fun ProviderDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "API KEYS (KEYSTORE ENCRYPTED)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    SectionLabel(text = "API keys (Keystore encrypted)")
                     TextButton(
                         onClick = { showAddKeyDialog = true },
                         modifier = Modifier.testTag("add_api_key_button")
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Key")
+                        Text("Add key")
                     }
                 }
             }
@@ -570,9 +606,8 @@ fun ProviderDetailScreen(
             if (uiState.keys.isEmpty()) {
                 item {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -583,7 +618,7 @@ fun ProviderDetailScreen(
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier.padding(16.dp)
                         )
                     }
                 }
@@ -628,16 +663,23 @@ fun ProviderDetailScreen(
     deleteKeyTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteKeyTarget = null },
-            title = { Text("Delete API Key?") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Delete API key?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("Delete '${target.label}' (${target.maskedPreview}) from encrypted storage?") },
             dismissButton = { TextButton(onClick = { deleteKeyTarget = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.deleteKey(target.id)
                         deleteKeyTarget = null
-                    }
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Delete") }
             }
         )
     }
@@ -645,16 +687,23 @@ fun ProviderDetailScreen(
     if (showRemoveProviderDialog && provider != null) {
         AlertDialog(
             onDismissRequest = { showRemoveProviderDialog = false },
-            title = { Text("Remove ${provider.name}?") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Remove ${provider.name}?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("This removes the provider configuration and deletes all associated encrypted API keys.") },
             dismissButton = { TextButton(onClick = { showRemoveProviderDialog = false }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         showRemoveProviderDialog = false
                         viewModel.deleteProvider(onBack)
-                    }
-                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Remove") }
             }
         )
     }

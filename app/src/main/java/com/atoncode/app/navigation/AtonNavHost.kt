@@ -168,8 +168,8 @@ fun AtonNavHost(
             bottomBar = {
                 if (isTopLevel && !useRail) {
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 2.dp
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
                     ) {
                         TopLevelTabs.forEach { tab ->
                             val selected = isTabSelected(currentDest, tab.route)
@@ -182,7 +182,10 @@ fun AtonNavHost(
                                         BadgedBox(
                                             badge = {
                                                 Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
-                                                    Text(runningAgentCount.toString())
+                                                    Text(
+                                                        text = runningAgentCount.toString(),
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
                                                 }
                                             }
                                         ) {
@@ -192,10 +195,18 @@ fun AtonNavHost(
                                         Icon(iconVector, contentDescription = tab.label)
                                     }
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)
@@ -212,7 +223,7 @@ fun AtonNavHost(
             ) {
                 if (isTopLevel && useRail) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         TopLevelTabs.forEach { tab ->
                             val selected = isTabSelected(currentDest, tab.route)
@@ -225,7 +236,10 @@ fun AtonNavHost(
                                         BadgedBox(
                                             badge = {
                                                 Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
-                                                    Text(runningAgentCount.toString())
+                                                    Text(
+                                                        text = runningAgentCount.toString(),
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
                                                 }
                                             }
                                         ) {
@@ -235,10 +249,18 @@ fun AtonNavHost(
                                         Icon(iconVector, contentDescription = tab.label)
                                     }
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)

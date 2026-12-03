@@ -1,24 +1,27 @@
 package com.atoncode.app.feature.github
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.github.IssueStateFilter
 import com.atoncode.app.core.github.MergeMethod
 import com.atoncode.app.core.github.PullRequestStateFilter
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 
 @Composable
 fun GitHubPullRequestsScreen(
@@ -34,27 +37,72 @@ fun GitHubPullRequestsScreen(
                     FilterChip(
                         selected = state.prFilter == filter,
                         onClick = { viewModel.loadPullRequestsScreen(filter) },
+                        shape = RoundedCornerShape(8.dp),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
                         label = { Text(filter.label) }
                     )
                 }
             }
-            FilledTonalButton(onClick = { showCreatePr = true }, modifier = Modifier.testTag("github_create_pr_btn")) {
+            Button(
+                onClick = { showCreatePr = true },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier.testTag("github_create_pr_btn")
+            ) {
                 Text("New PR")
             }
         }
 
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(state.pullRequests, key = { it.number }) { pr ->
+                val stateTone = when {
+                    pr.state == "open" && !pr.isDraft -> StatusChipTone.SUCCESS
+                    pr.isDraft -> StatusChipTone.NEUTRAL
+                    else -> StatusChipTone.INFO
+                }
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                    modifier = Modifier.fillMaxWidth().clickable { viewModel.inspectPullRequest(pr.number) }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { viewModel.inspectPullRequest(pr.number) }
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("#${pr.number} · ${pr.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text("${pr.headBranch} -> ${pr.baseBranch} · ${pr.state}${if (pr.isDraft) " (Draft)" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Text("by @${pr.authorLogin}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "#${pr.number} · ${pr.title}",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            StatusChip(
+                                text = if (pr.isDraft) "Draft" else pr.state,
+                                tone = stateTone
+                            )
+                        }
+                        Text(
+                            text = "${pr.headBranch} -> ${pr.baseBranch}",
+                            style = AtonMonoTypography.small,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "by @${pr.authorLogin}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -67,17 +115,19 @@ fun GitHubPullRequestsScreen(
         var mergeMethod by remember { mutableStateOf(MergeMethod.SQUASH) }
         AlertDialog(
             onDismissRequest = { viewModel.clearSelectedPr() },
-            title = { Text("PR #${pr.number}: ${pr.title}") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("PR #${pr.number}: ${pr.title}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        Text("${pr.headBranch} -> ${pr.baseBranch} · ${pr.changedFilesCount} files (+${pr.additions}/-${pr.deletions})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("${pr.headBranch} -> ${pr.baseBranch} · ${pr.changedFilesCount} files (+${pr.additions}/-${pr.deletions})", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.primary)
                         if (pr.body.isNotBlank()) Text(pr.body, style = MaterialTheme.typography.bodySmall)
                     }
                     if (state.selectedPrFiles.isNotEmpty()) {
-                        item { Text("Changed Files (${state.selectedPrFiles.size})", style = MaterialTheme.typography.labelLarge) }
+                        item { Text("Changed files (${state.selectedPrFiles.size})", style = MaterialTheme.typography.labelLarge) }
                         items(state.selectedPrFiles.take(15)) { f ->
-                            Text("- ${f.filename} (${f.status}, +${f.additions}/-${f.deletions})", style = MaterialTheme.typography.labelSmall)
+                            Text("- ${f.filename} (${f.status}, +${f.additions}/-${f.deletions})", style = AtonMonoTypography.small)
                         }
                     }
                     if (state.selectedPrComments.isNotEmpty()) {
@@ -87,14 +137,25 @@ fun GitHubPullRequestsScreen(
                         }
                     }
                     item {
-                        OutlinedTextField(value = commentText, onValueChange = { commentText = it }, label = { Text("Add comment") }, modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { viewModel.addPrComment(pr.number, commentText); commentText = "" }, enabled = commentText.isNotBlank()) { Text("Post Comment") }
-                        OutlinedTextField(value = reviewerText, onValueChange = { reviewerText = it }, label = { Text("Request reviewers (comma-separated)") }, modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { viewModel.requestPrReviewers(pr.number, reviewerText); reviewerText = "" }, enabled = reviewerText.isNotBlank()) { Text("Request Reviewers") }
+                        OutlinedTextField(value = commentText, onValueChange = { commentText = it }, label = { Text("Add comment") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                        TextButton(onClick = { viewModel.addPrComment(pr.number, commentText); commentText = "" }, enabled = commentText.isNotBlank()) { Text("Post comment") }
+                        OutlinedTextField(value = reviewerText, onValueChange = { reviewerText = it }, label = { Text("Request reviewers (comma-separated)") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                        TextButton(onClick = { viewModel.requestPrReviewers(pr.number, reviewerText); reviewerText = "" }, enabled = reviewerText.isNotBlank()) { Text("Request reviewers") }
                         if (pr.state == "open") {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(MergeMethod.entries) { m ->
-                                    FilterChip(selected = mergeMethod == m, onClick = { mergeMethod = m }, label = { Text(m.apiValue) })
+                                    FilterChip(
+                                        selected = mergeMethod == m,
+                                        onClick = { mergeMethod = m },
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        label = { Text(m.apiValue) }
+                                    )
                                 }
                             }
                         }
@@ -104,10 +165,23 @@ fun GitHubPullRequestsScreen(
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (pr.state == "open") {
-                        OutlinedButton(onClick = { viewModel.togglePrState(pr.number, "closed") }) { Text("Close") }
-                        Button(onClick = { viewModel.mergePullRequest(pr.number, mergeMethod) }) { Text("Merge") }
+                        Button(
+                            onClick = { viewModel.togglePrState(pr.number, "closed") },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) { Text("Close") }
+                        Button(
+                            onClick = { viewModel.mergePullRequest(pr.number, mergeMethod) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Merge") }
                     } else {
-                        Button(onClick = { viewModel.togglePrState(pr.number, "open") }) { Text("Reopen") }
+                        Button(
+                            onClick = { viewModel.togglePrState(pr.number, "open") },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Reopen") }
                     }
                 }
             },
@@ -123,24 +197,30 @@ fun GitHubPullRequestsScreen(
         var draft by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showCreatePr = false },
-            title = { Text("Create Pull Request") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Create pull request", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = head, onValueChange = { head = it }, label = { Text("Head branch") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("Base branch") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Description") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = head, onValueChange = { head = it }, label = { Text("Head branch") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("Base branch") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = AtonMonoTypography.medium, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Description") }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Create as Draft")
+                        Text("Create as draft")
                         Switch(checked = draft, onCheckedChange = { draft = it })
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    showCreatePr = false
-                    viewModel.createPullRequest(title, head, base, body, draft)
-                }, enabled = title.isNotBlank() && head.isNotBlank() && base.isNotBlank()) { Text("Create PR") }
+                Button(
+                    onClick = {
+                        showCreatePr = false
+                        viewModel.createPullRequest(title, head, base, body, draft)
+                    },
+                    enabled = title.isNotBlank() && head.isNotBlank() && base.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Create PR") }
             },
             dismissButton = { TextButton(onClick = { showCreatePr = false }) { Text("Cancel") } }
         )
@@ -162,12 +242,25 @@ fun GitHubIssuesScreen(
                 onValueChange = { search = it },
                 placeholder = { Text("Search issues…") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { viewModel.loadIssuesScreen(state.issueFilter, search) }) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search issues")
             }
-            FilledTonalButton(onClick = { showCreateIssue = true }, modifier = Modifier.testTag("github_create_issue_btn")) {
+            Button(
+                onClick = { showCreateIssue = true },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier.testTag("github_create_issue_btn")
+            ) {
                 Text("New")
             }
         }
@@ -177,22 +270,46 @@ fun GitHubIssuesScreen(
                 FilterChip(
                     selected = state.issueFilter == f,
                     onClick = { viewModel.loadIssuesScreen(f, search) },
+                    shape = RoundedCornerShape(8.dp),
+                    border = null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
                     label = { Text(f.label) }
                 )
             }
         }
 
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(state.issues, key = { it.number }) { issue ->
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
-                    modifier = Modifier.fillMaxWidth().clickable { viewModel.inspectIssue(issue.number) }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { viewModel.inspectIssue(issue.number) }
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("#${issue.number} · ${issue.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text("[${issue.state}] by @${issue.authorLogin} · ${issue.commentsCount} comments", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "#${issue.number} · ${issue.title}",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            StatusChip(
+                                text = issue.state,
+                                tone = if (issue.state == "open") StatusChipTone.SUCCESS else StatusChipTone.NEUTRAL
+                            )
+                        }
+                        Text("by @${issue.authorLogin} · ${issue.commentsCount} comments", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (issue.labels.isNotEmpty()) {
                             Text(issue.labels.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
@@ -206,7 +323,9 @@ fun GitHubIssuesScreen(
         var commentText by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { viewModel.clearSelectedIssue() },
-            title = { Text("Issue #${issue.number}: ${issue.title}") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Issue #${issue.number}: ${issue.title}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
@@ -217,16 +336,19 @@ fun GitHubIssuesScreen(
                         Text("@${c.authorLogin}: ${c.body}", style = MaterialTheme.typography.bodySmall)
                     }
                     item {
-                        OutlinedTextField(value = commentText, onValueChange = { commentText = it }, label = { Text("Add comment") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = commentText, onValueChange = { commentText = it }, label = { Text("Add comment") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         TextButton(onClick = { viewModel.addIssueComment(issue.number, commentText); commentText = "" }, enabled = commentText.isNotBlank()) { Text("Comment") }
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    val next = if (issue.state == "open") "closed" else "open"
-                    viewModel.toggleIssueState(issue.number, next)
-                }) { Text(if (issue.state == "open") "Close Issue" else "Reopen") }
+                Button(
+                    onClick = {
+                        val next = if (issue.state == "open") "closed" else "open"
+                        viewModel.toggleIssueState(issue.number, next)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(if (issue.state == "open") "Close issue" else "Reopen") }
             },
             dismissButton = { TextButton(onClick = { viewModel.clearSelectedIssue() }) { Text("Done") } }
         )
@@ -239,20 +361,26 @@ fun GitHubIssuesScreen(
         var assignees by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateIssue = false },
-            title = { Text("Create GitHub Issue") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Create GitHub issue", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Body") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = labels, onValueChange = { labels = it }, label = { Text("Labels (comma-separated)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = assignees, onValueChange = { assignees = it }, label = { Text("Assignees (comma-separated)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Body") }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = labels, onValueChange = { labels = it }, label = { Text("Labels (comma-separated)") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = assignees, onValueChange = { assignees = it }, label = { Text("Assignees (comma-separated)") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    showCreateIssue = false
-                    viewModel.createIssue(title, body, labels, assignees)
-                }, enabled = title.isNotBlank()) { Text("Create") }
+                Button(
+                    onClick = {
+                        showCreateIssue = false
+                        viewModel.createIssue(title, body, labels, assignees)
+                    },
+                    enabled = title.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showCreateIssue = false }) { Text("Cancel") } }
         )

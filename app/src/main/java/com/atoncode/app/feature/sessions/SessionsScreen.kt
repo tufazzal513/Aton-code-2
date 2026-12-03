@@ -3,9 +3,16 @@ package com.atoncode.app.feature.sessions
 import android.content.Context
 import android.content.Intent
 import android.text.format.DateUtils
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +26,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
@@ -32,29 +42,29 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,11 +74,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +88,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.database.SessionEntity
-import com.atoncode.app.core.ui.components.AtonLogoMark
+import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.components.SectionLabel
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.example.R
 
@@ -86,7 +101,12 @@ private fun launchStorageSettings(context: Context, primary: Intent, fallback: I
         .onFailure { runCatching { context.startActivity(fallback) } }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private sealed interface SessionFilter {
+    data object All : SessionFilter
+    data object Running : SessionFilter
+    data class Project(val name: String) : SessionFilter
+}
+
 @Composable
 fun SessionsScreen(
     viewModel: SessionsViewModel,
@@ -106,6 +126,8 @@ fun SessionsScreen(
     var deleteTarget by remember { mutableStateOf<SessionEntity?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf<SessionFilter>(SessionFilter.All) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -121,6 +143,12 @@ fun SessionsScreen(
         val msg = uiState.storageStatusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearStorageStatusMessage()
+    }
+
+    LaunchedEffect(uiState.searchQuery) {
+        if (uiState.searchQuery.isNotBlank()) {
+            showSearchBar = true
+        }
     }
 
     val initialAllPermissionsGranted = remember(uiState.prefsLoaded) {
@@ -144,71 +172,43 @@ fun SessionsScreen(
             !uiState.preferences.backgroundOnboardingDismissed &&
             !initialAllPermissionsGranted
 
+    val projectFilterNames = remember(uiState.sessions) {
+        uiState.sessions
+            .mapNotNull { it.projectName?.trim()?.takeIf { name -> name.isNotBlank() } }
+            .distinct()
+    }
+
+    val displayedSessions = remember(uiState.sessions, uiState.runningSessionIds, activeFilter) {
+        when (val filter = activeFilter) {
+            SessionFilter.All -> uiState.sessions
+            SessionFilter.Running -> uiState.sessions.filter { it.id in uiState.runningSessionIds }
+            is SessionFilter.Project -> uiState.sessions.filter {
+                it.projectName?.trim()?.equals(filter.name, ignoreCase = true) == true
+            }
+        }
+    }
+
+    val todaySessions = remember(displayedSessions) {
+        displayedSessions.filter { DateUtils.isToday(it.updatedAt) }
+    }
+    val earlierSessions = remember(displayedSessions) {
+        displayedSessions.filterNot { DateUtils.isToday(it.updatedAt) }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                title = {},
-                actions = {
-                    IconButton(
-                        onClick = viewModel::refresh,
-                        modifier = Modifier.testTag("sessions_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh sessions",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("sessions_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Box {
-                        IconButton(
-                            onClick = { showOverflowMenu = true },
-                            modifier = Modifier.testTag("sessions_more_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "More options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Clear history") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showClearHistoryDialog = true
-                                },
-                                modifier = Modifier.testTag("sessions_clear_history_menu_item")
-                            )
-                        }
-                    }
-                }
-            )
-        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showNewSessionDialog = true },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(16.dp),
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 2.dp,
+                    pressedElevation = 4.dp
+                ),
                 modifier = Modifier.testTag("new_session_fab"),
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = {
@@ -226,309 +226,543 @@ fun SessionsScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            // Header row: Large 28sp Bold title on left, Search & Overflow on right
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 4.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                AtonLogoMark(size = 30.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.sessions_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.sessions_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .testTag("sessions_live_status_chip")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(atonColors.success)
+                        )
+                        Text(
+                            text = "live · ${uiState.deviceLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            if (showSearchBar && uiState.searchQuery.isNotBlank()) {
+                                viewModel.updateSearchQuery("")
+                            }
+                            showSearchBar = !showSearchBar
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sessions_search_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search sessions",
+                            tint = if (showSearchBar) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("sessions_more_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Refresh sessions") },
+                                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.refresh()
+                                },
+                                modifier = Modifier.testTag("sessions_refresh_button")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenSettings()
+                                },
+                                modifier = Modifier.testTag("sessions_settings_button")
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Clear history",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showClearHistoryDialog = true
+                                },
+                                modifier = Modifier.testTag("sessions_clear_history_menu_item")
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.isRefreshing) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // "live · <device>" status pill
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.testTag("sessions_live_status_chip")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(atonColors.success)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "live · ${uiState.deviceLabel}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (storageStatus.workspaceCreationError != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sessions_workspace_error_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "Workspace folder error",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Text(
-                                text = storageStatus.workspaceCreationError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (uiState.prefsLoaded && storageStatus.isLimitedStorageMode) {
-                Spacer(modifier = Modifier.height(12.dp))
-                if (showStorageOnboardingCard) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sessions_storage_onboarding_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FolderOpen,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "Allow all files access",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                            Text(
-                                text = "Store projects directly in /storage/emulated/0/AtonCodeProjects and import any project folder or ZIP on your device. Currently in Limited storage mode.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        launchStorageSettings(
-                                            context,
-                                            viewModel.allFilesAccessIntent(),
-                                            viewModel.allFilesAccessFallbackIntent()
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("sessions_allow_all_files_btn")
-                                ) {
-                                    Text("Allow all files access")
-                                }
-                                OutlinedButton(
-                                    onClick = viewModel::dismissStorageOnboarding,
-                                    modifier = Modifier.testTag("sessions_dismiss_storage_onboarding_btn")
-                                ) {
-                                    Text("Later")
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sessions_limited_storage_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Limited storage mode",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Text(
-                                    text = "Using ${storageStatus.workspaceRootPath}. Grant access to read external folders.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            TextButton(
-                                onClick = {
-                                    launchStorageSettings(
-                                        context,
-                                        viewModel.allFilesAccessIntent(),
-                                        viewModel.allFilesAccessFallbackIntent()
-                                    )
-                                },
-                                modifier = Modifier.testTag("sessions_limited_grant_btn")
-                            ) {
-                                Text("Grant access")
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (showLegacyMigrationCard) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sessions_legacy_migration_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DriveFileMove,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Move my existing projects",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        val foundNames = storageStatus.legacyProjectNames.take(3).joinToString(", ")
+            AnimatedVisibility(visible = showSearchBar) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::updateSearchQuery,
+                    placeholder = {
                         Text(
-                            text = if (foundNames.isNotBlank()) {
-                                "Found existing projects in ${storageStatus.legacyFolderPath} ($foundNames). Copy them safely into AtonCodeProjects?"
-                            } else {
-                                "Found an older ${storageStatus.legacyFolderPath} folder. Copy its contents safely into AtonCodeProjects?"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Search sessions, projects, or models…",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                enabled = !uiState.isMigratingLegacy,
-                                onClick = { viewModel.migrateLegacyProjects(deleteOriginals = false) },
-                                modifier = Modifier.testTag("sessions_move_legacy_btn")
-                            ) {
-                                Text(if (uiState.isMigratingLegacy) "Moving…" else "Move my existing projects")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    viewModel.updateSearchQuery("")
+                                } else {
+                                    showSearchBar = false
+                                }
                             }
-                            TextButton(
-                                enabled = !uiState.isMigratingLegacy,
-                                onClick = viewModel::dismissLegacyMigration
-                            ) {
-                                Text("Skip")
-                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search"
+                            )
                         }
-                    }
-                }
-            }
-
-            if (!uiState.hasAnyProviderKey) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = atonColors.bannerTealContainer,
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onOpenProviders)
-                        .testTag("sessions_add_key_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = atonColors.bannerTealContent,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.sessions_add_key_banner_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = atonColors.bannerTealContent
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.sessions_add_key_banner_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = atonColors.bannerTealContent.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
+                        .padding(top = 6.dp, bottom = 8.dp)
+                        .testTag("sessions_search_input")
+                )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Filter chips row: All, Running · N, <project names>
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item(key = "filter_all") {
+                    SessionFilterChip(
+                        label = "All",
+                        selected = activeFilter is SessionFilter.All,
+                        onClick = { activeFilter = SessionFilter.All },
+                        testTag = "sessions_filter_all"
+                    )
+                }
+                item(key = "filter_running") {
+                    val runningCount = uiState.runningSessionIds.size
+                    val runningLabel = if (runningCount > 0) "Running · $runningCount" else "Running"
+                    SessionFilterChip(
+                        label = runningLabel,
+                        selected = activeFilter is SessionFilter.Running,
+                        showActiveDot = runningCount > 0,
+                        onClick = {
+                            activeFilter = if (activeFilter is SessionFilter.Running) {
+                                SessionFilter.All
+                            } else {
+                                SessionFilter.Running
+                            }
+                        },
+                        testTag = "sessions_filter_running"
+                    )
+                }
+                items(projectFilterNames, key = { "filter_project_$it" }) { projectName ->
+                    val selected = (activeFilter as? SessionFilter.Project)?.name == projectName
+                    SessionFilterChip(
+                        label = projectName,
+                        selected = selected,
+                        onClick = {
+                            activeFilter = if (selected) SessionFilter.All else SessionFilter.Project(projectName)
+                        },
+                        testTag = "sessions_filter_project_$projectName"
+                    )
+                }
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(uiState.sessions, key = { it.id }) { session ->
-                    SessionCard(
-                        session = session,
-                        isGenerating = session.id in uiState.runningSessionIds,
-                        onClick = { onOpenSession(session.id) },
-                        onRename = { renameTarget = session },
-                        onDelete = { deleteTarget = session }
-                    )
+                if (storageStatus.workspaceCreationError != null) {
+                    item(key = "workspace_error_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sessions_workspace_error_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Workspace folder error",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Text(
+                                        text = storageStatus.workspaceCreationError,
+                                        style = AtonMonoTypography.small,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.prefsLoaded && storageStatus.isLimitedStorageMode) {
+                    item(key = "storage_mode_banner") {
+                        if (showStorageOnboardingCard) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("sessions_storage_onboarding_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FolderOpen,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Allow all files access",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        text = "Store projects directly in /storage/emulated/0/AtonCodeProjects and import any project folder or ZIP on your device. Currently in Limited storage mode.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                launchStorageSettings(
+                                                    context,
+                                                    viewModel.allFilesAccessIntent(),
+                                                    viewModel.allFilesAccessFallbackIntent()
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.testTag("sessions_allow_all_files_btn")
+                                        ) {
+                                            Text("Allow all files access")
+                                        }
+                                        FilledTonalButton(
+                                            onClick = viewModel::dismissStorageOnboarding,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.testTag("sessions_dismiss_storage_onboarding_btn")
+                                        ) {
+                                            Text("Later")
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = atonColors.warningContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("sessions_limited_storage_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = atonColors.warning,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Limited storage mode",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Using ${storageStatus.workspaceRootPath}. Grant access to read external folders.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            launchStorageSettings(
+                                                context,
+                                                viewModel.allFilesAccessIntent(),
+                                                viewModel.allFilesAccessFallbackIntent()
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("sessions_limited_grant_btn")
+                                    ) {
+                                        Text("Grant access", color = atonColors.warning)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showLegacyMigrationCard) {
+                    item(key = "legacy_migration_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sessions_legacy_migration_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DriveFileMove,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Move my existing projects",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                                val foundNames = storageStatus.legacyProjectNames.take(3).joinToString(", ")
+                                Text(
+                                    text = if (foundNames.isNotBlank()) {
+                                        "Found existing projects in ${storageStatus.legacyFolderPath} ($foundNames). Copy them safely into AtonCodeProjects?"
+                                    } else {
+                                        "Found an older ${storageStatus.legacyFolderPath} folder. Copy its contents safely into AtonCodeProjects?"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        enabled = !uiState.isMigratingLegacy,
+                                        onClick = { viewModel.migrateLegacyProjects(deleteOriginals = false) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.testTag("sessions_move_legacy_btn")
+                                    ) {
+                                        Text(if (uiState.isMigratingLegacy) "Moving…" else "Move my existing projects")
+                                    }
+                                    TextButton(
+                                        enabled = !uiState.isMigratingLegacy,
+                                        onClick = viewModel::dismissLegacyMigration
+                                    ) {
+                                        Text("Skip")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!uiState.hasAnyProviderKey) {
+                    item(key = "add_key_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = atonColors.bannerTealContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(onClick = onOpenProviders)
+                                .testTag("sessions_add_key_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = atonColors.bannerTealContent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.sessions_add_key_banner_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = atonColors.bannerTealContent
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.sessions_add_key_banner_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = atonColors.bannerTealContent.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (displayedSessions.isEmpty()) {
+                    item(key = "sessions_empty_state") {
+                        val isFiltered = uiState.searchQuery.isNotBlank() || activeFilter !is SessionFilter.All
+                        EmptyState(
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                            title = if (isFiltered) "No matching sessions" else "No coding sessions yet",
+                            subtitle = if (isFiltered) {
+                                "Try clearing your search or selecting the All filter."
+                            } else {
+                                "Start a session linked to a project folder to inspect files, run commands, and write code."
+                            },
+                            actionLabel = if (isFiltered) "Show all sessions" else stringResource(R.string.sessions_new_fab),
+                            onAction = {
+                                if (isFiltered) {
+                                    activeFilter = SessionFilter.All
+                                    viewModel.updateSearchQuery("")
+                                } else {
+                                    showNewSessionDialog = true
+                                }
+                            },
+                            modifier = Modifier.padding(top = 24.dp),
+                            testTag = "sessions_empty_state"
+                        )
+                    }
+                } else {
+                    if (todaySessions.isNotEmpty()) {
+                        item(key = "header_today") {
+                            SectionLabel(text = "Today")
+                        }
+                        items(todaySessions, key = { it.id }) { session ->
+                            SessionCard(
+                                session = session,
+                                isGenerating = session.id in uiState.runningSessionIds,
+                                onClick = { onOpenSession(session.id) },
+                                onRename = { renameTarget = session },
+                                onDelete = { deleteTarget = session }
+                            )
+                        }
+                    }
+                    if (earlierSessions.isNotEmpty()) {
+                        item(key = "header_earlier") {
+                            SectionLabel(
+                                text = "Earlier",
+                                modifier = Modifier.padding(top = if (todaySessions.isNotEmpty()) 8.dp else 0.dp)
+                            )
+                        }
+                        items(earlierSessions, key = { it.id }) { session ->
+                            SessionCard(
+                                session = session,
+                                isGenerating = session.id in uiState.runningSessionIds,
+                                onClick = { onOpenSession(session.id) },
+                                onRename = { renameTarget = session },
+                                onDelete = { deleteTarget = session }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -548,6 +782,8 @@ fun SessionsScreen(
     uiState.lastMigrationResult?.let { migRes ->
         AlertDialog(
             onDismissRequest = { viewModel.clearMigrationPromptAfterKeepOriginals() },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Projects Copied") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -564,7 +800,7 @@ fun SessionsScreen(
                     }
                     Text(
                         text = "Would you like to delete the old ${storageStatus.legacyFolderPath} folder now?",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Default),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -575,9 +811,13 @@ fun SessionsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = { viewModel.migrateLegacyProjects(deleteOriginals = true) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
                     Text("Delete old folder")
                 }
@@ -609,22 +849,26 @@ fun SessionsScreen(
         var titleInput by remember(target.id) { mutableStateOf(target.title) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Rename Session") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Rename session") },
             text = {
                 OutlinedTextField(
                     value = titleInput,
                     onValueChange = { titleInput = it },
                     label = { Text("Session title") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.renameSession(target.id, titleInput)
                         renameTarget = null
-                    }
+                    },
+                    shape = RoundedCornerShape(12.dp)
                 ) { Text("Save") }
             },
             dismissButton = {
@@ -636,15 +880,22 @@ fun SessionsScreen(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete Session?") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Delete session?") },
             text = { Text("This permanently deletes '${target.title}' and its message history.") },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.deleteSession(target.id)
                         deleteTarget = null
-                    }
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Delete") }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
@@ -655,17 +906,24 @@ fun SessionsScreen(
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
-            title = { Text("Clear Session History?") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Clear session history?") },
             text = { Text("Deletes all AI coding sessions and chat messages. Your API keys, providers, and project folders remain intact.") },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.clearAllSessions()
                         showClearHistoryDialog = false
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
                     modifier = Modifier.testTag("sessions_clear_history_confirm_btn")
                 ) {
-                    Text("Clear All", color = MaterialTheme.colorScheme.error)
+                    Text("Clear All")
                 }
             },
             dismissButton = {
@@ -677,6 +935,57 @@ fun SessionsScreen(
     }
 }
 
+@Composable
+private fun SessionFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    showActiveDot: Boolean = false,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (showActiveDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SessionCard(
     session: SessionEntity,
@@ -694,127 +1003,190 @@ private fun SessionCard(
             DateUtils.MINUTE_IN_MILLIS
         ).toString()
     }
-    val avatarLetter = remember(session.title) {
-        session.title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
-    }
-    val subtitleText = remember(session.projectName, relativeTime) {
-        listOfNotNull(
-            session.projectName?.takeIf { it.isNotBlank() },
-            relativeTime
-        ).joinToString(" · ")
+
+    val containerColor = if (isGenerating) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (atonColors.isDark) 0.30f else 0.55f)
+    } else {
+        MaterialTheme.colorScheme.surface
     }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuExpanded = true }
+            )
             .testTag("session_card_${session.id}"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isGenerating) MaterialTheme.colorScheme.primary else atonColors.subtleBorder
-        )
+        color = containerColor
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = avatarLetter,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = session.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (isGenerating) {
-                Spacer(modifier = Modifier.width(8.dp))
-                CircularProgressIndicator(
+        Box {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
                     modifier = Modifier
-                        .size(20.dp)
-                        .testTag("session_generating_spinner_${session.id}"),
-                    strokeWidth = 2.5.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.size(48.dp)
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "Session options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_rename)) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onRename()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = session.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (isGenerating) {
+                            WorkingPulseBadge(
+                                modifier = Modifier.testTag("session_generating_spinner_${session.id}")
+                            )
+                        } else {
                             Text(
-                                text = stringResource(R.string.action_delete),
-                                color = MaterialTheme.colorScheme.error
+                                text = relativeTime,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = atonColors.mutedText,
+                                maxLines = 1
                             )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
                         }
+                        Box {
+                            IconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "Session options",
+                                    tint = atonColors.mutedText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_rename)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRename()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.action_delete),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDelete()
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    val summaryText = session.lastActivitySummary.trim().ifBlank {
+                        if (session.messageCount == 0) "No messages yet" else "Ready"
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!session.projectName.isNullOrBlank()) {
+                            StatusChip(
+                                text = session.projectName,
+                                tone = StatusChipTone.NEUTRAL,
+                                leadingIcon = Icons.Rounded.FolderOpen
+                            )
+                        }
+                        val modelLabel = session.modelId.ifBlank { session.providerId }
+                        if (modelLabel.isNotBlank()) {
+                            Text(
+                                text = modelLabel,
+                                style = AtonMonoTypography.small,
+                                color = atonColors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                    }
+                }
+
+                if (isGenerating) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WorkingPulseBadge(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "working_pulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "working_dot_alpha"
+    )
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .alpha(pulseAlpha)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Text(
+            text = "Working",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1
+        )
     }
 }

@@ -3,11 +3,11 @@ package com.atoncode.app.feature.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cancel
@@ -29,8 +30,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +72,9 @@ import com.atoncode.app.core.mcp.McpToolRegistry
 import com.atoncode.app.core.mcp.McpTransportType
 import com.atoncode.app.core.search.WebSearchProviderType
 import com.atoncode.app.core.skills.SkillLoader
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.data.preferences.UserPreferences
 import kotlin.math.roundToInt
 
@@ -85,17 +90,19 @@ fun CustomCommandsDialog(
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
-    var sampleArg by remember { mutableStateOf("AuthRepository.kt") }
+    val sampleArg by remember { mutableStateOf("AuthRepository.kt") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Custom Slash Commands")
+                Text("Custom slash commands", style = MaterialTheme.typography.titleLarge)
                 IconButton(
                     onClick = {
                         editingId = null; name = ""; desc = ""; prompt = ""
@@ -115,6 +122,8 @@ fun CustomCommandsDialog(
                         onValueChange = { name = it },
                         label = { Text("Command (e.g. /lint)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AtonMonoTypography.medium,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -122,6 +131,7 @@ fun CustomCommandsDialog(
                         onValueChange = { desc = it },
                         label = { Text("Description") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -130,48 +140,54 @@ fun CustomCommandsDialog(
                         label = { Text("Instructions (supports {{args}}, {{input}}, {{project}})") },
                         minLines = 2,
                         maxLines = 4,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (prompt.isNotBlank()) {
                         val preview = CommandTemplateParser.expand(prompt, sampleArg, "Project", "Build")
                         Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = "Preview: ${preview.take(180)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(8.dp)
+                                modifier = Modifier.padding(10.dp)
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { showForm = false; editingId = null }) { Text("Cancel") }
-                        TextButton(
+                        Button(
                             onClick = {
                                 if (name.isNotBlank() && prompt.isNotBlank()) {
                                     onSave(editingId, name, desc, prompt, true)
                                     editingId = null; name = ""; desc = ""; prompt = ""; showForm = false
                                 }
-                            }
-                        ) { Text(if (editingId == null) "Create Command" else "Save Changes") }
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text(if (editingId == null) "Create command" else "Save changes") }
                     }
                 }
                 LazyColumn(modifier = Modifier.height(250.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(commands, key = { it.id }) { cmd ->
                         Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(cmd.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = cmd.name,
+                                        style = AtonMonoTypography.medium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                     Text(
                                         cmd.description.ifBlank { cmd.promptInstructions },
                                         style = MaterialTheme.typography.bodySmall,
@@ -202,7 +218,12 @@ fun CustomCommandsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Close") }
+        }
     )
 }
 
@@ -251,13 +272,15 @@ fun SkillsManagerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("AI Skills")
+                Text("AI skills", style = MaterialTheme.typography.titleLarge)
                 Row {
                     IconButton(
                         onClick = {
@@ -292,42 +315,75 @@ fun SkillsManagerDialog(
                     OutlinedTextField(
                         value = markdownInput,
                         onValueChange = { markdownInput = it },
-                        label = { Text("Markdown Skill Content") },
+                        label = { Text("Markdown skill content") },
                         minLines = 4,
                         maxLines = 6,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AtonMonoTypography.small,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { markdownPicker.launch(arrayOf("text/markdown", "text/plain")) }) {
-                            Text("Pick .md File")
+                            Text("Pick .md file")
                         }
-                        TextButton(
+                        Button(
                             onClick = {
                                 if (markdownInput.isNotBlank()) {
                                     onImportMarkdown(markdownInput)
                                     markdownInput = ""
                                     importMode = false
                                 }
-                            }
+                            },
+                            shape = RoundedCornerShape(12.dp)
                         ) { Text("Import") }
                     }
                 } else if (showForm) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Skill name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = triggersText, onValueChange = { triggersText = it }, label = { Text("Triggers (comma-separated keywords, blank = always active)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Reusable instructions") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Skill name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text("Description") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = triggersText,
+                        onValueChange = { triggersText = it },
+                        label = { Text("Triggers (comma-separated, blank = always active)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = instructions,
+                        onValueChange = { instructions = it },
+                        label = { Text("Reusable instructions") },
+                        minLines = 2,
+                        maxLines = 4,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text("Priority: ${priority.roundToInt()}", style = MaterialTheme.typography.labelMedium)
                     Slider(value = priority, onValueChange = { priority = it }, valueRange = 0f..100f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { showForm = false; editingId = null }) { Text("Cancel") }
-                        TextButton(
+                        Button(
                             onClick = {
                                 if (name.isNotBlank() && instructions.isNotBlank()) {
                                     onSave(editingId, name, desc, instructions, true, priority.roundToInt(), triggersText, 2400)
                                     editingId = null; name = ""; desc = ""; instructions = ""; triggersText = ""; showForm = false
                                 }
-                            }
-                        ) { Text("Save Skill") }
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Save skill") }
                     }
                 }
 
@@ -342,20 +398,20 @@ fun SkillsManagerDialog(
                         items(skills, key = { it.id }) { skill ->
                             val parsedTriggers = remember(skill.triggersJson) { SkillLoader.parseTriggersJson(skill.triggersJson) }
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(skill.name, style = MaterialTheme.typography.titleSmall)
-                                            Text("P${skill.priority}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            StatusChip(text = "P${skill.priority}", tone = StatusChipTone.INFO, monospace = true)
                                             if (!skill.isValid) {
-                                                Text("Invalid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                                StatusChip(text = "Invalid", tone = StatusChipTone.ERROR)
                                             }
                                         }
                                         val sub = buildString {
@@ -366,7 +422,13 @@ fun SkillsManagerDialog(
                                             }
                                         }
                                         if (sub.isNotBlank()) {
-                                            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                sub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
                                     IconButton(onClick = {
@@ -406,10 +468,16 @@ fun SkillsManagerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Close") }
+        }
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun McpServersDialog(
     servers: List<McpServerEntity>,
@@ -457,7 +525,9 @@ fun McpServersDialog(
 
         AlertDialog(
             onDismissRequest = { inspectServerId = null; onClearInspectOutput() },
-            title = { Text("${inspectedServer.name} Capabilities") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("${inspectedServer.name} capabilities", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (inspectedServer.protocolVersion.isNotBlank() || inspectedServer.serverNameRemote.isNotBlank()) {
@@ -472,13 +542,13 @@ fun McpServersDialog(
                     if (!inspectOutput.isNullOrBlank()) {
                         item {
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text("Preview Output", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                    Text(inspectOutput.take(800), style = MaterialTheme.typography.bodySmall)
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("Preview output", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(inspectOutput.take(800), style = AtonMonoTypography.small)
                                 }
                             }
                         }
@@ -492,20 +562,27 @@ fun McpServersDialog(
                         items(tools, key = { it.name }) { tool ->
                             val currentOverride = overrides[tool.name] ?: McpToolPermissionOverride.DEFAULT
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(tool.name, style = MaterialTheme.typography.titleSmall)
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(tool.name, style = AtonMonoTypography.medium)
                                     if (tool.description.isNotBlank()) {
                                         Text(tool.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         McpToolPermissionOverride.entries.forEach { ov ->
                                             FilterChip(
                                                 selected = currentOverride == ov,
                                                 onClick = { onSetToolPermission(inspectedServer.id, tool.name, ov) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = null,
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.surface,
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                ),
                                                 label = { Text(ov.label, style = MaterialTheme.typography.labelSmall) }
                                             )
                                         }
@@ -520,7 +597,7 @@ fun McpServersDialog(
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(res.name.ifBlank { res.uri }, style = MaterialTheme.typography.bodyMedium)
-                                    Text(res.uri, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(res.uri, style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 TextButton(onClick = { onReadResource(inspectedServer.id, res.uri) }) { Text("Read") }
                             }
@@ -542,20 +619,27 @@ fun McpServersDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { inspectServerId = null; onClearInspectOutput() }) { Text("Back") } }
+            confirmButton = {
+                Button(
+                    onClick = { inspectServerId = null; onClearInspectOutput() },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Back") }
+            }
         )
         return
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("MCP Servers")
+                Text("MCP servers", style = MaterialTheme.typography.titleLarge)
                 IconButton(
                     onClick = {
                         editingId = null; name = ""; endpoint = "https://"; auth = ""; existingPreview = ""
@@ -571,12 +655,26 @@ fun McpServersDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showForm) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Server name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Server name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         McpTransportType.entries.forEach { t ->
                             FilterChip(
                                 selected = transport == t,
                                 onClick = { transport = t },
+                                shape = RoundedCornerShape(8.dp),
+                                border = null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
                                 label = { Text(t.label, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
@@ -584,8 +682,10 @@ fun McpServersDialog(
                     OutlinedTextField(
                         value = endpoint,
                         onValueChange = { endpoint = it },
-                        label = { Text(if (transport == McpTransportType.STDIO) "Command line (gated)" else "HTTPS Endpoint URL") },
+                        label = { Text(if (transport == McpTransportType.STDIO) "Command line (gated)" else "HTTPS endpoint URL") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AtonMonoTypography.medium,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -594,14 +694,15 @@ fun McpServersDialog(
                         label = {
                             Text(
                                 if (existingPreview.isNotBlank() && !clearAuth) {
-                                    "Auth Header/Token (Stored: $existingPreview)"
+                                    "Auth header/token (Stored: $existingPreview)"
                                 } else {
-                                    "Auth Header / Bearer Token (Keystore-encrypted)"
+                                    "Auth header / Bearer token (Keystore-encrypted)"
                                 }
                             )
                         },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -614,16 +715,17 @@ fun McpServersDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { showForm = false; editingId = null }) { Text("Cancel") }
                         if (existingPreview.isNotBlank() && !clearAuth) {
-                            TextButton(onClick = { clearAuth = true; auth = "" }) { Text("Clear Token") }
+                            TextButton(onClick = { clearAuth = true; auth = "" }) { Text("Clear token") }
                         }
-                        TextButton(
+                        Button(
                             onClick = {
                                 if (name.isNotBlank() && endpoint.isNotBlank()) {
                                     onSave(editingId, name, endpoint, transport, auth, clearAuth, true, allowLocal)
                                     editingId = null; name = ""; endpoint = "https://"; auth = ""; showForm = false
                                 }
-                            }
-                        ) { Text(if (editingId == null) "Add Server" else "Save") }
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text(if (editingId == null) "Add server" else "Save") }
                     }
                 }
 
@@ -639,11 +741,11 @@ fun McpServersDialog(
                             val snap = snapshots[srv.id]
                             val connState = snap?.state ?: if (srv.isConnected) McpConnectionState.CONNECTED else McpConnectionState.DISCONNECTED
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(srv.name, style = MaterialTheme.typography.titleSmall)
@@ -656,7 +758,13 @@ fun McpServersDialog(
                                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                                 }
                                             )
-                                            Text(srv.endpoint, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                srv.endpoint,
+                                                style = AtonMonoTypography.small,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                             val err = snap?.lastError ?: srv.lastError
                                             if (!err.isNullOrBlank()) {
                                                 Text(err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 2)
@@ -718,7 +826,12 @@ fun McpServersDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Close") }
+        }
     )
 }
 
@@ -741,7 +854,9 @@ fun WebSearchConfigDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Web Search Configuration") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Web search configuration", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -749,7 +864,7 @@ fun WebSearchConfigDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Enable Web Search tool", style = MaterialTheme.typography.titleSmall)
+                    Text("Enable web search tool", style = MaterialTheme.typography.titleSmall)
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -761,6 +876,13 @@ fun WebSearchConfigDialog(
                                 provider = pt.displayName
                                 if (pt.defaultEndpoint.isNotBlank()) apiUrl = pt.defaultEndpoint
                             },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
                             label = { Text(pt.displayName, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
@@ -768,8 +890,10 @@ fun WebSearchConfigDialog(
                 OutlinedTextField(
                     value = apiUrl,
                     onValueChange = { apiUrl = it },
-                    label = { Text("Search API Endpoint (HTTPS)") },
+                    label = { Text("Search API endpoint (HTTPS)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -778,24 +902,25 @@ fun WebSearchConfigDialog(
                     label = {
                         Text(
                             if (prefs.webSearchApiKeyPreview.isNotBlank() && !clearKey) {
-                                "API Key (Stored: ${prefs.webSearchApiKeyPreview})"
+                                "API key (Stored: ${prefs.webSearchApiKeyPreview})"
                             } else if (selectedType.requiresApiKey) {
-                                "API Key (Keystore-encrypted)"
+                                "API key (Keystore-encrypted)"
                             } else {
-                                "API Key (Optional)"
+                                "API key (optional)"
                             }
                         )
                     },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (prefs.webSearchApiKeyPreview.isNotBlank() && !clearKey) {
                     TextButton(onClick = { clearKey = true; apiKeyInput = "" }) {
-                        Text("Clear Stored API Key", color = MaterialTheme.colorScheme.error)
+                        Text("Clear stored API key", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                Text("Max Results per Query: ${maxResults.roundToInt()}", style = MaterialTheme.typography.labelMedium)
+                Text("Max results per query: ${maxResults.roundToInt()}", style = MaterialTheme.typography.labelMedium)
                 Slider(value = maxResults, onValueChange = { maxResults = it }, valueRange = 1f..10f)
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -805,7 +930,7 @@ fun WebSearchConfigDialog(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isTesting) "Testing…" else "Test Connection")
+                        Text(if (isTesting) "Testing…" else "Test connection")
                     }
                     if (isTesting) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
@@ -816,10 +941,13 @@ fun WebSearchConfigDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(enabled, provider.trim(), apiUrl.trim(), apiKeyInput.takeIf { it.isNotBlank() }, clearKey, maxResults.roundToInt())
-                onDismiss()
-            }) { Text("Save") }
+            Button(
+                onClick = {
+                    onSave(enabled, provider.trim(), apiUrl.trim(), apiKeyInput.takeIf { it.isNotBlank() }, clearKey, maxResults.roundToInt())
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Save") }
         }
     )
 }
@@ -835,11 +963,13 @@ fun BackgroundTasksDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Background Tasks")
+                Text("Background tasks", style = MaterialTheme.typography.titleLarge)
                 if (tasks.any { it.status != BackgroundTaskStatus.RUNNING && it.status != BackgroundTaskStatus.QUEUED }) {
-                    TextButton(onClick = onClearCompleted) { Text("Clear Done") }
+                    TextButton(onClick = onClearCompleted) { Text("Clear done") }
                 }
             }
         },
@@ -847,19 +977,19 @@ fun BackgroundTasksDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!hasNotificationPermission) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(8.dp),
+                            modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 "Notification permission is off; status shade updates are hidden.",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onRequestNotificationPermission) { Text("Allow") }
@@ -877,11 +1007,11 @@ fun BackgroundTasksDialog(
                         items(tasks, key = { it.id }) { t ->
                             val isActive = t.status == BackgroundTaskStatus.RUNNING || t.status == BackgroundTaskStatus.QUEUED
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
@@ -908,6 +1038,11 @@ fun BackgroundTasksDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Close") }
+        }
     )
 }

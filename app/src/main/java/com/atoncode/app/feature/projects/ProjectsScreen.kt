@@ -5,7 +5,6 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -33,14 +33,18 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,10 +70,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.atoncode.app.core.database.ProjectEntity
+import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.components.ProjectCard
 import com.atoncode.app.core.ui.components.SecondaryButton
+import com.atoncode.app.core.ui.components.SectionLabel
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,14 +140,11 @@ fun ProjectsScreen(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
                 title = {
-                    Column {
-                        Text("Projects", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "Workspaces & project files",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Projects",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                 },
                 actions = {
                     IconButton(
@@ -210,9 +217,10 @@ fun ProjectsScreen(
                 onClick = { showCreateDialog = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("create_project_fab"),
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("New Project", style = MaterialTheme.typography.labelLarge) }
+                text = { Text("New project", style = MaterialTheme.typography.labelLarge) }
             )
         }
     ) { innerPadding ->
@@ -227,6 +235,7 @@ fun ProjectsScreen(
                     onValueChange = viewModel::updateSearchQuery,
                     placeholder = { Text("Search projects by name, path, description…") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -235,138 +244,116 @@ fun ProjectsScreen(
                 )
             }
 
-            if (uiState.filteredProjects.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyState(
-                        icon = Icons.Rounded.FolderOpen,
-                        title = if (uiState.searchQuery.isBlank()) "No project workspaces yet" else "No matching projects",
-                        subtitle = if (uiState.searchQuery.isBlank()) {
-                            "Create a new workspace or import an existing folder or ZIP archive."
-                        } else {
-                            "Try another search term."
-                        },
-                        actionLabel = if (uiState.searchQuery.isBlank()) "New Project" else null,
-                        onAction = { showCreateDialog = true },
-                        testTag = "projects_empty_state"
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "workspace_summary_card") {
+                    WorkspaceSummaryCard(
+                        workspaceRootPath = uiState.workspaceRootPath,
+                        isLimitedStorageMode = uiState.isLimitedStorageMode,
+                        projectCount = uiState.allProjects.size,
+                        totalFilesCount = uiState.allProjects.sumOf { it.fileCount }
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+
+                if (uiState.filteredProjects.isEmpty()) {
+                    item(key = "projects_empty_state") {
+                        EmptyState(
+                            icon = Icons.Rounded.FolderOpen,
+                            title = if (uiState.searchQuery.isBlank()) "No project workspaces yet" else "No matching projects",
+                            subtitle = if (uiState.searchQuery.isBlank()) {
+                                "Create a new workspace or import an existing folder or ZIP archive."
+                            } else {
+                                "Try another search term."
+                            },
+                            actionLabel = if (uiState.searchQuery.isBlank()) "New project" else null,
+                            onAction = { showCreateDialog = true },
+                            testTag = "projects_empty_state",
+                            modifier = Modifier.padding(top = 24.dp)
+                        )
+                    }
+                } else {
                     if (uiState.searchQuery.isBlank() && uiState.recentProjects.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "RECENT PROJECTS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(uiState.recentProjects, key = { "recent_${it.id}" }) { project ->
-                                    RecentProjectChipCard(
-                                        project = project,
-                                        onClick = { onOpenProjectBrowser(project.id) }
-                                    )
+                        item(key = "recent_projects_strip") {
+                            Column {
+                                SectionLabel(text = "Recent")
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(uiState.recentProjects, key = { "recent_${it.id}" }) { project ->
+                                        RecentProjectChipCard(
+                                            project = project,
+                                            onClick = { onOpenProjectBrowser(project.id) }
+                                        )
+                                    }
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SectionLabel(text = "All projects (${uiState.filteredProjects.size})")
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "ALL PROJECTS (${uiState.filteredProjects.size})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
 
                     items(uiState.filteredProjects, key = { it.id }) { project ->
                         var menuOpen by remember { mutableStateOf(false) }
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ProjectCard(
-                                    project = project,
-                                    sessionCount = uiState.sessionCountsByProjectId[project.id] ?: 0,
-                                    onClick = { onOpenProjectBrowser(project.id) },
-                                    onStartSession = {
-                                        viewModel.startSessionForProject(project, onOpenSession)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Box {
-                                    IconButton(
-                                        onClick = { menuOpen = true },
-                                        modifier = Modifier.testTag("project_menu_${project.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MoreVert,
-                                            contentDescription = "Project options",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = menuOpen,
-                                        onDismissRequest = { menuOpen = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Open in Termux") },
-                                            leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
-                                            onClick = {
-                                                menuOpen = false
-                                                onOpenInTermux(project.displayPath)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Project Info") },
-                                            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                                            onClick = {
-                                                menuOpen = false
-                                                onOpenProjectInfo(project.id)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Rename / Edit") },
-                                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                                            onClick = {
-                                                menuOpen = false
-                                                renameTarget = project
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    Icons.Rounded.DeleteOutline,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.error
-                                                )
-                                            },
-                                            onClick = {
-                                                menuOpen = false
-                                                removeTarget = project
-                                                deleteWithFiles = false
-                                            }
-                                        )
-                                    }
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            ProjectCard(
+                                project = project,
+                                sessionCount = uiState.sessionCountsByProjectId[project.id] ?: 0,
+                                onClick = { onOpenProjectBrowser(project.id) },
+                                onMoreClick = { menuOpen = true },
+                                onStartSession = {
+                                    viewModel.startSessionForProject(project, onOpenSession)
                                 }
-                            }
-                            if (project.description.isNotBlank()) {
-                                Text(
-                                    text = project.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 6.dp, top = 3.dp)
-                                )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 12.dp, end = 12.dp)
+                            ) {
+                                DropdownMenu(
+                                    expanded = menuOpen,
+                                    onDismissRequest = { menuOpen = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Open in Termux") },
+                                        leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            onOpenInTermux(project.displayPath)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Project info") },
+                                        leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            onOpenProjectInfo(project.id)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Rename / Edit") },
+                                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            renameTarget = project
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            removeTarget = project
+                                            deleteWithFiles = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -406,7 +393,9 @@ fun ProjectsScreen(
 
         AlertDialog(
             onDismissRequest = { if (localImportProgress == null) showCopyImportDialog = false },
-            title = { Text("Import project into workspace") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Import project into workspace", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -415,7 +404,7 @@ fun ProjectsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     SecondaryButton(
-                        text = "Pick Folder from Device",
+                        text = "Pick folder from device",
                         onClick = { folderPathPicker.launch(null) },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -425,6 +414,8 @@ fun ProjectsScreen(
                         label = { Text("Source path or .zip file") },
                         placeholder = { Text("/storage/emulated/0/Download/my-app") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AtonMonoTypography.medium,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("projects_import_source_path_input")
@@ -434,11 +425,13 @@ fun ProjectsScreen(
                         onValueChange = { customName = it },
                         label = { Text("New project name (optional)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { skipGitObjects = !skipGitObjects },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -460,7 +453,7 @@ fun ProjectsScreen(
                             }
                             Text(
                                 text = "Copied ${prog.filesProcessed} file(s)… ${prog.currentFile}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -477,7 +470,7 @@ fun ProjectsScreen(
             },
             confirmButton = {
                 PrimaryButton(
-                    text = "Import Project",
+                    text = "Import project",
                     enabled = sourcePath.isNotBlank() && localImportProgress == null,
                     testTag = "projects_confirm_local_import_btn",
                     onClick = {
@@ -511,7 +504,9 @@ fun ProjectsScreen(
     zipExtractionProgress?.let { count ->
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Importing Project Archive") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Importing project archive", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -531,7 +526,9 @@ fun ProjectsScreen(
         var descInput by remember(target.id) { mutableStateOf(target.description) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Edit Project") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Edit project", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -539,6 +536,7 @@ fun ProjectsScreen(
                         onValueChange = { nameInput = it },
                         label = { Text("Project name") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -546,14 +544,16 @@ fun ProjectsScreen(
                         onValueChange = { descInput = it },
                         label = { Text("Description") },
                         maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(
+                Button(
                     enabled = nameInput.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
                     onClick = {
                         viewModel.renameProject(target.id, nameInput, descInput)
                         renameTarget = null
@@ -566,7 +566,9 @@ fun ProjectsScreen(
     removeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { removeTarget = null },
-            title = { Text("Remove '${target.name}'?") },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Remove '${target.name}'?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Removes this project from ATON CODE.")
@@ -574,6 +576,7 @@ fun ProjectsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { deleteWithFiles = !deleteWithFiles },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -592,12 +595,17 @@ fun ProjectsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.removeProject(target.id, deleteWithFiles)
                         removeTarget = null
-                    }
-                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Remove") }
             },
             dismissButton = {
                 TextButton(onClick = { removeTarget = null }) { Text("Cancel") }
@@ -607,10 +615,74 @@ fun ProjectsScreen(
 }
 
 @Composable
+private fun WorkspaceSummaryCard(
+    workspaceRootPath: String,
+    isLimitedStorageMode: Boolean,
+    projectCount: Int,
+    totalFilesCount: Int
+) {
+    val atonColors = LocalAtonColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("projects_workspace_summary_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Storage,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Workspace",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                StatusChip(
+                    text = if (isLimitedStorageMode) "Limited storage" else "All files access on",
+                    tone = if (isLimitedStorageMode) StatusChipTone.WARNING else StatusChipTone.SUCCESS
+                )
+            }
+            Text(
+                text = workspaceRootPath,
+                style = AtonMonoTypography.small,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$projectCount ${if (projectCount == 1) "project" else "projects"} · $totalFilesCount indexed ${if (totalFilesCount == 1) "file" else "files"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = atonColors.mutedText
+            )
+        }
+    }
+}
+
+@Composable
 private fun RecentProjectChipCard(
     project: ProjectEntity,
     onClick: () -> Unit
 ) {
+    val atonColors = LocalAtonColors.current
     val lastOpened = remember(project.lastOpenedAt) {
         DateUtils.getRelativeTimeSpanString(
             project.lastOpenedAt,
@@ -620,36 +692,39 @@ private fun RecentProjectChipCard(
     }
     Surface(
         modifier = Modifier
-            .width(176.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .width(184.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Folder,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TintedIconTile(
+                icon = Icons.Rounded.Folder,
+                tint = AtonTileTint.BLUE,
+                size = 34.dp,
+                iconSize = 18.dp
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = project.name,
                     style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = lastOpened,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = atonColors.mutedText,
+                    maxLines = 1
+                )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = lastOpened,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
         }
     }
 }
@@ -694,7 +769,9 @@ private fun CreateProjectDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New project") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("New project", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -706,6 +783,7 @@ private fun CreateProjectDialog(
                     label = { Text("Project name") },
                     placeholder = { Text("e.g. my-app") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     isError = nameError != null,
                     supportingText = nameError?.let { err ->
                         { Text(err, color = MaterialTheme.colorScheme.error) }
@@ -725,10 +803,16 @@ private fun CreateProjectDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     com.atoncode.app.core.files.ProjectTemplate.entries.forEach { tmpl ->
-                        androidx.compose.material3.FilterChip(
+                        FilterChip(
                             selected = selectedTemplate == tmpl,
                             onClick = { selectedTemplate = tmpl },
-                            label = { Text(tmpl.label, style = MaterialTheme.typography.labelSmall) }
+                            label = { Text(tmpl.label, style = MaterialTheme.typography.labelMedium) },
+                            shape = RoundedCornerShape(8.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                            )
                         )
                     }
                 }
@@ -738,6 +822,7 @@ private fun CreateProjectDialog(
                     onValueChange = { description = it },
                     label = { Text("Description (optional)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -753,7 +838,7 @@ private fun CreateProjectDialog(
                         )
                         Text(
                             text = if (pickedUri != null) "Files saved to chosen folder" else defaultPath,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = AtonMonoTypography.small,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

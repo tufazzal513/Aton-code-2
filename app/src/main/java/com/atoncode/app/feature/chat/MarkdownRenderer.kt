@@ -55,12 +55,12 @@ fun MarkdownRenderer(
     val atonColors = LocalAtonColors.current
     val uriHandler = LocalUriHandler.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val codeBg = if (atonColors.isDark) Color(0xFF1B2A40) else MaterialTheme.colorScheme.primaryContainer
-    val codeColor = if (atonColors.isDark) Color(0xFF64B5F6) else MaterialTheme.colorScheme.onPrimaryContainer
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val codeColor = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         blocks.forEach { block ->
             when (block) {
@@ -84,7 +84,7 @@ fun MarkdownRenderer(
                 is MarkdownBlock.Paragraph -> {
                     MarkdownInlineText(
                         text = block.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
                         linkColor = primaryColor,
                         inlineCodeBg = codeBg,
                         inlineCodeColor = codeColor,
@@ -106,7 +106,7 @@ fun MarkdownRenderer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), MaterialTheme.shapes.extraSmall)
+                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f), MaterialTheme.shapes.extraSmall)
                     ) {
                         Box(
                             modifier = Modifier
@@ -115,7 +115,7 @@ fun MarkdownRenderer(
                                 .background(primaryColor)
                         )
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             block.lines.forEach { qLine ->
@@ -136,7 +136,7 @@ fun MarkdownRenderer(
                 }
 
                 is MarkdownBlock.ListBlock -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         block.items.forEach { item ->
                             Row(
                                 modifier = Modifier
@@ -145,7 +145,7 @@ fun MarkdownRenderer(
                             ) {
                                 Text(
                                     text = item.marker,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                    style = MaterialTheme.typography.bodyLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (item.marker == "•") MaterialTheme.colorScheme.onSurfaceVariant else primaryColor
                                     ),
@@ -154,7 +154,7 @@ fun MarkdownRenderer(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 MarkdownInlineText(
                                     text = item.text,
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                                    style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
                                     linkColor = primaryColor,
                                     inlineCodeBg = codeBg,
                                     inlineCodeColor = codeColor,
@@ -193,7 +193,7 @@ private fun MarkdownInlineText(
     style: TextStyle,
     linkColor: Color,
     inlineCodeBg: Color,
-    inlineCodeColor: Color = Color(0xFF64B5F6),
+    inlineCodeColor: Color,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -310,7 +310,7 @@ private fun buildAnnotatedMarkdownString(
     text: String,
     linkColor: Color,
     inlineCodeBg: Color,
-    inlineCodeColor: Color = Color(0xFF64B5F6)
+    inlineCodeColor: Color
 ): AnnotatedString = buildAnnotatedString {
     val spans = runCatching { MarkdownParser.parseInline(text) }
         .getOrElse { listOf(InlineSpan.Text(text)) }

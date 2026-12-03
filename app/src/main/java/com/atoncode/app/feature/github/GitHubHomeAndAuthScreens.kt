@@ -3,11 +3,11 @@ package com.atoncode.app.feature.github
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -27,9 +26,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.github.*
+import com.atoncode.app.core.ui.components.AtonTileTint
+import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.SettingsCard
 import com.atoncode.app.core.ui.components.SettingsItemRow
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.domain.model.PermissionDecision
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,18 +65,18 @@ fun GitHubControlCenterScreen(
     }
 
     val title = when (state.currentSection) {
-        GitHubSection.HOME -> "GitHub Control Center"
-        GitHubSection.LOGIN -> "Connect GitHub Account"
-        GitHubSection.REPOSITORIES -> "GitHub Repositories"
+        GitHubSection.HOME -> "GitHub control center"
+        GitHubSection.LOGIN -> "Connect GitHub account"
+        GitHubSection.REPOSITORIES -> "GitHub repositories"
         GitHubSection.REPO_DETAIL -> state.selectedRepo?.fullName ?: "Repository"
         GitHubSection.FILES -> "Files · ${state.selectedBranch}"
-        GitHubSection.FILE_VIEWER -> state.viewedFile?.name ?: "File Viewer"
+        GitHubSection.FILE_VIEWER -> state.viewedFile?.name ?: "File viewer"
         GitHubSection.BRANCHES -> "Branches"
-        GitHubSection.COMMITS -> "Commits & Sync"
-        GitHubSection.PULL_REQUESTS -> "Pull Requests"
+        GitHubSection.COMMITS -> "Commits & sync"
+        GitHubSection.PULL_REQUESTS -> "Pull requests"
         GitHubSection.ISSUES -> "Issues"
         GitHubSection.ACTIONS -> "GitHub Actions"
-        GitHubSection.RELEASES -> "Releases & Tags"
+        GitHubSection.RELEASES -> "Releases & tags"
         GitHubSection.GISTS -> "Gists"
     }
 
@@ -94,7 +97,7 @@ fun GitHubControlCenterScreen(
                 },
                 title = {
                     Column {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
                         state.activeAccount?.let { acct ->
                             Text(
                                 text = "@${acct.login} · ${acct.statusMessage}",
@@ -132,6 +135,7 @@ fun GitHubControlCenterScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GitHubHomeScreen(
     state: GitHubUiState,
@@ -146,19 +150,21 @@ fun GitHubHomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            SettingsCard(title = "Connection & Account") {
+            SettingsCard(title = "Connection & account") {
                 if (active != null) {
                     SettingsItemRow(
                         title = "@${active.login} (${active.authMethod})",
                         subtitle = "Status: ${active.statusMessage} · Scopes: ${active.scopesCsv.ifBlank { "fine-grained / default" }}",
                         icon = Icons.Rounded.VerifiedUser,
+                        tileTint = AtonTileTint.GREEN,
                         onClick = { viewModel.verifyActiveSession() },
                         testTag = "github_verify_account_row"
                     )
                     SettingsItemRow(
-                        title = "Add / Switch Account",
+                        title = "Add / switch account",
                         subtitle = "${state.accounts.size} GitHub account(s) stored in Android Keystore",
                         icon = Icons.Rounded.SwitchAccount,
+                        tileTint = AtonTileTint.BLUE,
                         onClick = { viewModel.navigateTo(GitHubSection.LOGIN) },
                         testTag = "github_manage_accounts_row"
                     )
@@ -171,7 +177,7 @@ fun GitHubHomeScreen(
                         testTag = "github_disconnect_row"
                     )
                     SettingsItemRow(
-                        title = "Sign Out All Accounts",
+                        title = "Sign out all accounts",
                         subtitle = "Revoke all local sessions and wipe Keystore credentials",
                         icon = Icons.Rounded.DeleteForever,
                         iconTint = MaterialTheme.colorScheme.error,
@@ -181,9 +187,10 @@ fun GitHubHomeScreen(
                     )
                 } else {
                     SettingsItemRow(
-                        title = "Connect GitHub Account",
-                        subtitle = "Device Flow (Recommended), Personal Access Token, or verified App Links OAuth",
+                        title = "Connect GitHub account",
+                        subtitle = "Device Flow (recommended), Personal Access Token, or verified App Links OAuth",
                         icon = Icons.Rounded.Login,
+                        tileTint = AtonTileTint.BLUE,
                         showDivider = false,
                         onClick = { viewModel.navigateTo(GitHubSection.LOGIN) },
                         testTag = "github_connect_account_row"
@@ -194,12 +201,13 @@ fun GitHubHomeScreen(
 
         if (active != null) {
             item {
-                SettingsCard(title = "Workspace & Control") {
+                SettingsCard(title = "Workspace & control") {
                     SettingsItemRow(
                         title = "Repositories",
                         subtitle = state.selectedRepo?.let { "Selected: ${it.fullName} (${state.selectedBranch})" }
                             ?: "Browse, search, and open owned, private, or org repositories",
                         icon = Icons.Rounded.Source,
+                        tileTint = AtonTileTint.BLUE,
                         onClick = {
                             viewModel.navigateTo(GitHubSection.REPOSITORIES)
                             viewModel.loadRepositories()
@@ -210,6 +218,7 @@ fun GitHubHomeScreen(
                         title = "GitHub Gists",
                         subtitle = "Create, inspect, and manage personal snippets & gists",
                         icon = Icons.Rounded.Description,
+                        tileTint = AtonTileTint.CYAN,
                         showDivider = false,
                         onClick = { viewModel.loadGistsScreen() },
                         testTag = "github_gists_row"
@@ -219,29 +228,33 @@ fun GitHubHomeScreen(
 
             state.selectedRepo?.let { repo ->
                 item {
-                    SettingsCard(title = "Selected Repo · ${repo.fullName}") {
+                    SettingsCard(title = "Selected repo · ${repo.fullName}") {
                         SettingsItemRow(
-                            title = "Open Repository Control",
+                            title = "Open repository control",
                             subtitle = "${repo.defaultBranch} · push=${repo.canPush} · admin=${repo.canAdmin}",
                             icon = Icons.Rounded.DashboardCustomize,
+                            tileTint = AtonTileTint.PURPLE,
                             onClick = { viewModel.navigateTo(GitHubSection.REPO_DETAIL) }
                         )
                         SettingsItemRow(
-                            title = "Files & Workspace Sync",
+                            title = "Files & workspace sync",
                             subtitle = "Browse remote tree or sync snapshot to ATON CODE project",
                             icon = Icons.Rounded.FolderOpen,
+                            tileTint = AtonTileTint.BLUE,
                             onClick = { viewModel.openFilesBrowser() }
                         )
                         SettingsItemRow(
-                            title = "Pull Requests & Issues",
+                            title = "Pull requests & issues",
                             subtitle = "${repo.openIssuesCount} open issues/PRs",
                             icon = Icons.Rounded.MergeType,
+                            tileTint = AtonTileTint.GREEN,
                             onClick = { viewModel.loadPullRequestsScreen() }
                         )
                         SettingsItemRow(
                             title = "Actions CI/CD",
                             subtitle = "Workflow runs, ZIP logs, dispatch & cancel",
                             icon = Icons.Rounded.PlayCircle,
+                            tileTint = AtonTileTint.AMBER,
                             showDivider = false,
                             onClick = { viewModel.loadActionsScreen() }
                         )
@@ -251,26 +264,40 @@ fun GitHubHomeScreen(
         }
 
         item {
-            SettingsCard(title = "Safety & Permissions") {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("GitHub Agent Permission Mode", style = MaterialTheme.typography.titleSmall)
+            SettingsCard(title = "Safety & permissions") {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("GitHub agent permission mode", style = MaterialTheme.typography.titleSmall)
                     Text(state.permissionMode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(GitHubPermissionMode.entries) { mode ->
                             FilterChip(
                                 selected = state.permissionMode == mode,
                                 onClick = { viewModel.setPermissionMode(mode) },
+                                shape = RoundedCornerShape(8.dp),
+                                border = null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
                                 label = { Text(mode.label) }
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showRulesDialog = true }) {
-                            Text("Category Rules (${state.permissionRules.size})")
+                        Button(
+                            onClick = { showRulesDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) {
+                            Text("Category rules (${state.permissionRules.size})")
                         }
                         if (state.operationHistory.isNotEmpty()) {
                             TextButton(onClick = { viewModel.clearOperationHistory() }) {
-                                Text("Clear History (${state.operationHistory.size})")
+                                Text("Clear history (${state.operationHistory.size})")
                             }
                         }
                     }
@@ -280,21 +307,31 @@ fun GitHubHomeScreen(
 
         if (state.operationHistory.isNotEmpty()) {
             item {
-                Text("RECENT GITHUB OPERATIONS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionLabel(text = "Recent GitHub operations")
             }
             items(state.operationHistory.take(15)) { entry ->
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(entry.operationName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                            Text(entry.executionStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(entry.operationName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                            StatusChip(
+                                text = entry.executionStatus,
+                                tone = if (entry.errorMessage != null) StatusChipTone.ERROR else StatusChipTone.INFO
+                            )
                         }
-                        Text(entry.summary.ifBlank { entry.targetResource }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = entry.summary.ifBlank { entry.targetResource },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         entry.errorMessage?.let {
                             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                         }
@@ -307,7 +344,9 @@ fun GitHubHomeScreen(
     if (showRulesDialog) {
         AlertDialog(
             onDismissRequest = { showRulesDialog = false },
-            title = { Text("GitHub Category Rules") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("GitHub category rules", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(GitHubOperationCategory.entries) { cat ->
@@ -315,19 +354,26 @@ fun GitHubHomeScreen(
                         val current = runCatching { PermissionDecision.valueOf(existing?.decision ?: PermissionDecision.ALLOW_ONCE.name) }
                             .getOrDefault(PermissionDecision.ALLOW_ONCE)
                         Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${cat.label} (${cat.riskLevel.label})", style = MaterialTheme.typography.labelLarge)
                                 Text(cat.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     PermissionDecision.entries.forEach { d ->
                                         FilterChip(
                                             selected = current == d,
                                             enabled = !(cat.alwaysRequireExplicitApproval && d == PermissionDecision.ALWAYS_ALLOW),
                                             onClick = { viewModel.updatePermissionRule(cat, "GLOBAL", d) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = null,
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                containerColor = MaterialTheme.colorScheme.surface,
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            ),
                                             label = { Text(d.label, style = MaterialTheme.typography.labelSmall) }
                                         )
                                     }
@@ -337,7 +383,12 @@ fun GitHubHomeScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showRulesDialog = false }) { Text("Done") } }
+            confirmButton = {
+                Button(
+                    onClick = { showRulesDialog = false },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Done") }
+            }
         )
     }
 }
@@ -363,12 +414,13 @@ fun GitHubLoginScreen(
     ) {
         if (state.accounts.isNotEmpty()) {
             item {
-                SettingsCard(title = "Saved Accounts") {
+                SettingsCard(title = "Saved accounts") {
                     state.accounts.forEachIndexed { index, acct ->
                         SettingsItemRow(
                             title = "@${acct.login}",
                             subtitle = "${acct.authMethod} · ${acct.statusMessage}${if (acct.isConnected) " · ACTIVE" else ""}",
                             icon = Icons.Rounded.Person,
+                            tileTint = if (acct.isConnected) AtonTileTint.GREEN else AtonTileTint.NEUTRAL,
                             showDivider = index < state.accounts.lastIndex,
                             onClick = { viewModel.switchAccount(acct.id) }
                         )
@@ -383,6 +435,13 @@ fun GitHubLoginScreen(
                     FilterChip(
                         selected = authTab == method,
                         onClick = { authTab = method },
+                        shape = RoundedCornerShape(8.dp),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
                         label = { Text(method.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.weight(1f)
                     )
@@ -392,7 +451,7 @@ fun GitHubLoginScreen(
 
         when (authTab) {
             GitHubAuthMethod.PAT -> item {
-                SettingsCard(title = "Fine-Grained or Classic PAT") {
+                SettingsCard(title = "Fine-grained or classic PAT") {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             "Your token is encrypted immediately via Android Keystore (AES-256-GCM) and never stored in plain text.",
@@ -405,6 +464,8 @@ fun GitHubLoginScreen(
                             label = { Text("GitHub Personal Access Token") },
                             placeholder = { Text("github_pat_... or ghp_...") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.small,
                             visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 IconButton(onClick = { showToken = !showToken }) {
@@ -416,16 +477,17 @@ fun GitHubLoginScreen(
                         Button(
                             onClick = { viewModel.connectWithPat(patInput) },
                             enabled = patInput.isNotBlank() && !state.isLoading,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_pat_connect_btn")
                         ) {
-                            Text("Verify & Connect")
+                            Text("Verify & connect")
                         }
                     }
                 }
             }
 
             GitHubAuthMethod.BROWSER_OAUTH -> item {
-                SettingsCard(title = "Browser OAuth 2.0 + PKCE (Verified App Links)") {
+                SettingsCard(title = "Browser OAuth 2.0 + PKCE (verified App Links)") {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             "Insecure custom URI schemes (atoncode://) are disabled to prevent intent hijacking. Configure a verified HTTPS Android App Link callback (e.g. https://auth.yourdomain.com/github/oauth/callback) backed by /.well-known/assetlinks.json. Uses S256 PKCE + CSRF state with no embedded client secret.",
@@ -437,14 +499,18 @@ fun GitHubLoginScreen(
                             onValueChange = { oauthClientId = it },
                             label = { Text("GitHub OAuth / App Client ID") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.small,
                             modifier = Modifier.fillMaxWidth().testTag("github_oauth_client_id_input")
                         )
                         OutlinedTextField(
                             value = appLinkRedirectUri,
                             onValueChange = { appLinkRedirectUri = it },
-                            label = { Text("Verified HTTPS App Link Redirect URI") },
+                            label = { Text("Verified HTTPS App Link redirect URI") },
                             placeholder = { Text("https://auth.yourdomain.com/github/oauth/callback") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.small,
                             modifier = Modifier.fillMaxWidth().testTag("github_oauth_redirect_input")
                         )
                         Row(
@@ -476,16 +542,17 @@ fun GitHubLoginScreen(
                                 }
                             },
                             enabled = oauthClientId.isNotBlank() && appLinkRedirectUri.isNotBlank() && digitalAssetLinksVerified && !state.isLoading,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_oauth_launch_btn")
                         ) {
-                            Text("Authorize via Verified App Link")
+                            Text("Authorize via verified App Link")
                         }
                     }
                 }
             }
 
             GitHubAuthMethod.DEVICE_FLOW -> item {
-                SettingsCard(title = "GitHub Device Flow (Recommended)") {
+                SettingsCard(title = "GitHub Device Flow (recommended)") {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             "Recommended for native Android. Uses RFC 8628 out-of-band approval on github.com/login/device — requires no client secret and eliminates custom URI callback interception risks.",
@@ -497,37 +564,55 @@ fun GitHubLoginScreen(
                             onValueChange = { oauthClientId = it },
                             label = { Text("GitHub App / OAuth Client ID") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = AtonMonoTypography.small,
                             modifier = Modifier.fillMaxWidth().testTag("github_device_client_id_input")
                         )
                         Button(
                             onClick = { viewModel.requestDeviceCode(oauthClientId) },
                             enabled = oauthClientId.isNotBlank() && !state.isLoading,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_device_request_btn")
                         ) {
-                            Text("Request Device Code")
+                            Text("Request device code")
                         }
                         state.deviceCode?.let { dc ->
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Code: ${dc.userCode}", style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-                                    Text("Open ${dc.verificationUri} and enter this code (expires in ${dc.expiresInSeconds / 60}m).", style = MaterialTheme.typography.bodySmall)
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Code: ${dc.userCode}",
+                                        style = AtonMonoTypography.body.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Open ${dc.verificationUri} and enter this code (expires in ${dc.expiresInSeconds / 60}m).",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = {
-                                            clipboard.setText(AnnotatedString(dc.userCode))
-                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dc.verificationUri))) }
-                                        }) {
-                                            Text("Copy & Open GitHub")
+                                        Button(
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(dc.userCode))
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dc.verificationUri))) }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        ) {
+                                            Text("Copy & open GitHub")
                                         }
                                         Button(
                                             onClick = { viewModel.pollDeviceAuthorization(oauthClientId) },
                                             enabled = !state.isPollingDevice,
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.testTag("github_device_complete_btn")
                                         ) {
-                                            Text(if (state.isPollingDevice) "Waiting…" else "Complete Sign-In")
+                                            Text(if (state.isPollingDevice) "Waiting…" else "Complete sign-in")
                                         }
                                     }
                                 }

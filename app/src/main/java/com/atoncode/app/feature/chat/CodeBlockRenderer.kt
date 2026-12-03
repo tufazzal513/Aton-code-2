@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -78,7 +79,7 @@ fun CodeBlockRenderer(
         modifier = modifier
             .fillMaxWidth()
             .testTag("markdown_code_block"),
-        shape = MaterialTheme.shapes.small,
+        shape = RoundedCornerShape(12.dp),
         color = atonColors.codeSurface,
         border = BorderStroke(1.dp, atonColors.subtleBorder)
     ) {
@@ -86,8 +87,8 @@ fun CodeBlockRenderer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -103,7 +104,7 @@ fun CodeBlockRenderer(
                     )
                     Text(
                         text = headerLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!isClosed) {
@@ -123,7 +124,7 @@ fun CodeBlockRenderer(
                             imageVector = Icons.Rounded.WrapText,
                             contentDescription = if (wrapLines) "Disable line wrap" else "Wrap long lines",
                             tint = if (wrapLines) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(2.dp))
@@ -141,7 +142,7 @@ fun CodeBlockRenderer(
                             imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                             contentDescription = "Copy code",
                             tint = if (copied) atonColors.success else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -161,8 +162,7 @@ fun CodeBlockRenderer(
             SelectionContainer {
                 Text(
                     text = highlighted,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = com.atoncode.app.core.ui.theme.AtonMonoTypography.medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     softWrap = wrapLines,
                     modifier = textModifier

@@ -1,7 +1,6 @@
 package com.atoncode.app.feature.editor
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -112,7 +112,6 @@ fun FilePreviewPane(
                 // Preview metadata & action bar
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -167,6 +166,7 @@ fun FilePreviewPane(
                         }
                     }
                 }
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
                 // Read-only syntax highlighted preview with line numbers
                 val vScroll = rememberScrollState()
@@ -271,7 +271,6 @@ fun CodeEditorPane(
         // Editor Toolbar
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, atonColors.subtleBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -371,8 +370,7 @@ fun CodeEditorPane(
         // Find & Replace Panel
         AnimatedVisibility(visible = showFindReplace) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -391,6 +389,7 @@ fun CodeEditorPane(
                             },
                             placeholder = { Text("Find…") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("editor_find_input")
@@ -430,6 +429,7 @@ fun CodeEditorPane(
                             onValueChange = { replaceQuery = it },
                             placeholder = { Text("Replace with…") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("editor_replace_input")

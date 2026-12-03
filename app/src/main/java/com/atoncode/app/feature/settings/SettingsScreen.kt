@@ -3,10 +3,8 @@ package com.atoncode.app.feature.settings
 import android.Manifest
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,18 +14,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,9 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumTopAppBar
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,7 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,13 +76,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.background.VoiceCompletionHelper
-import com.atoncode.app.core.database.BackgroundTaskStatus
 import com.atoncode.app.core.database.CustomCommandEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.mcp.McpTransportType
-import com.atoncode.app.core.ui.components.SettingsCard
-import com.atoncode.app.core.ui.components.SettingsItemRow
+import com.atoncode.app.core.termux.TermuxStatus
+import com.atoncode.app.core.ui.components.AtonTileTint
+import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.components.SectionLabel
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.PermissionMode
@@ -115,8 +123,9 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val atonColors = LocalAtonColors.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
 
+    var searchQuery by remember { mutableStateOf("") }
     var activeDialog by remember { mutableStateOf<ActiveSettingsDialog?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var showChooseProviderSheet by remember { mutableStateOf(false) }
@@ -163,7 +172,7 @@ fun SettingsScreen(
                         out.write(json.toByteArray(StandardCharsets.UTF_8))
                     }
                 }.onSuccess {
-                    snackbarHostState.showSnackbar("Providers backup exported ✓")
+                    snackbarHostState.showSnackbar("Providers backup exported")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(err.message ?: "Export failed")
                 }
@@ -182,7 +191,7 @@ fun SettingsScreen(
                         out.write(json.toByteArray(StandardCharsets.UTF_8))
                     }
                 }.onSuccess {
-                    snackbarHostState.showSnackbar("Providers backup with keys exported ✓")
+                    snackbarHostState.showSnackbar("Providers backup with keys exported")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(err.message ?: "Export failed")
                 }
@@ -244,18 +253,104 @@ fun SettingsScreen(
                 (p.isLocal && p.connectionStatus != ConnectionStatus.UNCONFIGURED.name)
         }
     }
-    val defaultProvider = uiState.providers.firstOrNull { it.id == prefs.defaultProviderId }
+
+    val trimmedQuery = searchQuery.trim()
+    fun matches(vararg terms: String): Boolean {
+        if (trimmedQuery.isEmpty()) return true
+        return terms.any { it.contains(trimmedQuery, ignoreCase = true) }
+    }
+
+    val showProviders = matches(
+        "providers", "api keys", "models", "fetch models", "custom endpoint",
+        "export", "import", "share", "backup",
+        *connectedProviders.map { it.name }.toTypedArray()
+    )
+    val showAutoSwitch = matches("auto-switch", "auto switch", "fallback", "limit", "quota")
+    val showReasoning = matches(
+        "reasoning", "effort", "max output tokens", "temperature",
+        "context", "sliding", "token budget", "ai response language",
+        "language", "bengali", "english", "auto"
+    )
+    val showSkills = matches(
+        "skills", "reusable instructions", "markdown skill",
+        *uiState.skills.map { it.name }.toTypedArray(),
+        *uiState.projectSkills.map { it.name }.toTypedArray()
+    )
+    val showAutoApprove = matches("auto-approve", "permissions", "full project access", "risky")
+    val showPermissionRules = matches("permission rules", "wildcard", "allow", "ask", "deny")
+    val showTermux = matches("termux", "terminal", "shell", "external apps", "run commands")
+    val showMcp = matches(
+        "mcp", "servers", "tools", "http",
+        *uiState.mcpServers.map { it.name }.toTypedArray()
+    )
+    val showCustomCommands = matches(
+        "custom commands", "slash commands", "command",
+        *uiState.customCommands.map { it.name }.toTypedArray(),
+        *uiState.projectCustomCommands.map { it.name }.toTypedArray()
+    )
+    val showBackgroundWork = matches("background work", "voice", "notifications", "battery", "tts")
+    val showCommandsExec = matches("commands", "execution", "timeout", "auto-approve commands")
+    val showStorage = matches("storage", "workspace", "folder", "files", "saf")
+    val showGitHub = matches("github", "pat", "token", "device flow", "repositories", "git")
+    val showConnection = matches("connection", "project folder", "disconnect")
+    val showAppearance = matches("appearance", "theme", "dark", "light", "system", "app language")
+    val showAbout = matches("about", "version", "privacy", "keystore", "open-source")
+
+    val showAiHeader = showProviders || showAutoSwitch || showReasoning || showSkills
+    val showAgentHeader = showAutoApprove || showPermissionRules || showTermux || showMcp ||
+        showCustomCommands || showBackgroundWork || showCommandsExec
+    val showWorkspaceHeader = showStorage || showGitHub || showConnection
+    val showAppHeader = showAppearance || showAbout
+    val hasAnyMatches = showAiHeader || showAgentHeader || showWorkspaceHeader || showAppHeader
+
+    val sectionIndices = remember(
+        trimmedQuery, showProviders, showAutoSwitch, showReasoning, showSkills,
+        showAutoApprove, showPermissionRules, showTermux, showMcp,
+        showCustomCommands, showBackgroundWork, showCommandsExec,
+        showStorage, showGitHub, showConnection, showAppearance, showAbout
+    ) {
+        val map = mutableMapOf<String, Int>()
+        var idx = 0
+        idx++ // search bar
+        if (trimmedQuery.isEmpty()) idx++ // 3-tile status strip
+        if (showAiHeader) {
+            idx++ // AI label
+            if (showProviders) { map["providers"] = idx; idx++ }
+            if (showAutoSwitch) { map["auto_switch"] = idx; idx++ }
+            if (showReasoning) { map["reasoning"] = idx; idx++ }
+            if (showSkills) { map["skills"] = idx; idx++ }
+        }
+        if (showAgentHeader) {
+            idx++ // Agent label
+            if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
+            if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
+            if (showTermux) { map["termux"] = idx; idx++ }
+            if (showMcp) { map["mcp"] = idx; idx++ }
+            if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
+            if (showBackgroundWork) { map["background_work"] = idx; idx++ }
+            if (showCommandsExec) { map["commands_exec"] = idx; idx++ }
+        }
+        if (showWorkspaceHeader) {
+            idx++ // Workspace label
+            if (showStorage) { map["storage"] = idx; idx++ }
+            if (showGitHub) { map["github"] = idx; idx++ }
+            if (showConnection) { map["connection"] = idx; idx++ }
+        }
+        if (showAppHeader) {
+            idx++ // App label
+            if (showAppearance) { map["appearance"] = idx; idx++ }
+            if (showAbout) { map["about"] = idx }
+        }
+        map
+    }
 
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MediumTopAppBar(
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.mediumTopAppBarColors(
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background
                 ),
@@ -273,253 +368,419 @@ fun SettingsScreen(
                 title = {
                     Text(
                         text = "Settings",
-                        style = MaterialTheme.typography.headlineMedium
+                        style = MaterialTheme.typography.headlineLarge
                     )
                 }
             )
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. PROVIDERS & API KEYS (Screens 8, 17, 21, 63)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Providers & API keys",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Add several providers at once. Turn ON the toggle of the provider you want to work with - the other keys stay saved. \"Fetch models\" loads new models.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    if (connectedProviders.isEmpty()) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_no_providers_card"),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder)
-                        ) {
-                            Text(
-                                text = "No provider connected yet. Add one below.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)
-                            )
+            // Inline search bar
+            item(key = "settings_search") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search settings") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("settings_search_clear")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search"
+                                )
+                            }
                         }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_search_input")
+                )
+            }
+
+            // 3-tile quick status strip
+            if (trimmedQuery.isEmpty()) {
+                item(key = "settings_status_strip") {
+                    val termuxStatus = uiState.termuxStatus?.status
+                    val termuxLabel = when (termuxStatus) {
+                        TermuxStatus.READY -> "connected"
+                        null -> "check status"
+                        else -> termuxStatus.label.lowercase()
+                    }
+                    val termuxColor = if (termuxStatus == TermuxStatus.READY) {
+                        atonColors.success
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            connectedProviders.forEach { provider ->
-                                val providerKeys = keysByProvider[provider.id].orEmpty()
-                                ConnectedProviderCard(
-                                    provider = provider,
-                                    hasKeys = providerKeys.isNotEmpty(),
-                                    isFetchingModels = uiState.fetchingModelsProviderId == provider.id,
-                                    onToggleEnabled = { enabled ->
-                                        viewModel.toggleProviderEnabled(provider, enabled)
-                                    },
-                                    onEdit = {
-                                        customDialogEditingProvider = provider
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val githubAccount = uiState.gitHubActiveAccount
+                    val githubSubtitle = githubAccount?.let { "@${it.login}" } ?: "not connected"
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsStatusStripTile(
+                            title = connectedProviders.size.toString(),
+                            subtitle = if (connectedProviders.size == 1) "provider" else "providers",
+                            subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = {
+                                sectionIndices["providers"]?.let { target ->
+                                    scope.launch { listState.animateScrollToItem(target) }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_strip_providers")
+                        )
+                        SettingsStatusStripTile(
+                            title = "Termux",
+                            subtitle = termuxLabel,
+                            subtitleColor = termuxColor,
+                            onClick = {
+                                sectionIndices["termux"]?.let { target ->
+                                    scope.launch { listState.animateScrollToItem(target) }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_strip_termux")
+                        )
+                        SettingsStatusStripTile(
+                            title = "GitHub",
+                            subtitle = githubSubtitle,
+                            subtitleColor = if (githubAccount != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            onClick = {
+                                sectionIndices["github"]?.let { target ->
+                                    scope.launch { listState.animateScrollToItem(target) }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_strip_github")
+                        )
+                    }
+                }
+            }
+
+            if (!hasAnyMatches) {
+                item(key = "settings_empty_search") {
+                    EmptyState(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "No matching settings",
+                        subtitle = "Try another keyword like providers, Termux, GitHub, or language.",
+                        actionLabel = "Clear search",
+                        onAction = { searchQuery = "" },
+                        testTag = "settings_search_empty"
+                    )
+                }
+            }
+
+            // GROUP 1: AI
+            if (showAiHeader) {
+                item(key = "section_ai") {
+                    SectionLabel(text = "AI", modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+
+            if (showProviders) {
+                item(key = "providers_section") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                TintedIconTile(
+                                    icon = Icons.Rounded.Key,
+                                    tint = AtonTileTint.BLUE
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Providers & API keys",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Add several providers at once. Enable the one you want to work with — other keys stay saved.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (connectedProviders.isEmpty()) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_no_providers_card"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                                ) {
+                                    Text(
+                                        text = "No provider connected yet. Add one below.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    connectedProviders.forEach { provider ->
+                                        val providerKeys = keysByProvider[provider.id].orEmpty()
+                                        ConnectedProviderCard(
+                                            provider = provider,
+                                            hasKeys = providerKeys.isNotEmpty(),
+                                            isFetchingModels = uiState.fetchingModelsProviderId == provider.id,
+                                            onToggleEnabled = { enabled ->
+                                                viewModel.toggleProviderEnabled(provider, enabled)
+                                            },
+                                            onEdit = {
+                                                customDialogEditingProvider = provider
+                                                customDialogPreset = null
+                                                showCustomProviderDialog = true
+                                            },
+                                            onDelete = { deleteConfirmProvider = provider },
+                                            onOpenKeys = { keysDialogProviderId = provider.id },
+                                            onFetchModels = { viewModel.fetchModelsForProvider(provider.id) },
+                                            onOpenModels = { onOpenModels(provider.id) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { showChooseProviderSheet = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp)
+                                        .testTag("settings_add_provider_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Add provider", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Button(
+                                    onClick = {
+                                        customDialogEditingProvider = null
                                         customDialogPreset = null
                                         showCustomProviderDialog = true
                                     },
-                                    onDelete = { deleteConfirmProvider = provider },
-                                    onOpenKeys = { keysDialogProviderId = provider.id },
-                                    onFetchModels = { viewModel.fetchModelsForProvider(provider.id) },
-                                    onOpenModels = { onOpenModels(provider.id) }
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { showChooseProviderSheet = true },
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_add_provider_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add provider", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                customDialogEditingProvider = null
-                                customDialogPreset = null
-                                showCustomProviderDialog = true
-                            },
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_custom_endpoint_btn")
-                        ) {
-                            Text(
-                                text = "Custom endpoint",
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Backup your providers and keys to a file, or share them with friends so they can import them.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = { exportProvidersLauncher.launch("aton-providers-backup.json") },
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_export_providers_btn")
-                        ) {
-                            Text("Export", color = MaterialTheme.colorScheme.onSurface)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    val json = viewModel.buildProvidersBackupJson(includeKeys = false)
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "ATON CODE Providers Backup")
-                                        putExtra(Intent.EXTRA_TEXT, json)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share providers backup"))
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp)
+                                        .testTag("settings_custom_endpoint_btn")
+                                ) {
+                                    Text(
+                                        text = "Custom endpoint",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            },
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_share_providers_btn")
-                        ) {
-                            Text("Share", color = MaterialTheme.colorScheme.onSurface)
-                        }
-                        OutlinedButton(
-                            onClick = { importProvidersLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_import_providers_btn")
-                        ) {
-                            Text("Import", color = MaterialTheme.colorScheme.onSurface)
-                        }
-                        Box {
-                            IconButton(
-                                onClick = { showBackupMenu = true },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("settings_backup_more_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "More backup options",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
-                            DropdownMenu(
-                                expanded = showBackupMenu,
-                                onDismissRequest = { showBackupMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Paste JSON") },
-                                    onClick = {
-                                        showBackupMenu = false
-                                        showPasteBackupDialog = true
-                                    },
-                                    modifier = Modifier.testTag("settings_paste_json_menu_item")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Export with keys") },
-                                    onClick = {
-                                        showBackupMenu = false
-                                        showExportWithKeysConfirm = true
-                                    },
-                                    modifier = Modifier.testTag("settings_export_with_keys_menu_item")
-                                )
-                            }
-                        }
-                    }
 
-                    OutlinedButton(
-                        onClick = { showPasteBackupDialog = true },
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, atonColors.subtleBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_paste_json_btn")
-                    ) {
-                        Text("Paste JSON", color = MaterialTheme.colorScheme.onSurface)
-                    }
+                            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
-                    uiState.importProgress?.let { (done, total) ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp)
-                                .testTag("settings_import_progress"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            LinearProgressIndicator(
-                                progress = { (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
                             Text(
-                                text = "Importing providers... ($done / $total)",
+                                text = "Back up your providers and keys to a file, or share them so others can import them.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = { exportProvidersLauncher.launch("aton-providers-backup.json") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 42.dp)
+                                        .testTag("settings_export_providers_btn")
+                                ) {
+                                    Text("Export", maxLines = 1)
+                                }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            val json = viewModel.buildProvidersBackupJson(includeKeys = false)
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, "ATON CODE Providers Backup")
+                                                putExtra(Intent.EXTRA_TEXT, json)
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share providers backup"))
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 42.dp)
+                                        .testTag("settings_share_providers_btn")
+                                ) {
+                                    Text("Share", maxLines = 1)
+                                }
+                                Button(
+                                    onClick = { importProvidersLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 42.dp)
+                                        .testTag("settings_import_providers_btn")
+                                ) {
+                                    Text("Import", maxLines = 1)
+                                }
+                                Box {
+                                    IconButton(
+                                        onClick = { showBackupMenu = true },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("settings_backup_more_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreVert,
+                                            contentDescription = "More backup options",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showBackupMenu,
+                                        onDismissRequest = { showBackupMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Paste JSON") },
+                                            onClick = {
+                                                showBackupMenu = false
+                                                showPasteBackupDialog = true
+                                            },
+                                            modifier = Modifier.testTag("settings_paste_json_menu_item")
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Export with keys") },
+                                            onClick = {
+                                                showBackupMenu = false
+                                                showExportWithKeysConfirm = true
+                                            },
+                                            modifier = Modifier.testTag("settings_export_with_keys_menu_item")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = { showPasteBackupDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 42.dp)
+                                    .testTag("settings_paste_json_btn")
+                            ) {
+                                Text("Paste JSON")
+                            }
+
+                            uiState.importProgress?.let { (done, total) ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp)
+                                        .testTag("settings_import_progress"),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    LinearProgressIndicator(
+                                        progress = { (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = "Importing providers... ($done / $total)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 2. AUTO-SWITCH (WHEN A LIMIT IS REACHED) (Screens 8, 17, 21, 22, 23)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Auto-switch (when a limit is reached)",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
+            if (showAutoSwitch) {
+                item(key = "auto_switch_section") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, atonColors.subtleBorder)
+                        color = MaterialTheme.colorScheme.surface
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -529,15 +790,20 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                TintedIconTile(
+                                    icon = Icons.Rounded.SwapHoriz,
+                                    tint = AtonTileTint.PURPLE
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Auto-switch when a limit is reached",
+                                        text = "Auto-switch",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "All keys of the chosen model are tried first (the next key when one is finished). Then the order below: first provider/model, then second, third...",
+                                        text = "Tries all keys of the active model first, then falls back down the list when a limit is hit.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -550,10 +816,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            HorizontalDivider(
-                                thickness = 1.dp,
-                                color = atonColors.subtleBorder.copy(alpha = 0.7f)
-                            )
+                            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
                             Text(
                                 text = "Fallback order",
@@ -570,66 +833,72 @@ fun SettingsScreen(
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     prefs.fallbackOrder.forEachIndexed { index, target ->
-                                        Row(
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .testTag("fallback_order_row_$index"),
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .testTag("fallback_order_row_$index")
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "${index + 1}. ${target.providerName}",
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = target.modelId,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = { viewModel.moveFallbackModel(index, -1) },
-                                                enabled = index > 0,
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .testTag("fallback_up_$index")
+                                            Row(
+                                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                                                    contentDescription = "Move up",
-                                                    tint = if (index > 0) MaterialTheme.colorScheme.onSurfaceVariant else atonColors.mutedText.copy(alpha = 0.4f)
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = { viewModel.moveFallbackModel(index, 1) },
-                                                enabled = index < prefs.fallbackOrder.lastIndex,
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .testTag("fallback_down_$index")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                                    contentDescription = "Move down",
-                                                    tint = if (index < prefs.fallbackOrder.lastIndex) MaterialTheme.colorScheme.onSurfaceVariant else atonColors.mutedText.copy(alpha = 0.4f)
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = { viewModel.removeFallbackModel(index) },
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .testTag("fallback_delete_$index")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Delete,
-                                                    contentDescription = "Remove fallback",
-                                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
-                                                    modifier = Modifier.size(19.dp)
-                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${index + 1}. ${target.providerName}",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = target.modelId,
+                                                        style = AtonMonoTypography.small,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { viewModel.moveFallbackModel(index, -1) },
+                                                    enabled = index > 0,
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .testTag("fallback_up_$index")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                                                        contentDescription = "Move up",
+                                                        tint = if (index > 0) MaterialTheme.colorScheme.onSurfaceVariant else atonColors.mutedText.copy(alpha = 0.4f)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { viewModel.moveFallbackModel(index, 1) },
+                                                    enabled = index < prefs.fallbackOrder.lastIndex,
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .testTag("fallback_down_$index")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                        contentDescription = "Move down",
+                                                        tint = if (index < prefs.fallbackOrder.lastIndex) MaterialTheme.colorScheme.onSurfaceVariant else atonColors.mutedText.copy(alpha = 0.4f)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { viewModel.removeFallbackModel(index) },
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .testTag("fallback_delete_$index")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Delete,
+                                                        contentDescription = "Remove fallback",
+                                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -643,12 +912,14 @@ fun SettingsScreen(
                             ) {
                                 Button(
                                     onClick = { showChooseFallbackSheet = true },
-                                    shape = RoundedCornerShape(50),
+                                    shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                     ),
-                                    modifier = Modifier.testTag("settings_add_fallback_btn")
+                                    modifier = Modifier
+                                        .heightIn(min = 42.dp)
+                                        .testTag("settings_add_fallback_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
@@ -676,218 +947,250 @@ fun SettingsScreen(
                 }
             }
 
-            // hidden: not in reference UI (Models & Diagnostics card removed; Models moved to provider card)
+            if (showReasoning) {
+                item(key = "reasoning_section") {
+                    ReasoningEffortCard(
+                        currentEffort = prefs.reasoningEffort,
+                        onSelectEffort = viewModel::setReasoningEffort,
+                        maxOutputTokens = prefs.maxOutputTokens,
+                        onMaxOutputTokensChange = viewModel::setMaxOutputTokens,
+                        temperature = prefs.temperature,
+                        onTemperatureChange = viewModel::setTemperature,
+                        contextLimit = prefs.contextCompactionLimit,
+                        onContextLimitChange = viewModel::setContextCompactionLimit,
+                        contextStrategy = prefs.contextStrategy,
+                        onContextStrategyChange = viewModel::setContextStrategy,
+                        aiResponseLanguage = prefs.aiResponseLanguage,
+                        onAiResponseLanguageChange = viewModel::setAiResponseLanguage
+                    )
+                }
+            }
 
-            // 4. AUTO-APPROVE ALL PERMISSIONS (Screen 24)
-            item {
-                AutoApprovePermissionsCard(
-                    checked = prefs.permissionMode == PermissionMode.FULL_PROJECT_ACCESS,
-                    onCheckedChange = { enabled ->
-                        viewModel.setPermissionMode(
-                            if (enabled) PermissionMode.FULL_PROJECT_ACCESS else PermissionMode.ASK_EVERY_TIME
-                        )
+            if (showSkills) {
+                item(key = "skills_section") {
+                    val mergedSkills = remember(uiState.skills, uiState.projectSkills) {
+                        uiState.skills + uiState.projectSkills
                     }
-                )
+                    SkillsSectionCard(
+                        skills = mergedSkills,
+                        onAddSkillClick = {
+                            editingSkill = null
+                            showSkillDialog = true
+                        },
+                        onEditSkillClick = { skill ->
+                            editingSkill = skill
+                            showSkillDialog = true
+                        },
+                        onDeleteSkill = viewModel::deleteSkill
+                    )
+                }
             }
 
-            // 4b. STORAGE & WORKSPACE
-            item {
-                StorageWorkspaceSectionCard(
-                    workspacePath = uiState.storageStatus.workspaceRootPath,
-                    customSafUri = prefs.customSafWorkspaceUri,
-                    isLimitedStorageMode = uiState.storageStatus.isLimitedStorageMode,
-                    onOpenStorage = onOpenStorage
-                )
+            // GROUP 2: AGENT
+            if (showAgentHeader) {
+                item(key = "section_agent") {
+                    SectionLabel(text = "Agent", modifier = Modifier.padding(top = 4.dp))
+                }
             }
 
-            // 4c. COMMANDS & EXECUTION
-            item {
-                CommandsExecutionSectionCard(
-                    autoApproveCommands = prefs.autoApproveCommands,
-                    commandTimeoutSeconds = prefs.commandTimeoutSeconds,
-                    onToggleAutoApprove = viewModel::setAutoApproveCommands,
-                    onSelectTimeoutSeconds = viewModel::setCommandTimeoutSeconds
-                )
+            if (showAutoApprove) {
+                item(key = "auto_approve_section") {
+                    AutoApprovePermissionsCard(
+                        checked = prefs.permissionMode == PermissionMode.FULL_PROJECT_ACCESS,
+                        onCheckedChange = { enabled ->
+                            viewModel.setPermissionMode(
+                                if (enabled) PermissionMode.FULL_PROJECT_ACCESS else PermissionMode.ASK_EVERY_TIME
+                            )
+                        }
+                    )
+                }
             }
 
-            // 4d. GITHUB (PAT & BROWSER DEVICE FLOW)
-            item {
-                GitHubSettingsSectionCard(
-                    activeAccount = uiState.gitHubActiveAccount,
-                    savedClientId = prefs.githubClientId,
-                    isVerifyingPat = uiState.isVerifyingGitHubPat,
-                    patError = uiState.gitHubPatError,
-                    deviceCode = uiState.gitHubDeviceCode,
-                    isPollingDevice = uiState.isPollingGitHubDevice,
-                    authError = uiState.gitHubAuthError,
-                    onConnectPat = viewModel::connectGitHubWithPat,
-                    onClientIdChanged = viewModel::setGitHubClientId,
-                    onStartDeviceFlow = viewModel::startGitHubDeviceFlow,
-                    onCancelDeviceFlow = viewModel::cancelGitHubDeviceFlow,
-                    onOpenGitHub = onOpenGitHub,
-                    onDisconnectGitHub = viewModel::disconnectGitHub
-                )
+            if (showPermissionRules) {
+                item(key = "permission_rules_section") {
+                    val mergedRules = remember(uiState.projectPermissionRules, uiState.permissionRules) {
+                        uiState.projectPermissionRules + uiState.permissionRules
+                    }
+                    PermissionRulesSectionCard(
+                        rules = mergedRules,
+                        onDeleteRule = viewModel::deletePermissionRule,
+                        onAddRuleClick = { showAddPermRuleDialog = true }
+                    )
+                }
             }
 
-            // 5. BACKGROUND WORK & VOICE (Screens 24, 25)
-            item {
-                BackgroundWorkAndVoiceCard(
-                    voiceCompletionEnabled = prefs.voiceCompletionEnabled,
-                    onToggleVoiceCompletion = viewModel::setVoiceCompletionEnabled,
-                    onTestVoice = {
-                        VoiceCompletionHelper.speakCompletionPhrase(context) { ok ->
-                            if (!ok) {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Text-to-speech engine unavailable on this device")
+            if (showTermux) {
+                item(key = "termux_section") {
+                    TermuxSectionCard(
+                        termuxLastCheckedAt = prefs.termuxLastCheckedAt,
+                        termuxLastError = prefs.termuxLastError,
+                        termuxStatus = uiState.termuxStatus,
+                        termuxRelease = uiState.termuxRelease,
+                        termuxAccessLevel = prefs.termuxAccessLevel,
+                        termuxAgentEnabled = prefs.termuxAgentEnabled,
+                        appLanguage = prefs.appLanguage,
+                        isCheckingTermux = uiState.isCheckingTermux,
+                        termuxBridge = viewModel.termuxBridge,
+                        onTestConnection = viewModel::testTermuxConnection,
+                        onOpenTermuxApp = viewModel::openTermuxApp,
+                        onDisconnectTermux = viewModel::disconnectTermux,
+                        onCheckTermuxUpdate = viewModel::checkForTermuxUpdate,
+                        onDismissTermuxRelease = viewModel::dismissTermuxReleaseCheck,
+                        onSelectTermuxAccessLevel = viewModel::setTermuxAccessLevel,
+                        onToggleTermuxAgentEnabled = viewModel::setTermuxAgentEnabled
+                    )
+                }
+            }
+
+            if (showMcp) {
+                item(key = "mcp_section") {
+                    McpServersSectionCard(
+                        servers = uiState.mcpServers,
+                        snapshots = uiState.mcpSnapshots,
+                        onToggleEnabled = { srv, enabled ->
+                            viewModel.saveMcpServer(
+                                id = srv.id,
+                                name = srv.name,
+                                endpoint = srv.endpoint,
+                                transport = McpTransportType.fromStored(srv.transport),
+                                authHeader = "",
+                                clearAuthHeader = false,
+                                enabled = enabled,
+                                allowLocalNetwork = srv.allowLocalNetwork
+                            )
+                        },
+                        onTestServer = viewModel::connectMcpServer,
+                        onDeleteServer = viewModel::deleteMcpServer,
+                        onAddClick = { showAddMcpDialog = true },
+                        onInspectAllClick = { activeDialog = ActiveSettingsDialog.MCP }
+                    )
+                }
+            }
+
+            if (showCustomCommands) {
+                item(key = "custom_commands_section") {
+                    val mergedCommands = remember(uiState.customCommands, uiState.projectCustomCommands) {
+                        uiState.customCommands + uiState.projectCustomCommands
+                    }
+                    CustomCommandsSectionCard(
+                        commands = mergedCommands,
+                        onAddCommandClick = {
+                            editingCommand = null
+                            showCommandDialog = true
+                        },
+                        onEditCommandClick = { cmd ->
+                            editingCommand = cmd
+                            showCommandDialog = true
+                        },
+                        onDeleteCommand = viewModel::deleteCustomCommand
+                    )
+                }
+            }
+
+            if (showBackgroundWork) {
+                item(key = "background_work_section") {
+                    BackgroundWorkAndVoiceCard(
+                        voiceCompletionEnabled = prefs.voiceCompletionEnabled,
+                        onToggleVoiceCompletion = viewModel::setVoiceCompletionEnabled,
+                        onTestVoice = {
+                            VoiceCompletionHelper.speakCompletionPhrase(context) { ok ->
+                                if (!ok) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Text-to-speech engine unavailable on this device")
+                                    }
                                 }
                             }
                         }
+                    )
+                }
+            }
+
+            if (showCommandsExec) {
+                item(key = "commands_exec_section") {
+                    CommandsExecutionSectionCard(
+                        autoApproveCommands = prefs.autoApproveCommands,
+                        commandTimeoutSeconds = prefs.commandTimeoutSeconds,
+                        onToggleAutoApprove = viewModel::setAutoApproveCommands,
+                        onSelectTimeoutSeconds = viewModel::setCommandTimeoutSeconds
+                    )
+                }
+            }
+
+            // GROUP 3: WORKSPACE
+            if (showWorkspaceHeader) {
+                item(key = "section_workspace") {
+                    SectionLabel(text = "Workspace", modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+
+            if (showStorage) {
+                item(key = "storage_section") {
+                    StorageWorkspaceSectionCard(
+                        workspacePath = uiState.storageStatus.workspaceRootPath,
+                        customSafUri = prefs.customSafWorkspaceUri,
+                        isLimitedStorageMode = uiState.storageStatus.isLimitedStorageMode,
+                        onOpenStorage = onOpenStorage
+                    )
+                }
+            }
+
+            if (showGitHub) {
+                item(key = "github_section") {
+                    GitHubSettingsSectionCard(
+                        activeAccount = uiState.gitHubActiveAccount,
+                        savedClientId = prefs.githubClientId,
+                        isVerifyingPat = uiState.isVerifyingGitHubPat,
+                        patError = uiState.gitHubPatError,
+                        deviceCode = uiState.gitHubDeviceCode,
+                        isPollingDevice = uiState.isPollingGitHubDevice,
+                        authError = uiState.gitHubAuthError,
+                        onConnectPat = viewModel::connectGitHubWithPat,
+                        onClientIdChanged = viewModel::setGitHubClientId,
+                        onStartDeviceFlow = viewModel::startGitHubDeviceFlow,
+                        onCancelDeviceFlow = viewModel::cancelGitHubDeviceFlow,
+                        onOpenGitHub = onOpenGitHub,
+                        onDisconnectGitHub = viewModel::disconnectGitHub
+                    )
+                }
+            }
+
+            if (showConnection) {
+                item(key = "connection_section") {
+                    val activeProjectPath = remember(uiState.projects, prefs.terminalDefaultWorkingDir) {
+                        prefs.terminalDefaultWorkingDir.ifBlank {
+                            uiState.projects.maxByOrNull { it.lastOpenedAt }?.displayPath.orEmpty()
+                        }
                     }
-                )
-            }
-
-            // 6. REASONING (Screen 25)
-            item {
-                ReasoningEffortCard(
-                    currentEffort = prefs.reasoningEffort,
-                    onSelectEffort = viewModel::setReasoningEffort,
-                    maxOutputTokens = prefs.maxOutputTokens,
-                    onMaxOutputTokensChange = viewModel::setMaxOutputTokens,
-                    temperature = prefs.temperature,
-                    onTemperatureChange = viewModel::setTemperature,
-                    contextLimit = prefs.contextCompactionLimit,
-                    onContextLimitChange = viewModel::setContextCompactionLimit,
-                    contextStrategy = prefs.contextStrategy,
-                    onContextStrategyChange = viewModel::setContextStrategy,
-                    aiResponseLanguage = prefs.aiResponseLanguage,
-                    onAiResponseLanguageChange = viewModel::setAiResponseLanguage
-                )
-            }
-
-            // 7. MCP SERVERS (Screens 26-30)
-            item {
-                McpServersSectionCard(
-                    servers = uiState.mcpServers,
-                    snapshots = uiState.mcpSnapshots,
-                    onToggleEnabled = { srv, enabled ->
-                        viewModel.saveMcpServer(
-                            id = srv.id,
-                            name = srv.name,
-                            endpoint = srv.endpoint,
-                            transport = McpTransportType.fromStored(srv.transport),
-                            authHeader = "",
-                            clearAuthHeader = false,
-                            enabled = enabled,
-                            allowLocalNetwork = srv.allowLocalNetwork
-                        )
-                    },
-                    onTestServer = viewModel::connectMcpServer,
-                    onDeleteServer = viewModel::deleteMcpServer,
-                    onAddClick = { showAddMcpDialog = true },
-                    onInspectAllClick = { activeDialog = ActiveSettingsDialog.MCP }
-                )
-            }
-
-            // 7. PERMISSION RULES (Screens 31-36)
-            item {
-                val mergedRules = remember(uiState.projectPermissionRules, uiState.permissionRules) {
-                    uiState.projectPermissionRules + uiState.permissionRules
+                    ConnectionSectionCard(
+                        projectFolderPath = activeProjectPath,
+                        onDisconnect = viewModel::disconnectWorkspace
+                    )
                 }
-                PermissionRulesSectionCard(
-                    rules = mergedRules,
-                    onDeleteRule = viewModel::deletePermissionRule,
-                    onAddRuleClick = { showAddPermRuleDialog = true }
-                )
             }
 
-            // 8. CUSTOM COMMANDS (Screens 37-39)
-            item {
-                val mergedCommands = remember(uiState.customCommands, uiState.projectCustomCommands) {
-                    uiState.customCommands + uiState.projectCustomCommands
+            // GROUP 4: APP
+            if (showAppHeader) {
+                item(key = "section_app") {
+                    SectionLabel(text = "App", modifier = Modifier.padding(top = 4.dp))
                 }
-                CustomCommandsSectionCard(
-                    commands = mergedCommands,
-                    onAddCommandClick = {
-                        editingCommand = null
-                        showCommandDialog = true
-                    },
-                    onEditCommandClick = { cmd ->
-                        editingCommand = cmd
-                        showCommandDialog = true
-                    },
-                    onDeleteCommand = viewModel::deleteCustomCommand
-                )
             }
 
-            // 9. SKILLS (Screens 37, 40-41)
-            item {
-                val mergedSkills = remember(uiState.skills, uiState.projectSkills) {
-                    uiState.skills + uiState.projectSkills
+            if (showAppearance) {
+                item(key = "appearance_section") {
+                    AppearanceSectionCard(
+                        currentTheme = prefs.themeMode,
+                        currentLanguage = prefs.appLanguage,
+                        onSelectTheme = viewModel::setThemeMode,
+                        onSelectLanguage = viewModel::setAppLanguage
+                    )
                 }
-                SkillsSectionCard(
-                    skills = mergedSkills,
-                    onAddSkillClick = {
-                        editingSkill = null
-                        showSkillDialog = true
-                    },
-                    onEditSkillClick = { skill ->
-                        editingSkill = skill
-                        showSkillDialog = true
-                    },
-                    onDeleteSkill = viewModel::deleteSkill
-                )
             }
 
-            // 11. APPEARANCE (Screens 42-43)
-            item {
-                AppearanceSectionCard(
-                    currentTheme = prefs.themeMode,
-                    currentLanguage = prefs.appLanguage,
-                    onSelectTheme = viewModel::setThemeMode,
-                    onSelectLanguage = viewModel::setAppLanguage
-                )
-            }
-
-            // 12. CONNECTION & TERMUX
-            item {
-                val activeProjectPath = remember(uiState.projects, prefs.terminalDefaultWorkingDir) {
-                    prefs.terminalDefaultWorkingDir.ifBlank {
-                        uiState.projects.maxByOrNull { it.lastOpenedAt }?.displayPath.orEmpty()
-                    }
+            if (showAbout) {
+                item(key = "about_section") {
+                    AboutSectionCard()
                 }
-                ConnectionSectionCard(
-                    projectFolderPath = activeProjectPath,
-                    onDisconnect = viewModel::disconnectWorkspace
-                )
             }
-
-            item {
-                TermuxSectionCard(
-                    termuxLastCheckedAt = prefs.termuxLastCheckedAt,
-                    termuxLastError = prefs.termuxLastError,
-                    termuxStatus = uiState.termuxStatus,
-                    termuxRelease = uiState.termuxRelease,
-                    termuxAccessLevel = prefs.termuxAccessLevel,
-                    termuxAgentEnabled = prefs.termuxAgentEnabled,
-                    appLanguage = prefs.appLanguage,
-                    isCheckingTermux = uiState.isCheckingTermux,
-                    termuxBridge = viewModel.termuxBridge,
-                    onTestConnection = viewModel::testTermuxConnection,
-                    onOpenTermuxApp = viewModel::openTermuxApp,
-                    onDisconnectTermux = viewModel::disconnectTermux,
-                    onCheckTermuxUpdate = viewModel::checkForTermuxUpdate,
-                    onDismissTermuxRelease = viewModel::dismissTermuxReleaseCheck,
-                    onSelectTermuxAccessLevel = viewModel::setTermuxAccessLevel,
-                    onToggleTermuxAgentEnabled = viewModel::setTermuxAgentEnabled
-                )
-            }
-
-            // 13. ABOUT (Screens 42-43)
-            item {
-                AboutSectionCard()
-            }
-
-            // hidden: not in reference UI (Advanced section removed; model params moved to Reasoning card and Clear History moved to Sessions screen)
         }
     }
 
@@ -945,31 +1248,54 @@ fun SettingsScreen(
         )
         ActiveSettingsDialog.CLEAR_HISTORY -> AlertDialog(
             onDismissRequest = { activeDialog = null },
-            title = { Text("Clear Session History?") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Clear session history?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("Deletes all AI coding sessions and chat messages. Your API keys, providers, and project folders remain intact.") },
             dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.clearSessionHistory()
-                    activeDialog = null
-                }) { Text("Clear All", color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = {
+                        viewModel.clearSessionHistory()
+                        activeDialog = null
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Clear all") }
             }
         )
         ActiveSettingsDialog.PRIVACY -> AlertDialog(
             onDismissRequest = { activeDialog = null },
-            title = { Text("Privacy & Security Architecture") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Privacy & security", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("ATON CODE requires no account and routes zero traffic through an application-owned AI proxy. API keys are encrypted locally using Android Keystore AES-256-GCM. When you send a prompt, your device communicates directly with your selected AI provider, which receives the prompt and any project context or files you approve.")
             },
-            confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close") } }
+            confirmButton = {
+                Button(
+                    onClick = { activeDialog = null },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Close") }
+            }
         )
         ActiveSettingsDialog.LICENSES -> AlertDialog(
             onDismissRequest = { activeDialog = null },
-            title = { Text("Open-Source Licenses") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Open-source licenses", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("Built with Kotlin, Jetpack Compose, Material Design 3, AndroidX Room, DataStore, Navigation Compose, OkHttp, and Kotlinx Serialization under Apache 2.0.")
             },
-            confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close") } }
+            confirmButton = {
+                Button(
+                    onClick = { activeDialog = null },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Close") }
+            }
         )
         null -> Unit
     }
@@ -1100,7 +1426,9 @@ fun SettingsScreen(
     if (pendingDelete != null) {
         AlertDialog(
             onDismissRequest = { deleteConfirmProvider = null },
-            title = { Text("Remove ${pendingDelete.name}?") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Remove ${pendingDelete.name}?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("Removes its saved API keys and disconnects this provider from your active list.")
             },
@@ -1110,13 +1438,18 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         viewModel.deleteOrDisconnectProvider(pendingDelete.id)
                         deleteConfirmProvider = null
-                    }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                    Text("Remove")
                 }
             }
         )
@@ -1157,7 +1490,9 @@ fun SettingsScreen(
     if (showExportWithKeysConfirm) {
         AlertDialog(
             onDismissRequest = { showExportWithKeysConfirm = false },
-            title = { Text("Export with keys?") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Export with keys?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("This file will contain your API keys in plain text. Keep it private.")
             },
@@ -1167,14 +1502,19 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         showExportWithKeysConfirm = false
                         exportProvidersWithKeysLauncher.launch("aton-providers-backup-with-keys.json")
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
                     modifier = Modifier.testTag("export_with_keys_confirm_btn")
                 ) {
-                    Text("Export", color = MaterialTheme.colorScheme.error)
+                    Text("Export")
                 }
             }
         )
@@ -1184,7 +1524,9 @@ fun SettingsScreen(
         var pastedJson by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showPasteBackupDialog = false },
-            title = { Text("Paste providers JSON") },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Paste providers JSON", style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
                     value = pastedJson,
@@ -1193,6 +1535,8 @@ fun SettingsScreen(
                     placeholder = { Text("{\"format\":\"clozed-providers\", ...}") },
                     minLines = 5,
                     maxLines = 10,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_paste_json_input")
@@ -1204,7 +1548,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         val content = pastedJson.trim()
                         showPasteBackupDialog = false
@@ -1213,11 +1557,50 @@ fun SettingsScreen(
                         }
                     },
                     enabled = pastedJson.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("settings_paste_json_confirm_btn")
                 ) {
                     Text("Import")
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsStatusStripTile(
+    title: String,
+    subtitle: String,
+    subtitleColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 62.dp),
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = subtitleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

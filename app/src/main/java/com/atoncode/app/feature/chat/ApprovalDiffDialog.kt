@@ -62,6 +62,8 @@ fun ApprovalDiffDialog(
     val atonColors = LocalAtonColors.current
     AlertDialog(
         onDismissRequest = { onDecision(PermissionDecision.DENY) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
             Icon(
                 imageVector = if (request.isSensitivePath || request.isBulkOperation) Icons.Rounded.WarningAmber else Icons.Rounded.Security,
@@ -126,7 +128,7 @@ fun ApprovalDiffDialog(
                 if (request.targetPaths.isNotEmpty()) {
                     Text(
                         text = "Targets: ${request.targetPaths.joinToString(", ")}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -151,8 +153,9 @@ fun ApprovalDiffDialog(
                     Text("Allow once")
                 }
                 if (request.allowAlwaysOption) {
-                    TextButton(
+                    Button(
                         onClick = { onDecision(PermissionDecision.ALWAYS_ALLOW) },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("approval_always_allow_button")
                     ) {
                         Text("Always allow")
@@ -205,15 +208,15 @@ fun InlineApprovalCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("inline_approval_card"),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.5.dp,
-            if (request.isSensitivePath) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-        )
+        shape = RoundedCornerShape(16.dp),
+        color = if (request.isSensitivePath) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -317,7 +320,7 @@ fun InlineApprovalCard(
             if (request.targetPaths.isNotEmpty()) {
                 Text(
                     text = "Targets: ${request.targetPaths.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -334,9 +337,9 @@ fun InlineApprovalCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                TextButton(
                     onClick = { onDecision(PermissionDecision.DENY) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.testTag("approval_deny_button")
                 ) {
                     Text("Reject")
@@ -351,6 +354,7 @@ fun InlineApprovalCard(
                 }
                 Button(
                     onClick = { onDecision(PermissionDecision.ALLOW_ONCE) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("approval_allow_once_button")
                 ) {
                     Text("Approve")
@@ -406,7 +410,7 @@ fun UnifiedDiffBox(
         diff.unifiedDiff.lines().take(120).forEach { line ->
             val color: Color = when {
                 line.startsWith("+") && !line.startsWith("+++") -> atonColors.success
-                line.startsWith("-") && !line.startsWith("---") -> Color(0xFFE57373)
+                line.startsWith("-") && !line.startsWith("---") -> MaterialTheme.colorScheme.error
                 line.startsWith("@@") -> atonColors.planAccent
                 else -> Color.Unspecified
             }

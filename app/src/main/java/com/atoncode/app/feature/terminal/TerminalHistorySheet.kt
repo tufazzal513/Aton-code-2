@@ -1,7 +1,6 @@
 package com.atoncode.app.feature.terminal
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,11 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -38,12 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.TerminalExecutionStatus
 import com.atoncode.app.core.database.TerminalHistoryEntity
 import com.atoncode.app.core.terminal.TerminalEnvironmentInfo
-import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,15 +60,16 @@ fun TerminalHistorySheet(
     onDismiss: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    val atonColors = LocalAtonColors.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Row(
@@ -73,9 +78,13 @@ fun TerminalHistorySheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Terminal History", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "${historyEntries.size} recorded command(s)",
+                        text = "Terminal history",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${historyEntries.size} recorded command(s)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -97,7 +106,7 @@ fun TerminalHistorySheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (historyEntries.isEmpty()) {
                 Text(
@@ -115,11 +124,11 @@ fun TerminalHistorySheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(historyEntries, key = { it.id }) { entry ->
-                        val statusColor = when (entry.status) {
-                            TerminalExecutionStatus.COMPLETED -> atonColors.success
-                            TerminalExecutionStatus.RUNNING -> MaterialTheme.colorScheme.primary
-                            TerminalExecutionStatus.TIMED_OUT, TerminalExecutionStatus.CANCELLED -> atonColors.warning
-                            else -> MaterialTheme.colorScheme.error
+                        val statusTone = when (entry.status) {
+                            TerminalExecutionStatus.COMPLETED -> StatusChipTone.SUCCESS
+                            TerminalExecutionStatus.RUNNING -> StatusChipTone.INFO
+                            TerminalExecutionStatus.TIMED_OUT, TerminalExecutionStatus.CANCELLED -> StatusChipTone.WARNING
+                            else -> StatusChipTone.ERROR
                         }
                         val relTime = DateUtils.getRelativeTimeSpanString(
                             entry.startedAt,
@@ -128,12 +137,11 @@ fun TerminalHistorySheet(
                         ).toString()
 
                         Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -141,8 +149,7 @@ fun TerminalHistorySheet(
                                 ) {
                                     Text(
                                         text = "$ ${entry.commandText}",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = AtonMonoTypography.body.copy(fontWeight = FontWeight.Medium),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -180,22 +187,21 @@ fun TerminalHistorySheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    StatusChip(
                                         text = buildString {
-                                            append(entry.status)
+                                            append(entry.status.lowercase().replaceFirstChar { it.uppercase() })
                                             entry.exitCode?.let { append(" ($it)") }
                                         },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = statusColor
+                                        tone = statusTone
                                     )
                                     Text(
                                         text = entry.riskLevel,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
                                         text = relTime,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -203,8 +209,7 @@ fun TerminalHistorySheet(
                                 if (entry.outputSummary.isNotBlank()) {
                                     Text(
                                         text = entry.outputSummary,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = AtonMonoTypography.small,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -230,13 +235,15 @@ fun TerminalEnvironmentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Terminal Environment")
+                Text("Terminal environment", style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = onRefresh, modifier = Modifier.testTag("refresh_env_button")) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh environment")
                 }
@@ -259,38 +266,34 @@ fun TerminalEnvironmentDialog(
 
                     Text(
                         text = "Shell: ${info.shellPath ?: "Unavailable"}${info.shellVersion?.let { "\nVersion: $it" } ?: ""}",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.bodySmall
+                        style = AtonMonoTypography.small
                     )
                     Text(
                         text = "${info.androidUidSummary}\nCWD: ${info.currentWorkingDirectory}\nWorkspace: ${info.defaultWorkspaceDirectory}\nCache: ${info.appCacheDirectory}",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Text("POSIX Utilities (${availUtils.size})", style = MaterialTheme.typography.titleSmall)
+                    Text("POSIX utilities (${availUtils.size})", style = MaterialTheme.typography.titleSmall)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         availUtils.forEach { util ->
                             Surface(
-                                shape = MaterialTheme.shapes.extraSmall,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, atonColors.subtleBorder)
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest
                             ) {
                                 Text(
                                     text = util,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    style = AtonMonoTypography.small,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
 
-                    Text("Dev Tools Detected", style = MaterialTheme.typography.titleSmall)
+                    Text("Dev tools detected", style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = if (availDev.isEmpty()) {
                             "None detected in standard Android PATH"
@@ -306,13 +309,13 @@ fun TerminalEnvironmentDialog(
                     if (missingDev.isNotEmpty()) {
                         Text(
                             text = "Unavailable on device: ${missingDev.joinToString(", ")}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     if (info.limitations.isNotEmpty()) {
-                        Text("Platform Sandbox Notes", style = MaterialTheme.typography.titleSmall)
+                        Text("Platform sandbox notes", style = MaterialTheme.typography.titleSmall)
                         info.limitations.forEach { note ->
                             Text(
                                 text = "• $note",

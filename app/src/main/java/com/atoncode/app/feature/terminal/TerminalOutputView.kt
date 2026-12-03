@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.terminal
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -145,11 +144,10 @@ fun TerminalOutputView(
                     ) {
                         StarterCommands.forEach { cmd ->
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier
-                                    .clip(MaterialTheme.shapes.small)
+                                    .clip(MaterialTheme.shapes.medium)
                                     .clickable { onQuickCommand(cmd) }
                                     .testTag("terminal_starter_${cmd.replace(" ", "_")}")
                             ) {

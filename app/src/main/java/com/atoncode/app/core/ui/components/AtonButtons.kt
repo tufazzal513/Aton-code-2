@@ -16,8 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -81,17 +81,18 @@ fun SecondaryButton(
     testTag: String = "secondary_button",
     leadingIcon: (@Composable RowScope.() -> Unit)? = null
 ) {
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            contentColor = MaterialTheme.colorScheme.onSurface
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -176,14 +177,15 @@ fun AtonLogoBadge(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val accent = MaterialTheme.colorScheme.secondary
+    val bgColor = MaterialTheme.colorScheme.background
     Box(
         modifier = modifier
             .size(size)
             .background(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primary.copy(alpha = 0.28f),
-                        Color(0xFF090D16)
+                        primary.copy(alpha = 0.24f),
+                        bgColor
                     )
                 ),
                 shape = CircleShape
