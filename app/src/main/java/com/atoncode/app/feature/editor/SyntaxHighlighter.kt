@@ -111,11 +111,10 @@ object SyntaxHighlighter {
         CodeLanguage.YAML to Regex("\\b(true|false|null|yes|no)\\b")
     )
 
-    private val stringRegex = Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'")
+    private const val MAX_HIGHLIGHT_LENGTH = 25_000
+
     private val numberRegex = Regex("\\b\\d+(\\.\\d+)?\\b")
-    private val slashCommentRegex = Regex("//.*|/\\*[\\s\\S]*?\\*/")
     private val hashCommentRegex = Regex("#.*")
-    private val sqlCommentRegex = Regex("--.*|/\\*[\\s\\S]*?\\*/")
     private val tagRegex = Regex("</?[a-zA-Z0-9_:-]+|/?>")
     private val mdHeadingRegex = Regex("(?m)^#{1,6}\\s.*$")
     private val annotationRegex = Regex("@[A-Za-z_][A-Za-z0-9_]*")
@@ -127,68 +126,180 @@ object SyntaxHighlighter {
         searchQuery: String = "",
         activeMatchIndex: Int = -1
     ): AnnotatedString {
-        // Guard very large inputs so typing remains instantaneous
-        if (code.length > 60_000) {
+        if (code.isEmpty()) return AnnotatedString("")
+        // Guard very large inputs so typing and chat scrolling stay fast and stack-safe
+        if (code.length > MAX_HIGHLIGHT_LENGTH) {
             return applySearchHighlights(AnnotatedString(code), code, searchQuery, activeMatchIndex, palette)
         }
 
-        val builder = AnnotatedString.Builder(code)
+        val base = runCatching {
+            val builder = AnnotatedString.Builder(code)
 
-        when (language) {
-            CodeLanguage.MARKDOWN -> {
-                mdHeadingRegex.findAll(code).forEach {
-                    builder.addStyle(
-                        SpanStyle(color = palette.keyword, fontWeight = FontWeight.SemiBold),
-                        it.range.first,
-                        it.range.last + 1
-                    )
+            when (language) {
+                CodeLanguage.MARKDOWN -> {
+                    mdHeadingRegex.findAll(code).forEach {
+                        builder.addStyle(
+                            SpanStyle(color = palette.keyword, fontWeight = FontWeight.SemiBold),
+                            it.range.first,
+                            it.range.last + 1
+                        )
+                    }
+                }
+                CodeLanguage.HTML, CodeLanguage.XML -> {
+                    tagRegex.findAll(code).forEach {
+                        builder.addStyle(SpanStyle(color = palette.typeOrTag), it.range.first, it.range.last + 1)
+                    }
+                    scanDelimitedRanges(code, "<!--", "-->").forEach { range ->
+                        builder.addStyle(
+                            SpanStyle(color = palette.comment, fontStyle = FontStyle.Italic),
+                            range.first,
+                            range.last + 1
+                        )
+                    }
+                }
+                else -> {
+                    commonKeywords[language]?.findAll(code)?.forEach {
+                        builder.addStyle(
+                            SpanStyle(color = palette.keyword, fontWeight = FontWeight.Medium),
+                            it.range.first,
+                            it.range.last + 1
+                        )
+                    }
+                    annotationRegex.findAll(code).forEach {
+                        builder.addStyle(SpanStyle(color = palette.typeOrTag), it.range.first, it.range.last + 1)
+                    }
                 }
             }
-            CodeLanguage.HTML, CodeLanguage.XML -> {
-                tagRegex.findAll(code).forEach {
-                    builder.addStyle(SpanStyle(color = palette.typeOrTag), it.range.first, it.range.last + 1)
-                }
-                Regex("<!--([\\s\\S]*?)-->").findAll(code).forEach {
-                    builder.addStyle(SpanStyle(color = palette.comment, fontStyle = FontStyle.Italic), it.range.first, it.range.last + 1)
-                }
+
+            numberRegex.findAll(code).forEach {
+                builder.addStyle(SpanStyle(color = palette.number), it.range.first, it.range.last + 1)
             }
-            else -> {
-                commonKeywords[language]?.findAll(code)?.forEach {
-                    builder.addStyle(
-                        SpanStyle(color = palette.keyword, fontWeight = FontWeight.Medium),
-                        it.range.first,
-                        it.range.last + 1
-                    )
-                }
-                annotationRegex.findAll(code).forEach {
-                    builder.addStyle(SpanStyle(color = palette.typeOrTag), it.range.first, it.range.last + 1)
-                }
+            scanQuotedStringRanges(code).forEach { range ->
+                builder.addStyle(SpanStyle(color = palette.string), range.first, range.last + 1)
             }
-        }
 
-        numberRegex.findAll(code).forEach {
-            builder.addStyle(SpanStyle(color = palette.number), it.range.first, it.range.last + 1)
-        }
-        stringRegex.findAll(code).forEach {
-            builder.addStyle(SpanStyle(color = palette.string), it.range.first, it.range.last + 1)
-        }
+            val commentRanges: List<IntRange> = when (language) {
+                CodeLanguage.PYTHON, CodeLanguage.YAML ->
+                    hashCommentRegex.findAll(code).map { it.range }.toList()
+                CodeLanguage.SQL ->
+                    scanLineAndBlockCommentRanges(code, linePrefix = "--")
+                CodeLanguage.JSON, CodeLanguage.HTML, CodeLanguage.XML, CodeLanguage.MARKDOWN, CodeLanguage.TEXT ->
+                    emptyList()
+                else ->
+                    scanLineAndBlockCommentRanges(code, linePrefix = "//")
+            }
+            commentRanges.forEach { range ->
+                builder.addStyle(
+                    SpanStyle(color = palette.comment, fontStyle = FontStyle.Italic),
+                    range.first,
+                    range.last + 1
+                )
+            }
 
-        val commentMatcher = when (language) {
-            CodeLanguage.PYTHON, CodeLanguage.YAML -> hashCommentRegex
-            CodeLanguage.SQL -> sqlCommentRegex
-            CodeLanguage.JSON, CodeLanguage.HTML, CodeLanguage.XML, CodeLanguage.MARKDOWN, CodeLanguage.TEXT -> null
-            else -> slashCommentRegex
+            builder.toAnnotatedString()
+        }.getOrElse {
+            AnnotatedString(code)
         }
-        commentMatcher?.findAll(code)?.forEach {
-            builder.addStyle(
-                SpanStyle(color = palette.comment, fontStyle = FontStyle.Italic),
-                it.range.first,
-                it.range.last + 1
-            )
-        }
-
-        val base = builder.toAnnotatedString()
         return applySearchHighlights(base, code, searchQuery, activeMatchIndex, palette)
+    }
+
+    private fun scanQuotedStringRanges(code: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        var i = 0
+        val len = code.length
+        while (i < len) {
+            val ch = code[i]
+            if (ch == '"' || ch == '\'') {
+                val start = i
+                i++
+                var closed = false
+                while (i < len) {
+                    val cur = code[i]
+                    if (cur == '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (cur == ch) {
+                        ranges.add(start..i)
+                        i++
+                        closed = true
+                        break
+                    }
+                    if (cur == '\n') {
+                        break
+                    }
+                    i++
+                }
+                if (!closed) {
+                    // Unclosed string literal on line: highlight safely without backtracking
+                    ranges.add(start until i)
+                }
+            } else {
+                i++
+            }
+        }
+        return ranges
+    }
+
+    private fun scanLineAndBlockCommentRanges(code: String, linePrefix: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        var i = 0
+        val len = code.length
+        while (i < len) {
+            val ch = code[i]
+            if (ch == '"' || ch == '\'') {
+                // Skip string literals so // or /* inside strings are not treated as comments
+                i++
+                while (i < len) {
+                    val cur = code[i]
+                    if (cur == '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (cur == ch || cur == '\n') {
+                        i++
+                        break
+                    }
+                    i++
+                }
+                continue
+            }
+            if (code.startsWith(linePrefix, startIndex = i)) {
+                val start = i
+                val nl = code.indexOf('\n', startIndex = i + linePrefix.length)
+                val endExclusive = if (nl >= 0) nl else len
+                if (endExclusive > start) {
+                    ranges.add(start until endExclusive)
+                }
+                i = endExclusive
+                continue
+            }
+            if (code.startsWith("/*", startIndex = i)) {
+                val start = i
+                val closeIdx = code.indexOf("*/", startIndex = i + 2)
+                val endExclusive = if (closeIdx >= 0) closeIdx + 2 else len
+                ranges.add(start until endExclusive)
+                i = endExclusive
+                continue
+            }
+            i++
+        }
+        return ranges
+    }
+
+    private fun scanDelimitedRanges(code: String, openToken: String, closeToken: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        var i = 0
+        val len = code.length
+        while (i < len) {
+            val start = code.indexOf(openToken, startIndex = i)
+            if (start < 0) break
+            val closeIdx = code.indexOf(closeToken, startIndex = start + openToken.length)
+            val endExclusive = if (closeIdx >= 0) closeIdx + closeToken.length else len
+            ranges.add(start until endExclusive)
+            i = endExclusive
+        }
+        return ranges
     }
 
     private fun applySearchHighlights(

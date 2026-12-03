@@ -48,7 +48,10 @@ fun MarkdownRenderer(
     onCodeCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val blocks = remember(markdown) { MarkdownParser.parseBlocks(markdown) }
+    val blocks = remember(markdown) {
+        runCatching { MarkdownParser.parseBlocks(markdown) }
+            .getOrElse { if (markdown.isEmpty()) emptyList() else listOf(MarkdownBlock.Paragraph(markdown)) }
+    }
     val atonColors = LocalAtonColors.current
     val uriHandler = LocalUriHandler.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -206,7 +209,8 @@ private fun MarkdownInlineText(
             style = style,
             modifier = modifier,
             onClick = { offset ->
-                annotated.getStringAnnotations(tag = LINK_TAG, start = offset, end = offset)
+                val safeOffset = offset.coerceIn(0, annotated.length)
+                annotated.getStringAnnotations(tag = LINK_TAG, start = safeOffset, end = safeOffset)
                     .firstOrNull()
                     ?.let { annotation ->
                         if (MarkdownParser.isSafeHttpUrl(annotation.item)) {
@@ -308,7 +312,9 @@ private fun buildAnnotatedMarkdownString(
     inlineCodeBg: Color,
     inlineCodeColor: Color = Color(0xFF64B5F6)
 ): AnnotatedString = buildAnnotatedString {
-    MarkdownParser.parseInline(text).forEach { span ->
+    val spans = runCatching { MarkdownParser.parseInline(text) }
+        .getOrElse { listOf(InlineSpan.Text(text)) }
+    spans.forEach { span ->
         when (span) {
             is InlineSpan.Text -> append(span.text)
             is InlineSpan.Bold -> {

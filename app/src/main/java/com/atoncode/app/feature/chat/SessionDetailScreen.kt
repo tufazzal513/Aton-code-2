@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -53,6 +56,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -237,11 +241,14 @@ fun SessionDetailScreen(
             (isNearBottom || uiState.agentState.pendingApproval != null ||
                 uiState.activeTermuxEvent != null || uiState.pendingAccessLevelRequest != null)
         ) {
-            val lastIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (uiState.isStreaming) {
-                listState.scrollToItem(lastIdx)
-            } else {
-                listState.animateScrollToItem(lastIdx)
+            val totalItems = listState.layoutInfo.totalItemsCount
+            if (totalItems > 0) {
+                val lastIdx = totalItems - 1
+                if (uiState.isStreaming) {
+                    listState.scrollToItem(lastIdx)
+                } else {
+                    listState.animateScrollToItem(lastIdx)
+                }
             }
         }
     }
@@ -589,7 +596,61 @@ fun SessionDetailScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                if (uiState.messages.isEmpty() && !uiState.isStreaming) {
+                if (uiState.sessionLoadError != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp)
+                            .fillMaxWidth()
+                            .testTag("session_load_error_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = uiState.sessionLoadError ?: "Could not load this session",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = viewModel::retryLoadSession,
+                                    modifier = Modifier.testTag("session_retry_button")
+                                ) {
+                                    Text("Retry")
+                                }
+                                OutlinedButton(
+                                    onClick = { showDeleteDialog = true },
+                                    modifier = Modifier.testTag("session_delete_error_button")
+                                ) {
+                                    Text("Delete session", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                } else if (uiState.messages.isEmpty() &&
+                    !uiState.isStreaming &&
+                    uiState.toolExecutions.isEmpty() &&
+                    uiState.agentState.pendingApproval == null &&
+                    uiState.activeTermuxEvent == null &&
+                    uiState.pendingAccessLevelRequest == null
+                ) {
                     val hasLinkedProject = !session?.projectId.isNullOrBlank()
                     val suggestions = if (hasLinkedProject) LinkedProjectSuggestions else UnlinkedChatSuggestions
                     LazyColumn(
@@ -598,7 +659,7 @@ fun SessionDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        item {
+                        item(key = "welcome_header") {
                             Spacer(modifier = Modifier.height(18.dp))
                             AtonLogoBadge(size = 88.dp)
                             Spacer(modifier = Modifier.height(20.dp))
@@ -627,7 +688,10 @@ fun SessionDetailScreen(
                             Spacer(modifier = Modifier.height(20.dp))
                         }
 
-                        items(suggestions) { suggestion ->
+                        itemsIndexed(
+                            items = suggestions,
+                            key = { idx, suggestion -> "suggestion_${idx}_$suggestion" }
+                        ) { _, suggestion ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -654,12 +718,26 @@ fun SessionDetailScreen(
                         }
                     }
                 } else {
-                    val messageIds = remember(uiState.messages) { uiState.messages.map { it.id }.toSet() }
-                    val toolsByMessageId = remember(uiState.toolExecutions) {
-                        uiState.toolExecutions.groupBy { it.messageId }
+                    val distinctMessages = remember(uiState.messages) {
+                        val seenIds = HashSet<String>(uiState.messages.size)
+                        uiState.messages.filter { msg ->
+                            if (msg.id.isBlank()) true else seenIds.add(msg.id)
+                        }
                     }
-                    val orphanedTools = remember(uiState.toolExecutions, messageIds) {
-                        uiState.toolExecutions.filter { it.messageId !in messageIds }
+                    val distinctTools = remember(uiState.toolExecutions) {
+                        val seenIds = HashSet<String>(uiState.toolExecutions.size)
+                        uiState.toolExecutions.filter { exec ->
+                            if (exec.id.isBlank()) true else seenIds.add(exec.id)
+                        }
+                    }
+                    val messageIds = remember(distinctMessages) {
+                        distinctMessages.map { it.id }.filter { it.isNotBlank() }.toSet()
+                    }
+                    val toolsByMessageId = remember(distinctTools) {
+                        distinctTools.groupBy { it.messageId }
+                    }
+                    val orphanedTools = remember(distinctTools, messageIds) {
+                        distinctTools.filter { it.messageId.isBlank() || it.messageId !in messageIds }
                     }
 
                     LazyColumn(
@@ -686,7 +764,10 @@ fun SessionDetailScreen(
                             }
                         }
 
-                        items(uiState.messages, key = { it.id }) { msg ->
+                        itemsIndexed(
+                            items = distinctMessages,
+                            key = { index, msg -> msg.id.ifBlank { "msg_blank_$index" } }
+                        ) { _, msg ->
                             val msgProvider = uiState.providers.firstOrNull { it.id == msg.providerId }
                             val msgProviderName = msgProvider?.name
                             val isLiveRow = uiState.isStreaming && msg.id == uiState.streamingMessageId
@@ -835,7 +916,9 @@ fun SessionDetailScreen(
 
                 // Scroll to bottom FAB
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !isNearBottom && uiState.messages.isNotEmpty(),
+                    visible = uiState.sessionLoadError == null &&
+                        !isNearBottom &&
+                        (uiState.messages.isNotEmpty() || uiState.toolExecutions.isNotEmpty()),
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
@@ -845,8 +928,10 @@ fun SessionDetailScreen(
                     SmallFloatingActionButton(
                         onClick = {
                             scope.launch {
-                                val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                                listState.animateScrollToItem(target)
+                                val total = listState.layoutInfo.totalItemsCount
+                                if (total > 0) {
+                                    listState.animateScrollToItem(total - 1)
+                                }
                             }
                         },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1028,11 +1113,12 @@ fun SessionDetailScreen(
     }
 
     // Delete Session Dialog
-    if (showDeleteDialog && session != null) {
+    if (showDeleteDialog) {
+        val sessionTitle = session?.title?.takeIf { it.isNotBlank() } ?: "this session"
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete Session?") },
-            text = { Text("This permanently deletes '${session.title}' and its message history.") },
+            text = { Text("This permanently deletes '$sessionTitle' and its message history.") },
             confirmButton = {
                 TextButton(
                     onClick = {

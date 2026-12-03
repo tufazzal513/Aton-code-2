@@ -204,11 +204,11 @@ class AtonRepository(
     suspend fun refreshTermuxStatus(
         workDir: String? = null,
         probe: Boolean = true
-    ): TermuxEnvironmentStatus? {
-        val bridge = termuxBridge ?: return null
-        val resolvedWorkDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath
+    ): TermuxEnvironmentStatus? = withContext(Dispatchers.IO) {
+        val bridge = termuxBridge ?: return@withContext null
         _termuxRuntimeState.update { it.copy(isChecking = true) }
-        return try {
+        try {
+            val resolvedWorkDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath
             val status = bridge.status(workDir = resolvedWorkDir, probeExternalApps = probe)
             val errMsg = if (status.status == TermuxStatus.READY) "" else status.detailMessage
             preferencesRepository?.setTermuxStatusSnapshot(
@@ -223,6 +223,7 @@ class AtonRepository(
             )
             status
         } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
             val safeErr = t.message
                 ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                 ?: "Unable to verify Termux status."

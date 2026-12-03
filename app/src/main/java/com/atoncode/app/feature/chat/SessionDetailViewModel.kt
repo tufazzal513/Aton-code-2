@@ -37,6 +37,9 @@ import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ToolCallingMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -45,13 +48,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 
 data class SessionDetailUiState(
     val session: SessionEntity? = null,
@@ -99,7 +105,8 @@ data class SessionDetailUiState(
     val isCheckingTermux: Boolean = false,
     val isInstallingTermuxPkgs: Boolean = false,
     val termuxPackageOutput: String? = null,
-    val activeToolCallingMode: ToolCallingMode = ToolCallingMode.AUTO
+    val activeToolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
+    val sessionLoadError: String? = null
 )
 
 private data class StreamingRuntimeState(
@@ -137,6 +144,7 @@ class SessionDetailViewModel(
     private val termuxChatUiState = MutableStateFlow(TermuxChatUiBundle())
     private val _searchQuery = MutableStateFlow("")
     private val _isRefreshingModels = MutableStateFlow(false)
+    private val reloadTrigger = MutableStateFlow(0)
     private var activeStreamJob: Job? = null
     private var modelRefreshJob: Job? = null
 
@@ -150,12 +158,23 @@ class SessionDetailViewModel(
         val packageOutput: String? = null
     )
 
-    private val sessionBundle = combine(
-        repository.observeSession(sessionId),
-        repository.observeMessages(sessionId),
-        repository.observeToolExecutions(sessionId)
-    ) { session, messages, tools ->
-        SessionBundle(session, messages, tools)
+    private sealed interface SessionLoadResult {
+        data class Loaded(val bundle: SessionBundle) : SessionLoadResult
+        data class Failed(val message: String) : SessionLoadResult
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val sessionLoadResult: Flow<SessionLoadResult> = reloadTrigger.flatMapLatest {
+        combine(
+            repository.observeSession(sessionId),
+            repository.observeMessages(sessionId),
+            repository.observeToolExecutions(sessionId)
+        ) { session, messages, tools ->
+            SessionLoadResult.Loaded(SessionBundle(session, messages, tools)) as SessionLoadResult
+        }.catch { t ->
+            if (t is CancellationException) throw t
+            emit(SessionLoadResult.Failed("Could not load this session"))
+        }
     }
 
     private val catalogConfigBundle = combine(
@@ -191,6 +210,29 @@ class SessionDetailViewModel(
             appLanguage = prefs.appLanguage,
             toolCallingModeByModel = prefs.toolCallingModeByModel
         )
+    }.catch { t ->
+        if (t is CancellationException) throw t
+        emit(
+            ConfigBundle(
+                providers = emptyList(),
+                keys = emptyList(),
+                models = emptyList(),
+                commands = emptyList(),
+                permissionRules = emptyList(),
+                contextStrategy = ContextStrategy.SLIDING_WINDOW,
+                contextLimit = 12,
+                maxOutputTokens = 1024,
+                temperature = 0.2f,
+                permissionMode = PermissionMode.ASK_EVERY_TIME,
+                backgroundWorkEnabled = true,
+                backgroundNotificationsEnabled = true,
+                termuxConnected = false,
+                termuxAccessLevel = TermuxAccessLevel.READ_WRITE,
+                termuxAgentEnabled = true,
+                appLanguage = "system",
+                toolCallingModeByModel = emptyMap()
+            )
+        )
     }
 
     private val projectExtrasBundle = combine(
@@ -201,6 +243,17 @@ class SessionDetailViewModel(
         repository.termuxRuntimeState
     ) { cmds, files, event, tUi, termuxRuntime ->
         ProjectAndTermuxBundle(cmds, files, event, tUi, termuxRuntime)
+    }.catch { t ->
+        if (t is CancellationException) throw t
+        emit(
+            ProjectAndTermuxBundle(
+                commands = emptyList(),
+                files = emptyList(),
+                event = null,
+                termuxUi = TermuxChatUiBundle(),
+                termuxRuntime = com.atoncode.app.data.repository.TermuxRuntimeState()
+            )
+        )
     }
 
     private val agentRuntimeBundle = combine(
@@ -208,6 +261,9 @@ class SessionDetailViewModel(
         repository.agentRunManager.streamingPreviewBySession
     ) { states, previews ->
         (states[sessionId] ?: AgentState()) to previews[sessionId]
+    }.catch { t ->
+        if (t is CancellationException) throw t
+        emit(AgentState() to null)
     }
 
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -218,6 +274,9 @@ class SessionDetailViewModel(
         repository.allApiKeys
     ) { providers, keys ->
         ModelSelectionHelper.filterEnabledProviders(providers, keys)
+    }.catch { t ->
+        if (t is CancellationException) throw t
+        emit(emptyList())
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -229,6 +288,9 @@ class SessionDetailViewModel(
         repository.allModels
     ) { enabled, models ->
         ModelSelectionHelper.buildCombinedModels(enabled, models)
+    }.catch { t ->
+        if (t is CancellationException) throw t
+        emit(emptyList())
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -237,6 +299,10 @@ class SessionDetailViewModel(
 
     val selectedProviderId: StateFlow<String> = repository.observeSession(sessionId)
         .map { it?.providerId.orEmpty() }
+        .catch { t ->
+            if (t is CancellationException) throw t
+            emit("")
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -245,6 +311,10 @@ class SessionDetailViewModel(
 
     val selectedModelId: StateFlow<String> = repository.observeSession(sessionId)
         .map { it?.modelId.orEmpty() }
+        .catch { t ->
+            if (t is CancellationException) throw t
+            emit("")
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -252,22 +322,27 @@ class SessionDetailViewModel(
         )
 
     init {
-        viewModelScope.launch {
-            refreshTermuxOnResume()
-        }
+        refreshTermuxOnResume()
         viewModelScope.launch {
             combine(
                 repository.observeSession(sessionId).map { it?.projectId }.distinctUntilChanged(),
                 repository.observeToolExecutions(sessionId).map { it.size }.distinctUntilChanged()
             ) { projectId, _ -> projectId }
+                .catch { t -> if (t is CancellationException) throw t }
                 .collect { projectId ->
-                    repository.markSessionProjectOpened(projectId)
-                    if (projectId.isNullOrBlank()) {
-                        projectCommands.value = emptyList()
-                        projectFiles.value = emptyList()
-                    } else {
-                        projectCommands.value = repository.loadProjectConfig(projectId).commands
-                        projectFiles.value = repository.listProjectRelativePaths(projectId)
+                    try {
+                        withContext(Dispatchers.IO) {
+                            repository.markSessionProjectOpened(projectId)
+                            if (projectId.isNullOrBlank()) {
+                                projectCommands.value = emptyList()
+                                projectFiles.value = emptyList()
+                            } else {
+                                projectCommands.value = repository.loadProjectConfig(projectId).commands
+                                projectFiles.value = repository.listProjectRelativePaths(projectId)
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
                     }
                 }
         }
@@ -275,6 +350,8 @@ class SessionDetailViewModel(
             var wasAgentRunning = false
             combine(agentRuntimeBundle, repository.observeMessages(sessionId)) { agentPair, messages ->
                 Triple(agentPair.first, agentPair.second, messages)
+            }.catch { t ->
+                if (t is CancellationException) throw t
             }.collect { (agentState, preview, messages) ->
                 val now = System.currentTimeMillis()
                 val prev = runtimeState.value
@@ -327,101 +404,117 @@ class SessionDetailViewModel(
     }
 
     val uiState: StateFlow<SessionDetailUiState> = combine(
-        sessionBundle,
+        sessionLoadResult,
         configBundle,
         runtimeState,
         agentRuntimeBundle,
         projectExtrasBundle
-    ) { sess, cfg, stream, agentPair, projExtras ->
-        val projCommands = projExtras.commands
-        val projFiles = projExtras.files
-        val activeTermuxEvent = projExtras.event
-        val tUi = projExtras.termuxUi
-        val termuxRuntime = projExtras.termuxRuntime
-        val session = sess.session
-        val agentState = agentPair.first
-        val agentStreamPreview = agentPair.second
+    ) { loadRes, cfg, stream, agentPair, projExtras ->
+        when (loadRes) {
+            is SessionLoadResult.Failed -> SessionDetailUiState(
+                sessionLoadError = loadRes.message
+            )
+            is SessionLoadResult.Loaded -> {
+                val sess = loadRes.bundle
+                val projCommands = projExtras.commands
+                val projFiles = projExtras.files
+                val activeTermuxEvent = projExtras.event
+                val tUi = projExtras.termuxUi
+                val termuxRuntime = projExtras.termuxRuntime
+                val session = sess.session
+                val agentState = agentPair.first
+                val agentStreamPreview = agentPair.second
 
-        val activeProvider = cfg.providers.firstOrNull { it.id == session?.providerId }
-        val resolvedModelId = session?.modelId?.ifBlank {
-            activeProvider?.customModelId?.ifBlank { activeProvider.defaultModelId }.orEmpty()
-        }.orEmpty()
-        val modelEntity = cfg.models.firstOrNull {
-            it.providerId == activeProvider?.id && it.modelId == resolvedModelId
+                val activeProvider = cfg.providers.firstOrNull { it.id == session?.providerId }
+                val resolvedModelId = session?.modelId?.ifBlank {
+                    activeProvider?.customModelId?.ifBlank { activeProvider.defaultModelId }.orEmpty()
+                }.orEmpty()
+                val modelEntity = cfg.models.firstOrNull {
+                    it.providerId == activeProvider?.id && it.modelId == resolvedModelId
+                }
+                val adapterCaps = activeProvider?.let { adapterRegistry.adapterFor(it)?.capabilities(it) }
+                val imageSupport = ChatImageAttachmentHelper.assessImageSupport(
+                    provider = activeProvider,
+                    model = modelEntity,
+                    modelId = resolvedModelId,
+                    adapterCapabilities = adapterCaps
+                )
+
+                val effectiveStreaming = stream.isStreaming || agentState.isRunning
+                val effectiveStreamingMsgId = stream.streamingMessageId ?: agentStreamPreview?.first
+                val effectiveStreamingText = if (stream.isStreaming) stream.streamingText else agentStreamPreview?.second.orEmpty()
+                val effectiveStartedAtMs = if (stream.isStreaming) stream.streamingStartedAtMs else stream.agentStartedAtMs
+                val effectiveFirstTokenAtMs = if (stream.isStreaming) stream.firstTokenAtMs else stream.agentFirstTokenAtMs
+                val mergedCommands = (cfg.commands + projCommands).distinctBy { it.name.lowercase() }
+                val toolCallingKey = UserPreferencesRepository.toolCallingModeKey(
+                    activeProvider?.id ?: session?.providerId.orEmpty(),
+                    resolvedModelId
+                )
+                val activeToolCallingMode = cfg.toolCallingModeByModel[toolCallingKey] ?: ToolCallingMode.AUTO
+
+                SessionDetailUiState(
+                    session = session,
+                    messages = sess.messages,
+                    toolExecutions = sess.toolExecutions,
+                    agentState = agentState,
+                    permissionMode = cfg.permissionMode,
+                    providers = cfg.providers,
+                    apiKeys = cfg.keys,
+                    models = cfg.models,
+                    commands = mergedCommands,
+                    projectFiles = projFiles,
+                    permissionRules = cfg.permissionRules,
+                    isStreaming = effectiveStreaming,
+                    streamingMessageId = effectiveStreamingMsgId,
+                    streamingText = effectiveStreamingText,
+                    streamingReasoning = stream.streamingReasoning,
+                    fallbackNotice = stream.fallbackNotice,
+                    fallbackNotices = stream.fallbackNotices,
+                    liveUsage = agentState.lastUsage ?: stream.liveUsage,
+                    pendingAttachments = stream.pendingAttachments,
+                    attachmentWarning = stream.attachmentWarning,
+                    imageSupport = imageSupport,
+                    contextStrategy = cfg.contextStrategy,
+                    contextLimit = cfg.contextLimit,
+                    maxOutputTokens = cfg.maxOutputTokens,
+                    temperature = cfg.temperature,
+                    knownContextWindow = modelEntity?.contextWindow?.takeIf { it > 0 },
+                    activeContextNotice = stream.activeContextNotice,
+                    isSummarizing = stream.isSummarizing,
+                    snackbarEvent = stream.snackbarEvent,
+                    backgroundNotificationsEnabled = cfg.backgroundNotificationsEnabled,
+                    backgroundWorkEnabled = cfg.backgroundWorkEnabled,
+                    streamingStartedAtMs = effectiveStartedAtMs,
+                    firstTokenAtMs = effectiveFirstTokenAtMs,
+                    streamingPrefixLength = if (stream.isStreaming) stream.streamingPrefixLength else 0,
+                    failedMessageDurationsSec = stream.failedMessageDurationsSec,
+                    termuxConnected = cfg.termuxConnected,
+                    termuxAccessLevel = cfg.termuxAccessLevel,
+                    termuxAgentEnabled = cfg.termuxAgentEnabled,
+                    appLanguage = cfg.appLanguage,
+                    termuxStatus = termuxRuntime.status ?: (activeTermuxEvent as? TermuxChatEvent.GuidedConnect)?.status,
+                    activeTermuxEvent = activeTermuxEvent,
+                    pendingAccessLevelRequest = tUi.pendingAccessLevelRequest,
+                    isCheckingTermux = termuxRuntime.isChecking || tUi.isCheckingLocal,
+                    isInstallingTermuxPkgs = tUi.isInstallingPkgs,
+                    termuxPackageOutput = tUi.packageOutput,
+                    activeToolCallingMode = activeToolCallingMode,
+                    sessionLoadError = null
+                )
+            }
         }
-        val adapterCaps = activeProvider?.let { adapterRegistry.adapterFor(it)?.capabilities(it) }
-        val imageSupport = ChatImageAttachmentHelper.assessImageSupport(
-            provider = activeProvider,
-            model = modelEntity,
-            modelId = resolvedModelId,
-            adapterCapabilities = adapterCaps
-        )
-
-        val effectiveStreaming = stream.isStreaming || agentState.isRunning
-        val effectiveStreamingMsgId = stream.streamingMessageId ?: agentStreamPreview?.first
-        val effectiveStreamingText = if (stream.isStreaming) stream.streamingText else agentStreamPreview?.second.orEmpty()
-        val effectiveStartedAtMs = if (stream.isStreaming) stream.streamingStartedAtMs else stream.agentStartedAtMs
-        val effectiveFirstTokenAtMs = if (stream.isStreaming) stream.firstTokenAtMs else stream.agentFirstTokenAtMs
-        val mergedCommands = (cfg.commands + projCommands).distinctBy { it.name.lowercase() }
-        val toolCallingKey = UserPreferencesRepository.toolCallingModeKey(
-            activeProvider?.id ?: session?.providerId.orEmpty(),
-            resolvedModelId
-        )
-        val activeToolCallingMode = cfg.toolCallingModeByModel[toolCallingKey] ?: ToolCallingMode.AUTO
-
-        SessionDetailUiState(
-            session = session,
-            messages = sess.messages,
-            toolExecutions = sess.toolExecutions,
-            agentState = agentState,
-            permissionMode = cfg.permissionMode,
-            providers = cfg.providers,
-            apiKeys = cfg.keys,
-            models = cfg.models,
-            commands = mergedCommands,
-            projectFiles = projFiles,
-            permissionRules = cfg.permissionRules,
-            isStreaming = effectiveStreaming,
-            streamingMessageId = effectiveStreamingMsgId,
-            streamingText = effectiveStreamingText,
-            streamingReasoning = stream.streamingReasoning,
-            fallbackNotice = stream.fallbackNotice,
-            fallbackNotices = stream.fallbackNotices,
-            liveUsage = agentState.lastUsage ?: stream.liveUsage,
-            pendingAttachments = stream.pendingAttachments,
-            attachmentWarning = stream.attachmentWarning,
-            imageSupport = imageSupport,
-            contextStrategy = cfg.contextStrategy,
-            contextLimit = cfg.contextLimit,
-            maxOutputTokens = cfg.maxOutputTokens,
-            temperature = cfg.temperature,
-            knownContextWindow = modelEntity?.contextWindow?.takeIf { it > 0 },
-            activeContextNotice = stream.activeContextNotice,
-            isSummarizing = stream.isSummarizing,
-            snackbarEvent = stream.snackbarEvent,
-            backgroundNotificationsEnabled = cfg.backgroundNotificationsEnabled,
-            backgroundWorkEnabled = cfg.backgroundWorkEnabled,
-            streamingStartedAtMs = effectiveStartedAtMs,
-            firstTokenAtMs = effectiveFirstTokenAtMs,
-            streamingPrefixLength = if (stream.isStreaming) stream.streamingPrefixLength else 0,
-            failedMessageDurationsSec = stream.failedMessageDurationsSec,
-            termuxConnected = cfg.termuxConnected,
-            termuxAccessLevel = cfg.termuxAccessLevel,
-            termuxAgentEnabled = cfg.termuxAgentEnabled,
-            appLanguage = cfg.appLanguage,
-            termuxStatus = termuxRuntime.status ?: (activeTermuxEvent as? TermuxChatEvent.GuidedConnect)?.status,
-            activeTermuxEvent = activeTermuxEvent,
-            pendingAccessLevelRequest = tUi.pendingAccessLevelRequest,
-            isCheckingTermux = termuxRuntime.isChecking || tUi.isCheckingLocal,
-            isInstallingTermuxPkgs = tUi.isInstallingPkgs,
-            termuxPackageOutput = tUi.packageOutput,
-            activeToolCallingMode = activeToolCallingMode
-        )
+    }.catch { t ->
+        if (t is CancellationException) throw t
+        emit(SessionDetailUiState(sessionLoadError = "Could not load this session"))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SessionDetailUiState()
     )
+
+    fun retryLoadSession() {
+        reloadTrigger.value++
+    }
 
     private data class ProjectAndTermuxBundle(
         val commands: List<CustomCommandEntity>,
@@ -726,8 +819,17 @@ class SessionDetailViewModel(
 
     fun deleteSession(onDeleted: () -> Unit) {
         viewModelScope.launch {
-            repository.deleteSession(sessionId)
-            onDeleted()
+            try {
+                withContext(Dispatchers.IO) {
+                    repository.deleteSession(sessionId)
+                }
+                onDeleted()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                runtimeState.value = runtimeState.value.copy(
+                    snackbarEvent = t.message?.takeIf { it.isNotBlank() } ?: "Could not delete session."
+                )
+            }
         }
     }
 
@@ -1162,19 +1264,31 @@ class SessionDetailViewModel(
 
     fun recheckTermux(probe: Boolean = true, showGuidedCard: Boolean = true) {
         viewModelScope.launch {
-            val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val status = repository.refreshTermuxStatus(workDir = workDir, probe = probe)
-            if (showGuidedCard && status != null) {
-                repository.postTermuxChatEvent(TermuxChatEvent.GuidedConnect(sessionId = sessionId, status = status))
+            try {
+                val status = withContext(Dispatchers.IO) {
+                    val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
+                    repository.refreshTermuxStatus(workDir = workDir, probe = probe)
+                }
+                if (showGuidedCard && status != null) {
+                    repository.postTermuxChatEvent(TermuxChatEvent.GuidedConnect(sessionId = sessionId, status = status))
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
             }
         }
     }
 
     fun refreshTermuxOnResume() {
         viewModelScope.launch {
-            val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
-            repository.refreshTermuxStatus(workDir = workDir, probe = canProbe)
+            try {
+                withContext(Dispatchers.IO) {
+                    val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
+                    val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
+                    repository.refreshTermuxStatus(workDir = workDir, probe = canProbe)
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+            }
         }
     }
 

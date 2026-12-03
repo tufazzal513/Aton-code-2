@@ -172,61 +172,63 @@ fun GroupedToolExecutionsBlock(
             }
             val atonColors = LocalAtonColors.current
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("grouped_tools_block")
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { groupExpanded = !groupExpanded },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+            if (collapsedTools.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("grouped_tools_block")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { groupExpanded = !groupExpanded },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (anyFailed) MaterialTheme.colorScheme.error else atonColors.success,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Worked on ${collapsedTools.size} step${if (collapsedTools.size == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Icon(
-                                imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = if (anyFailed) MaterialTheme.colorScheme.error else atonColors.success,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "Worked on ${collapsedTools.size} step${if (collapsedTools.size == 1) "" else "s"}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                imageVector = if (groupExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = if (groupExpanded) "Collapse steps" else "Expand steps",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Icon(
-                            imageVector = if (groupExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = if (groupExpanded) "Collapse steps" else "Expand steps",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
 
-                    AnimatedVisibility(visible = groupExpanded) {
-                        Column(
-                            modifier = Modifier.padding(top = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            collapsedTools.forEach { toolExec ->
-                                ToolExecutionCard(
-                                    execution = toolExec,
-                                    onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
-                                    onOpenInTermux = onOpenInTermux,
-                                    onRerunTermuxCommand = onRerunTermuxCommand
-                                )
+                        AnimatedVisibility(visible = groupExpanded) {
+                            Column(
+                                modifier = Modifier.padding(top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                collapsedTools.forEach { toolExec ->
+                                    ToolExecutionCard(
+                                        execution = toolExec,
+                                        onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(toolExec.id, answer) },
+                                        onOpenInTermux = onOpenInTermux,
+                                        onRerunTermuxCommand = onRerunTermuxCommand
+                                    )
+                                }
                             }
                         }
                     }

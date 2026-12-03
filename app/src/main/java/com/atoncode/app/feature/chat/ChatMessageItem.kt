@@ -78,17 +78,23 @@ import java.net.URI
 import java.time.Instant
 import java.util.Locale
 
-private val THINK_REGEX = Regex("<think>([\\s\\S]*?)</think>", RegexOption.IGNORE_CASE)
-
 fun extractThinkingAndCleanContent(raw: String): Pair<String, String> {
-    val match = THINK_REGEX.find(raw)
-    return if (match != null) {
-        val thinking = match.groupValues[1].trim()
-        val clean = raw.replace(match.value, "").trim()
-        thinking to clean
-    } else {
-        "" to raw
-    }
+    if (raw.isEmpty()) return "" to raw
+    return runCatching {
+        val startTag = "<think>"
+        val endTag = "</think>"
+        val startIdx = raw.indexOf(startTag, ignoreCase = true)
+        if (startIdx < 0) return@runCatching "" to raw
+        val contentStart = startIdx + startTag.length
+        val endIdx = raw.indexOf(endTag, startIndex = contentStart, ignoreCase = true)
+        if (endIdx < 0) {
+            "" to raw
+        } else {
+            val thinking = raw.substring(contentStart, endIdx).trim()
+            val clean = (raw.substring(0, startIdx) + raw.substring(endIdx + endTag.length)).trim()
+            thinking to clean
+        }
+    }.getOrElse { "" to raw }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)

@@ -80,7 +80,15 @@ data class UserPreferences(
     val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap()
 )
 
-class UserPreferencesRepository(private val context: Context) {
+class UserPreferencesRepository internal constructor(
+    private val customDataStore: DataStore<Preferences>?,
+    private val context: Context?
+) {
+    constructor(context: Context) : this(customDataStore = null, context = context)
+    internal constructor(dataStore: DataStore<Preferences>) : this(customDataStore = dataStore, context = null)
+
+    private val dataStore: DataStore<Preferences>
+        get() = customDataStore ?: requireNotNull(context).atonDataStore
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -132,7 +140,7 @@ class UserPreferencesRepository(private val context: Context) {
         val TOOL_CALLING_MODE_BY_MODEL_JSON = stringPreferencesKey("tool_calling_mode_by_model_json")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.atonDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
         UserPreferences(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             defaultAgentMode = prefs[Keys.DEFAULT_AGENT_MODE]?.let { runCatching { AgentMode.valueOf(it) }.getOrNull() } ?: AgentMode.BUILD,
@@ -188,31 +196,31 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.atonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setDefaultAgentMode(mode: AgentMode) {
-        context.atonDataStore.edit { it[Keys.DEFAULT_AGENT_MODE] = mode.name }
+        dataStore.edit { it[Keys.DEFAULT_AGENT_MODE] = mode.name }
     }
 
     suspend fun setReasoningEffort(effort: ReasoningEffort) {
-        context.atonDataStore.edit { it[Keys.REASONING_EFFORT] = effort.name }
+        dataStore.edit { it[Keys.REASONING_EFFORT] = effort.name }
     }
 
     suspend fun setAutoKeyFallback(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.AUTO_KEY_FALLBACK] = enabled }
+        dataStore.edit { it[Keys.AUTO_KEY_FALLBACK] = enabled }
     }
 
     suspend fun setBackgroundWorkEnabled(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.BACKGROUND_WORK] = enabled }
+        dataStore.edit { it[Keys.BACKGROUND_WORK] = enabled }
     }
 
     suspend fun setBackgroundNotificationsEnabled(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.BACKGROUND_NOTIFICATIONS] = enabled }
+        dataStore.edit { it[Keys.BACKGROUND_NOTIFICATIONS] = enabled }
     }
 
     suspend fun setVoiceCompletionEnabled(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.VOICE_COMPLETION_ENABLED] = enabled }
+        dataStore.edit { it[Keys.VOICE_COMPLETION_ENABLED] = enabled }
     }
 
     suspend fun setWebSearchConfig(
@@ -222,7 +230,7 @@ class UserPreferencesRepository(private val context: Context) {
         apiKeyPreview: String? = null,
         maxResults: Int = 5
     ) {
-        context.atonDataStore.edit {
+        dataStore.edit {
             it[Keys.WEB_SEARCH_ENABLED] = enabled
             it[Keys.WEB_SEARCH_PROVIDER] = provider
             it[Keys.WEB_SEARCH_API_URL] = apiUrl
@@ -234,58 +242,58 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setDefaultProviderAndModel(providerId: String, modelId: String) {
-        context.atonDataStore.edit {
+        dataStore.edit {
             it[Keys.DEFAULT_PROVIDER_ID] = providerId
             it[Keys.DEFAULT_MODEL_ID] = modelId
         }
     }
 
     suspend fun setContextCompactionLimit(limit: Int) {
-        context.atonDataStore.edit { it[Keys.CONTEXT_LIMIT] = limit.coerceIn(4, 100) }
+        dataStore.edit { it[Keys.CONTEXT_LIMIT] = limit.coerceIn(4, 100) }
     }
 
     suspend fun setMaxOutputTokens(tokens: Int) {
-        context.atonDataStore.edit { it[Keys.MAX_OUTPUT_TOKENS] = tokens.coerceIn(0, 8192) }
+        dataStore.edit { it[Keys.MAX_OUTPUT_TOKENS] = tokens.coerceIn(0, 8192) }
     }
 
     suspend fun setTemperature(temperature: Float) {
-        context.atonDataStore.edit { it[Keys.TEMPERATURE] = temperature.coerceIn(0.0f, 1.5f) }
+        dataStore.edit { it[Keys.TEMPERATURE] = temperature.coerceIn(0.0f, 1.5f) }
     }
 
     suspend fun setContextStrategy(strategy: ContextStrategy) {
-        context.atonDataStore.edit { it[Keys.CONTEXT_STRATEGY] = strategy.name }
+        dataStore.edit { it[Keys.CONTEXT_STRATEGY] = strategy.name }
     }
 
     suspend fun setPermissionMode(mode: PermissionMode) {
-        context.atonDataStore.edit { it[Keys.PERMISSION_MODE] = mode.name }
+        dataStore.edit { it[Keys.PERMISSION_MODE] = mode.name }
     }
 
     suspend fun setTerminalDefaultWorkingDir(path: String) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_DEFAULT_DIR] = path.trim() }
+        dataStore.edit { it[Keys.TERMINAL_DEFAULT_DIR] = path.trim() }
     }
 
     suspend fun setTerminalTimeoutSeconds(seconds: Int) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_TIMEOUT_SEC] = seconds.coerceIn(5, 300) }
+        dataStore.edit { it[Keys.TERMINAL_TIMEOUT_SEC] = seconds.coerceIn(5, 300) }
     }
 
     suspend fun setTerminalOutputLineLimit(limit: Int) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_LINE_LIMIT] = limit.coerceIn(100, 5000) }
+        dataStore.edit { it[Keys.TERMINAL_LINE_LIMIT] = limit.coerceIn(100, 5000) }
     }
 
     suspend fun setTerminalHistoryEnabled(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_HISTORY_ENABLED] = enabled }
+        dataStore.edit { it[Keys.TERMINAL_HISTORY_ENABLED] = enabled }
     }
 
     suspend fun setTerminalApprovalMode(mode: TerminalApprovalMode) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_APPROVAL_MODE] = mode.name }
+        dataStore.edit { it[Keys.TERMINAL_APPROVAL_MODE] = mode.name }
     }
 
     suspend fun setTerminalAutoScroll(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_AUTO_SCROLL] = enabled }
+        dataStore.edit { it[Keys.TERMINAL_AUTO_SCROLL] = enabled }
     }
 
     suspend fun setTerminalFontSizeSp(sizeSp: Int) {
-        context.atonDataStore.edit { it[Keys.TERMINAL_FONT_SIZE] = sizeSp.coerceIn(10, 22) }
+        dataStore.edit { it[Keys.TERMINAL_FONT_SIZE] = sizeSp.coerceIn(10, 22) }
     }
 
     suspend fun setGitHubSelection(
@@ -294,7 +302,7 @@ class UserPreferencesRepository(private val context: Context) {
         repo: String,
         branch: String = ""
     ) {
-        context.atonDataStore.edit {
+        dataStore.edit {
             if (accountId != null) it[Keys.GITHUB_ACCOUNT_ID] = accountId
             it[Keys.GITHUB_SELECTED_OWNER] = owner
             it[Keys.GITHUB_SELECTED_REPO] = repo
@@ -303,7 +311,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun clearGitHubSelection() {
-        context.atonDataStore.edit {
+        dataStore.edit {
             it[Keys.GITHUB_ACCOUNT_ID] = ""
             it[Keys.GITHUB_SELECTED_OWNER] = ""
             it[Keys.GITHUB_SELECTED_REPO] = ""
@@ -312,19 +320,19 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setGitHubPermissionMode(modeName: String) {
-        context.atonDataStore.edit { it[Keys.GITHUB_PERMISSION_MODE] = modeName }
+        dataStore.edit { it[Keys.GITHUB_PERMISSION_MODE] = modeName }
     }
 
     suspend fun setBackgroundOnboardingDismissed(dismissed: Boolean) {
-        context.atonDataStore.edit { it[Keys.BACKGROUND_ONBOARDING_DISMISSED] = dismissed }
+        dataStore.edit { it[Keys.BACKGROUND_ONBOARDING_DISMISSED] = dismissed }
     }
 
     suspend fun setFallbackOrder(order: List<FallbackModelTarget>) {
-        context.atonDataStore.edit { it[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(order) }
+        dataStore.edit { it[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(order) }
     }
 
     suspend fun addFallbackTarget(target: FallbackModelTarget) {
-        context.atonDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON])
             if (current.none { it.providerId == target.providerId && it.modelId == target.modelId }) {
                 prefs[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(current + target)
@@ -333,7 +341,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun moveFallbackTarget(index: Int, delta: Int) {
-        context.atonDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON]).toMutableList()
             val targetIndex = index + delta
             if (index in current.indices && targetIndex in current.indices) {
@@ -345,7 +353,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun removeFallbackTarget(index: Int) {
-        context.atonDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON]).toMutableList()
             if (index in current.indices) {
                 current.removeAt(index)
@@ -355,7 +363,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun removeFallbacksForProvider(providerId: String) {
-        context.atonDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = decodeFallbackOrder(prefs[Keys.FALLBACK_ORDER_JSON])
             val filtered = current.filterNot { it.providerId == providerId }
             if (filtered.size != current.size) {
@@ -365,7 +373,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setTermuxStatusSnapshot(connected: Boolean, checkedAtMs: Long, lastError: String) {
-        context.atonDataStore.edit {
+        dataStore.edit {
             it[Keys.TERMUX_CONNECTED] = connected
             it[Keys.TERMUX_LAST_CHECKED_AT] = checkedAtMs.toString()
             it[Keys.TERMUX_LAST_ERROR] = lastError.take(300)
@@ -373,18 +381,18 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun clearTermuxConnection() {
-        context.atonDataStore.edit {
+        dataStore.edit {
             it[Keys.TERMUX_CONNECTED] = false
             it[Keys.TERMUX_LAST_ERROR] = ""
         }
     }
 
     suspend fun setTermuxAccessLevel(level: TermuxAccessLevel) {
-        context.atonDataStore.edit { it[Keys.TERMUX_ACCESS_LEVEL] = level.name }
+        dataStore.edit { it[Keys.TERMUX_ACCESS_LEVEL] = level.name }
     }
 
     suspend fun setTermuxAgentEnabled(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.TERMUX_AGENT_ENABLED] = enabled }
+        dataStore.edit { it[Keys.TERMUX_AGENT_ENABLED] = enabled }
     }
 
     suspend fun setAppLanguage(languageCode: String) {
@@ -392,14 +400,14 @@ class UserPreferencesRepository(private val context: Context) {
             "en", "bn", "system" -> languageCode.lowercase()
             else -> "system"
         }
-        context.atonDataStore.edit { it[Keys.APP_LANGUAGE] = normalized }
+        dataStore.edit { it[Keys.APP_LANGUAGE] = normalized }
     }
 
     suspend fun setLastModelForProvider(providerId: String, modelId: String) {
         val cleanProvider = providerId.trim()
         val cleanModel = modelId.trim()
         if (cleanProvider.isEmpty() || cleanModel.isEmpty()) return
-        context.atonDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val updated = decodeLastModelPerProvider(prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON]).toMutableMap()
             updated[cleanProvider] = cleanModel
             prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON] = json.encodeToString(updated)
@@ -407,25 +415,25 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setCustomSafWorkspaceUri(uri: String) {
-        context.atonDataStore.edit { it[Keys.CUSTOM_SAF_WORKSPACE_URI] = uri.trim() }
+        dataStore.edit { it[Keys.CUSTOM_SAF_WORKSPACE_URI] = uri.trim() }
     }
 
     suspend fun setAutoApproveCommands(enabled: Boolean) {
-        context.atonDataStore.edit { it[Keys.AUTO_APPROVE_COMMANDS] = enabled }
+        dataStore.edit { it[Keys.AUTO_APPROVE_COMMANDS] = enabled }
     }
 
     suspend fun setCommandTimeoutSeconds(seconds: Int) {
-        context.atonDataStore.edit { it[Keys.COMMAND_TIMEOUT_SECONDS] = seconds.coerceIn(5, 300) }
+        dataStore.edit { it[Keys.COMMAND_TIMEOUT_SECONDS] = seconds.coerceIn(5, 300) }
     }
 
     suspend fun setGithubClientId(clientId: String) {
-        context.atonDataStore.edit { it[Keys.GITHUB_CLIENT_ID] = clientId.trim() }
+        dataStore.edit { it[Keys.GITHUB_CLIENT_ID] = clientId.trim() }
     }
 
     suspend fun setToolCallingMode(providerId: String, modelId: String, mode: ToolCallingMode) {
         val key = toolCallingModeKey(providerId, modelId)
         if (key == "::") return
-        context.atonDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val updated = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON])
                 .mapValues { it.value.name }
                 .toMutableMap()

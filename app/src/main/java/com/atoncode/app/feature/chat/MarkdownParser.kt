@@ -33,6 +33,9 @@ sealed interface InlineSpan {
  */
 object MarkdownParser {
 
+    private const val MAX_MARKDOWN_PARSE_LENGTH = 80_000
+    private const val MAX_INLINE_PARSE_LENGTH = 20_000
+
     private val headingRegex = Regex("^(#{1,6})\\s+(.+)$")
     private val dividerRegex = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
     private val orderedListRegex = Regex("^(\\s*)(\\d+[.)])\\s+(.*)$")
@@ -41,6 +44,17 @@ object MarkdownParser {
 
     fun parseBlocks(markdown: String): List<MarkdownBlock> {
         if (markdown.isEmpty()) return emptyList()
+        if (markdown.length > MAX_MARKDOWN_PARSE_LENGTH) {
+            return markdown.chunked(20_000).map { MarkdownBlock.Paragraph(it) }
+        }
+        return runCatching {
+            parseBlocksInternal(markdown)
+        }.getOrElse {
+            listOf(MarkdownBlock.Paragraph(markdown))
+        }
+    }
+
+    private fun parseBlocksInternal(markdown: String): List<MarkdownBlock> {
         val lines = markdown.replace("\r\n", "\n").split("\n")
         val blocks = mutableListOf<MarkdownBlock>()
         var i = 0
@@ -150,16 +164,20 @@ object MarkdownParser {
             while (i < lines.size) {
                 val cur = lines[i]
                 val curTrim = cur.trim()
-                if (curTrim.isEmpty()) break
-                if (curTrim.startsWith("```") || curTrim.startsWith("~~~")) break
-                if (headingRegex.matches(curTrim) || dividerRegex.matches(curTrim)) break
-                if (curTrim.startsWith(">")) break
-                if (orderedListRegex.matches(cur) || unorderedListRegex.matches(cur)) break
-                if (cur.contains('|') && i + 1 < lines.size && tableSeparatorRegex.matches(lines[i + 1])) break
+                if (paraLines.isNotEmpty()) {
+                    if (curTrim.isEmpty()) break
+                    if (curTrim.startsWith("```") || curTrim.startsWith("~~~")) break
+                    if (headingRegex.matches(curTrim) || dividerRegex.matches(curTrim)) break
+                    if (curTrim.startsWith(">")) break
+                    if (orderedListRegex.matches(cur) || unorderedListRegex.matches(cur)) break
+                    if (cur.contains('|') && i + 1 < lines.size && tableSeparatorRegex.matches(lines[i + 1])) break
+                }
                 paraLines.add(cur)
                 i++
             }
-            blocks.add(MarkdownBlock.Paragraph(paraLines.joinToString("\n")))
+            if (paraLines.isNotEmpty()) {
+                blocks.add(MarkdownBlock.Paragraph(paraLines.joinToString("\n")))
+            }
         }
 
         return blocks
@@ -173,6 +191,16 @@ object MarkdownParser {
     }
 
     fun parseInline(text: String): List<InlineSpan> {
+        if (text.isEmpty()) return emptyList()
+        if (text.length > MAX_INLINE_PARSE_LENGTH) return listOf(InlineSpan.Text(text))
+        return runCatching {
+            parseInlineInternal(text)
+        }.getOrElse {
+            listOf(InlineSpan.Text(text))
+        }
+    }
+
+    private fun parseInlineInternal(text: String): List<InlineSpan> {
         val spans = mutableListOf<InlineSpan>()
         var idx = 0
         val plain = StringBuilder()
