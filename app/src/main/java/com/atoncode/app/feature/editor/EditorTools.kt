@@ -211,6 +211,14 @@ object EditorTextTransforms {
         return updated to TextRange(range.min, range.min + transformed.length)
     }
 
+    fun selectWordAt(text: String, offset: Int): TextRange = expandToWord(text, offset)
+
+    fun selectLineAt(text: String, selStart: Int, selEnd: Int): TextRange {
+        if (text.isEmpty()) return TextRange.Zero
+        val (lineStart, lineEnd) = selectedLineSpan(text, selStart, selEnd)
+        return TextRange(lineStart, lineEnd)
+    }
+
     private fun expandToWord(text: String, offset: Int): TextRange {
         if (text.isEmpty()) return TextRange.Zero
         val safe = offset.coerceIn(0, text.length - 1)
@@ -318,6 +326,20 @@ object EditorTextTransforms {
             }
         }
         return text.length
+    }
+
+    fun moveCursorVertically(text: String, cursorIndex: Int, deltaLines: Int): Int {
+        if (text.isEmpty()) return 0
+        val (curLine, curCol) = computeLineAndColumn(text, cursorIndex)
+        val totalLines = text.count { it == '\n' } + 1
+        val targetLine = (curLine + deltaLines).coerceIn(1, totalLines)
+        if (targetLine == curLine) {
+            return if (deltaLines < 0) 0 else text.length
+        }
+        val lineStart = offsetForLine(text, targetLine)
+        val nextNl = text.indexOf('\n', lineStart)
+        val lineEnd = if (nextNl >= 0) nextNl else text.length
+        return (lineStart + (curCol - 1)).coerceIn(lineStart, lineEnd)
     }
 }
 

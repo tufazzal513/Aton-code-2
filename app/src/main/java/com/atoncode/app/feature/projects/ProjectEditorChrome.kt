@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,7 +119,7 @@ fun EditorTabRow(
                                 .testTag("editor_tab_${tab.relativePath}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                                modifier = Modifier.padding(start = 10.dp, end = 0.dp, top = 0.dp, bottom = 0.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TintedIconTile(
@@ -151,17 +152,16 @@ fun EditorTabRow(
                                             .background(MaterialTheme.colorScheme.primary)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(2.dp))
                                 IconButton(
                                     onClick = { onCloseTab(tab.relativePath) },
                                     modifier = Modifier
-                                        .size(22.dp)
+                                        .minimumInteractiveComponentSize()
                                         .testTag("editor_tab_close_${tab.relativePath}")
                                 ) {
                                     Icon(
                                         Icons.Rounded.Close,
                                         contentDescription = "Close ${tab.fileNode.name}",
-                                        modifier = Modifier.size(13.dp),
+                                        modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -310,8 +310,11 @@ fun ExternalChangeBanner(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Show diff")
                         }
-                        IconButton(onClick = onDismissAtonBanner, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(15.dp))
+                        IconButton(
+                            onClick = onDismissAtonBanner,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -354,14 +357,14 @@ fun LargeFileChunkBanner(
                 IconButton(
                     onClick = { onLoadChunkStartLine((start - 500).coerceAtLeast(1)) },
                     enabled = canPrev,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous 500 lines")
                 }
                 IconButton(
                     onClick = { onLoadChunkStartLine(end + 1) },
                     enabled = canNext,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = "Next 500 lines")
                 }
@@ -481,46 +484,66 @@ fun EditorStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = buildString {
-                        append("Ln $lineNumber, Col $columnNumber")
-                        if (selectionLength > 0) append(" ($selectionLength sel)")
-                    },
-                    style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onLineColumnClick)
                         .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .testTag("status_bar_ln_col")
-                )
-                Text(
-                    text = encodingLabel,
-                    style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .testTag("status_bar_ln_col"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = buildString {
+                            append("Ln $lineNumber, Col $columnNumber")
+                            if (selectionLength > 0) append(" ($selectionLength sel)")
+                        },
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(enabled = !isReadOnly, onClick = onEncodingClick)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-                Text(
-                    text = lineEndingLabel,
-                    style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = encodingLabel,
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(enabled = !isReadOnly, onClick = onLineEndingClick)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-                Text(
-                    text = indentLabel,
-                    style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = lineEndingLabel,
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onIndentClick)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = indentLabel,
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     text = languageLabel,
                     style = MaterialTheme.typography.labelSmall,

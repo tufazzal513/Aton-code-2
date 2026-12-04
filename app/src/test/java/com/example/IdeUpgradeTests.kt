@@ -1,0 +1,506 @@
+package com.example
+
+import com.atoncode.app.core.agent.DiffEngine
+import com.atoncode.app.core.files.ConflictResolution
+import com.atoncode.app.core.files.LocalDirectoryFileStore
+import com.atoncode.app.core.files.NewFileTemplate
+import com.atoncode.app.core.files.PathSanitizer
+import com.atoncode.app.core.files.ProjectFileOpsEngine
+import com.atoncode.app.core.files.ProjectSearchEngine
+import com.atoncode.app.core.files.ProjectStorageOperations
+import com.atoncode.app.core.files.ProjectTreeEngine
+import com.atoncode.app.core.ui.components.extractDiffPreviewLines
+import com.atoncode.app.domain.model.FileNode
+import com.atoncode.app.domain.model.FileReadResult
+import com.atoncode.app.domain.model.FileSizeMode
+import com.atoncode.app.domain.model.FileSortOrder
+import com.atoncode.app.domain.model.LineEnding
+import com.atoncode.app.feature.editor.CaseTransformMode
+import com.atoncode.app.feature.editor.CodeOutlineParser
+import com.atoncode.app.feature.editor.EditorInputProcessor
+import com.atoncode.app.feature.editor.EditorTabManager
+import com.atoncode.app.feature.editor.EditorTabState
+import com.atoncode.app.feature.editor.EditorTextTransforms
+import com.atoncode.app.feature.editor.LocalHistoryManager
+import com.atoncode.app.feature.projects.EditorChatBridge
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
+import kotlin.system.measureTimeMillis
+
+class IdeUpgradeTests {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun fakeNode(
+        relPath: String,
+        isDir: Boolean = false,
+        size: Long = 128L,
+        modified: Long = 1000L
+    ): FileNode {
+        val name = relPath.substringAfterLast('/')
+        val ext = if (isDir) "" else name.substringAfterLast('.', "")
+        return FileNode(
+            name = name,
+            relativePath = relPath,
+            uriString = "file:///tmp/$relPath",
+            isDirectory = isDir,
+            sizeBytes = if (isDir) 0L else size,
+            extension = ext,
+            lastModified = modified
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // STAGE 1: Project tree flattening, lazy expansion, ignore rules, 5k cap
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `tree engine flattens lazily ignores build and dotfiles and enforces 5000 cap`() {
+        val rootChildren = listOf(
+            fakeNode("src", isDir = true),
+            fakeNode(".git", isDir = true),
+            fakeNode("build", isDir = true),
+            fakeNode("node_modules", isDir = true),
+            fakeNode(".gradle", isDir = true),
+            fakeNode(".env"),
+            fakeNode("README.md")
+        )
+        val srcChildren = listOf(
+            fakeNode("src/Main.kt"),
+            fakeNode("src/Util.kt")
+        )
+        val cache = mapOf(
+            "" to rootChildren,
+            "src" to srcChildren
+        )
+
+        // Collapsed by default: only visible non-ignored root entries, folders first
+        val collapsed = ProjectTreeEngine.flattenTree(
+            childrenCache = cache,
+            expandedPaths = emptySet(),
+            showHidden = false
+        )
+        assertEquals(listOf("src", "README.md"), collapsed.mapNotNull { it.node?.relativePath })
+
+        // Expanded src shows nested children at depth 1
+        val expanded = ProjectTreeEngine.flattenTree(
+            childrenCache = cache,
+            expandedPaths = setOf("src"),
+            showHidden = false
+        )
+        assertEquals(
+            listOf("src", "src/Main.kt", "src/Util.kt", "README.md"),
+            expanded.mapNotNull { it.node?.relativePath }
+        )
+        assertEquals(listOf(0, 1, 1, 0), expanded.map { it.depth })
+
+        // Show hidden exposes .git / build / node_modules / .gradle / .env
+        val withHidden = ProjectTreeEngine.flattenTree(
+            childrenCache = cache,
+            expandedPaths = emptySet(),
+            showHidden = true
+        )
+        assertEquals(7, withHidden.size)
+
+        // 5,000-entry cap + "Show more" placeholder + performance check
+        val fiveThousandPlus = (1..5200).map { idx ->
+            fakeNode("File_${idx.toString().padStart(4, '0')}.kt", size = idx.toLong())
+        }
+        val bigCache = mapOf("" to fiveThousandPlus)
+        var flattenedCount = 0
+        var lastPlaceholderRemaining = 0
+        val elapsedMs = measureTimeMillis {
+            val capped = ProjectTreeEngine.flattenTree(
+                childrenCache = bigCache,
+                expandedPaths = emptySet(),
+                sortOrder = FileSortOrder.NAME_ASC
+            )
+            flattenedCount = capped.size
+            lastPlaceholderRemaining = capped.last().remainingCount
+            assertTrue(capped.last().isMorePlaceholder)
+        }
+        assertEquals(ProjectTreeEngine.DEFAULT_FOLDER_CAP + 1, flattenedCount)
+        assertEquals(200, lastPlaceholderRemaining)
+        assertTrue("Flattening 5,200 entries took ${elapsedMs}ms", elapsedMs < 1500L)
+
+        // Increasing cap reveals the remaining 200 items without placeholder
+        val uncapped = ProjectTreeEngine.flattenTree(
+            childrenCache = bigCache,
+            expandedPaths = emptySet(),
+            folderCaps = mapOf("" to 10_000)
+        )
+        assertEquals(5200, uncapped.size)
+        assertFalse(uncapped.last().isMorePlaceholder)
+    }
+
+    // -------------------------------------------------------------------------
+    // STAGE 2: File operations, templates, validation, conflict resolution, trash undo, sandbox
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `file ops validation conflict naming templates and self-descendant guard work`() {
+        assertNotNull(ProjectFileOpsEngine.validateEntryName(""))
+        assertNotNull(ProjectFileOpsEngine.validateEntryName(".."))
+        assertNotNull(ProjectFileOpsEngine.validateEntryName("bad/name.kt"))
+        assertNotNull(ProjectFileOpsEngine.validateEntryName("Main.kt", setOf("Main.kt")))
+        assertNull(ProjectFileOpsEngine.validateEntryName("Main.kt", setOf("Main.kt"), currentName = "Main.kt"))
+        assertNull(ProjectFileOpsEngine.validateEntryName("Helper.kt", setOf("Main.kt")))
+
+        val copy1 = ProjectFileOpsEngine.resolveCopyConflictName("App.kt", setOf("App.kt"))
+        assertEquals("App-copy.kt", copy1)
+        val copy2 = ProjectFileOpsEngine.resolveCopyConflictName("App.kt", setOf("App.kt", "App-copy.kt"))
+        assertEquals("App-copy-2.kt", copy2)
+
+        assertTrue(ProjectFileOpsEngine.isSelfOrDescendant("src", "src"))
+        assertTrue(ProjectFileOpsEngine.isSelfOrDescendant("src", "src/nested"))
+        assertFalse(ProjectFileOpsEngine.isSelfOrDescendant("src", "src2/nested"))
+
+        val ktTemplate = NewFileTemplate.KOTLIN_CLASS.renderContent("UserService.kt")
+        assertTrue(ktTemplate.contains("class UserService"))
+        assertTrue(NewFileTemplate.HTML.renderContent("index.html").contains("<!DOCTYPE html>"))
+        assertTrue(NewFileTemplate.GITIGNORE.renderContent(".gitignore").contains(".gradle/"))
+    }
+
+    @Test
+    fun `copy move duplicate zip delete-trash and undo restore stay sandboxed`() = runTest {
+        val store = LocalDirectoryFileStore(tempFolder.root)
+        val trashDir = tempFolder.newFolder(".trash_cache")
+        store.createDirectory("src").getOrThrow()
+        store.createDirectory("dest").getOrThrow()
+        store.createFile("src/Hello.kt", "fun hello() = 42\n").getOrThrow()
+
+        // Duplicate appends -copy
+        val dup = ProjectFileOpsEngine.duplicateEntry(store, "src/Hello.kt").getOrThrow()
+        assertEquals("src/Hello-copy.kt", dup.relativePath)
+
+        // Copy into dest with KEEP_BOTH conflict resolution
+        store.createFile("dest/Hello.kt", "existing\n").getOrThrow()
+        val copyResult = ProjectFileOpsEngine.copyOrMoveEntries(
+            storage = store,
+            sourcePaths = listOf("src/Hello.kt"),
+            destDirRelPath = "dest",
+            isMove = false,
+            conflictResolver = { _, _ -> ConflictResolution.KEEP_BOTH }
+        )
+        assertEquals(listOf("dest/Hello-copy.kt"), copyResult.succeededPaths)
+        assertEquals("fun hello() = 42\n", store.readFile("dest/Hello-copy.kt").getOrThrow().content)
+
+        // Move replaces conflict when REPLACE is chosen and removes source
+        val moveResult = ProjectFileOpsEngine.copyOrMoveEntries(
+            storage = store,
+            sourcePaths = listOf("src/Hello.kt"),
+            destDirRelPath = "dest",
+            isMove = true,
+            conflictResolver = { _, _ -> ConflictResolution.REPLACE }
+        )
+        assertEquals(listOf("dest/Hello.kt"), moveResult.succeededPaths)
+        assertEquals("fun hello() = 42\n", store.readFile("dest/Hello.kt").getOrThrow().content)
+        assertTrue(store.getFileInfo("src/Hello.kt").isFailure)
+
+        // ZIP export of folder
+        val zipOut = ByteArrayOutputStream()
+        val zipCount = ProjectFileOpsEngine.exportEntriesAsZip(store, listOf("dest"), zipOut).getOrThrow()
+        assertEquals(2, zipCount)
+        assertTrue(zipOut.size() > 0)
+
+        // Delete with trash backup & undo restore
+        val (delResult, trashMeta) = ProjectFileOpsEngine.deleteWithTrashBackup(
+            storage = store,
+            relativePaths = listOf("dest/Hello.kt"),
+            trashRootDir = trashDir
+        )
+        assertEquals(listOf("dest/Hello.kt"), delResult.succeededPaths)
+        assertNotNull(trashMeta)
+        assertTrue(store.getFileInfo("dest/Hello.kt").isFailure)
+
+        val restoredCount = ProjectFileOpsEngine.restoreFromTrash(store, trashMeta!!).getOrThrow()
+        assertEquals(1, restoredCount)
+        assertEquals("fun hello() = 42\n", store.readFile("dest/Hello.kt").getOrThrow().content)
+
+        // Sandbox enforcement rejects traversal
+        assertTrue(store.writeFile("../escape.txt", "nope").isFailure)
+        assertNull(PathSanitizer.sanitizeRelativePath("../escape.txt"))
+    }
+
+    // -------------------------------------------------------------------------
+    // STAGE 3: Tabs, BOM/CRLF preservation, 1MB/10MB thresholds, SHA-256 sync, Image & 1MB benchmark
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `tabs preserve preview replacement close behavior BOM CRLF and large file classification`() = runTest {
+        val store = LocalDirectoryFileStore(tempFolder.root)
+        val rawCrlfWithBom = "\uFEFFline1\r\nline2\r\n".toByteArray(StandardCharsets.UTF_8)
+        File(tempFolder.root, "win.txt").writeBytes(rawCrlfWithBom)
+
+        val read = store.readFile("win.txt").getOrThrow()
+        assertTrue(read.hasBom)
+        assertTrue(read.usesCrLf)
+        assertEquals("UTF-8 BOM", read.encodingName)
+        assertEquals("line1\nline2\n", read.content)
+
+        val payload = EditorTabManager.prepareContentForWrite(
+            content = "a\nb\n",
+            lineEnding = LineEnding.CRLF,
+            hasBom = true
+        )
+        store.writeFile("win.txt", payload).getOrThrow()
+        val rewrittenBytes = File(tempFolder.root, "win.txt").readBytes()
+        assertEquals(0xEF.toByte(), rewrittenBytes[0])
+        assertEquals(0xBB.toByte(), rewrittenBytes[1])
+        assertEquals(0xBF.toByte(), rewrittenBytes[2])
+        assertTrue(String(rewrittenBytes, 3, rewrittenBytes.size - 3, StandardCharsets.UTF_8).contains("a\r\nb\r\n"))
+
+        // Size threshold classification
+        assertEquals(FileSizeMode.EDITABLE, ProjectStorageOperations.classifyFileSizeMode(512_000L))
+        assertEquals(FileSizeMode.EDITABLE, ProjectStorageOperations.classifyFileSizeMode(1024 * 1024L))
+        assertEquals(FileSizeMode.READ_ONLY_CHUNKED, ProjectStorageOperations.classifyFileSizeMode(2 * 1024 * 1024L))
+        assertEquals(FileSizeMode.TOO_LARGE_READ_ONLY, ProjectStorageOperations.classifyFileSizeMode(12 * 1024 * 1024L))
+
+        // Chunked reader handles 1.2 MB text file without loading everything
+        val lines1500 = (1..1500).joinToString("\n") { i -> "Line $i: ${"x".repeat(820)}" }
+        File(tempFolder.root, "big.log").writeText(lines1500)
+        val chunk = store.readFileChunk("big.log", startLine = 501, maxLines = 200).getOrThrow()
+        assertTrue(chunk.isChunked)
+        assertEquals(1500, chunk.totalLineCount)
+        assertEquals(501, chunk.chunkStartLine)
+        assertEquals(700, chunk.chunkEndLine)
+        assertTrue(chunk.content.startsWith("Line 501:"))
+
+        // Tab preview replacement + close tab
+        val t1 = EditorTabState("a.kt", fakeNode("a.kt"), isPreview = true, readResult = FileReadResult(fakeNode("a.kt")))
+        val t2 = EditorTabState("b.kt", fakeNode("b.kt"), isPreview = true, readResult = FileReadResult(fakeNode("b.kt")))
+        val t3 = EditorTabState("c.kt", fakeNode("c.kt"), isPreview = false, readResult = FileReadResult(fakeNode("c.kt")))
+
+        val (afterPreview, active1) = EditorTabManager.openOrFocusTab(listOf(t1), t2, asPreview = true)
+        assertEquals(listOf("b.kt"), afterPreview.map { it.relativePath })
+        assertEquals("b.kt", active1)
+
+        val (afterPinned, _) = EditorTabManager.openOrFocusTab(afterPreview, t3, asPreview = false)
+        assertEquals(listOf("b.kt", "c.kt"), afterPinned.map { it.relativePath })
+        val (afterClose, nextActive) = EditorTabManager.closeTab(afterPinned, "b.kt", "b.kt")
+        assertEquals(listOf("c.kt"), afterClose.map { it.relativePath })
+        assertEquals("c.kt", nextActive)
+
+        // SHA-256 external modification detection
+        assertFalse(DiffEngine.sha256Hex("old") == DiffEngine.sha256Hex("new"))
+
+        // 1 MB file read + search benchmark
+        val oneMbText = (1..16_000).joinToString("\n") { i ->
+            "val item$i = \"sample_payload_value_${i % 97}\""
+        }
+        store.createFile("one_mb.kt", oneMbText).getOrThrow()
+        val ioAndSearchMs = measureTimeMillis {
+            val res = store.readFile("one_mb.kt", ProjectStorageOperations.DEFAULT_MAX_EDITOR_BYTES).getOrThrow()
+            val matches = ProjectSearchEngine.findAllInText(res.content, "sample_payload_value_42")
+            assertTrue(matches.matches.isNotEmpty())
+            val (line, col) = EditorTextTransforms.computeLineAndColumn(res.content, matches.matches.first().first)
+            assertTrue(line > 1 && col >= 1)
+        }
+        assertTrue("1MB read + findAll took ${ioAndSearchMs}ms", ioAndSearchMs < 2000L)
+    }
+
+    // -------------------------------------------------------------------------
+    // STAGE 4: Transforms, input processor, search/replace + ReDoS guard, outline, local history
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `editor text transforms input processor outline and local history behave accurately`() = runTest {
+        // Comment toggling across languages
+        val (ktCommented, _) = EditorTextTransforms.toggleLineComment("val x = 1\nval y = 2", 0, 12, "kt")
+        assertEquals("// val x = 1\n// val y = 2", ktCommented)
+        val (ktUncommented, _) = EditorTextTransforms.toggleLineComment(ktCommented, 0, ktCommented.length, "kt")
+        assertEquals("val x = 1\nval y = 2", ktUncommented)
+
+        val (pyCommented, _) = EditorTextTransforms.toggleLineComment("x = 1", 0, 3, "py")
+        assertEquals("# x = 1", pyCommented)
+        val (htmlCommented, _) = EditorTextTransforms.toggleLineComment("<div>hi</div>", 0, 5, "html")
+        assertEquals("<!-- <div>hi</div> -->", htmlCommented)
+
+        // Duplicate, move up/down, join, sort, wrap, word/line selection, vertical cursor move
+        val (duped, _) = EditorTextTransforms.duplicateLine("alpha\nbeta", 0, 0)
+        assertEquals("alpha\nalpha\nbeta", duped)
+
+        val (movedDown, _) = EditorTextTransforms.moveLineDown("first\nsecond", 1, 1)
+        assertEquals("second\nfirst", movedDown)
+        val (movedUp, _) = EditorTextTransforms.moveLineUp(movedDown, 7, 7)
+        assertEquals("first\nsecond", movedUp)
+
+        val (joined, _) = EditorTextTransforms.joinLines("a\n  b", 0, 5)
+        assertEquals("a b", joined)
+        val (sorted, _) = EditorTextTransforms.sortLinesAscending("zebra\napple\nMango", 0, 17)
+        assertEquals("apple\nMango\nzebra", sorted)
+
+        val (wrapped, wrappedSel) = EditorTextTransforms.wrapSelectionWith("hello world", 6, 11, "\"", "\"")
+        assertEquals("hello \"world\"", wrapped)
+        assertEquals(7..12, wrappedSel.min..wrappedSel.max)
+
+        val wordRange = EditorTextTransforms.selectWordAt("fun calculateSum(x: Int)", 6)
+        assertEquals("calculateSum", "fun calculateSum(x: Int)".substring(wordRange.min, wordRange.max))
+        val lineRange = EditorTextTransforms.selectLineAt("one\ntwo two\nthree", 6, 6)
+        assertEquals("two two", "one\ntwo two\nthree".substring(lineRange.min, lineRange.max))
+
+        val movedVert = EditorTextTransforms.moveCursorVertically("abcd\nef", 2, deltaLines = 1)
+        assertEquals(7, movedVert) // row 2, column 3 -> end of "ef" (offset 7)
+
+        val (uppered, _) = EditorTextTransforms.transformCase("hello", 0, 5, CaseTransformMode.UPPER)
+        assertEquals("HELLO", uppered)
+
+        // Matching brackets
+        val match = EditorTextTransforms.findMatchingBracketIndices("fn(a, (b))", 2)
+        assertEquals(2 to 9, match)
+
+        // Input processor: auto-indent & bracket auto-close & backspace pair deletion
+        val (autoIndented, aiCursor) = EditorInputProcessor.processTextEdit(
+            prevText = "if (ok) {",
+            prevCursor = 9,
+            nextText = "if (ok) {\n",
+            nextCursor = 10,
+            autoCloseBrackets = true,
+            tabSize = 4,
+            insertSpaces = true
+        )
+        assertEquals("if (ok) {\n    ", autoIndented)
+        assertEquals(14, aiCursor)
+
+        val (closedPair, pairCursor) = EditorInputProcessor.processTextEdit(
+            prevText = "fn",
+            prevCursor = 2,
+            nextText = "fn(",
+            nextCursor = 3,
+            autoCloseBrackets = true,
+            tabSize = 4,
+            insertSpaces = true
+        )
+        assertEquals("fn()", closedPair)
+        assertEquals(3, pairCursor)
+
+        val (deletedPair, delCursor) = EditorInputProcessor.processTextEdit(
+            prevText = "fn()",
+            prevCursor = 3,
+            nextText = "fn)",
+            nextCursor = 2,
+            autoCloseBrackets = true,
+            tabSize = 4,
+            insertSpaces = true
+        )
+        assertEquals("fn", deletedPair)
+        assertEquals(2, delCursor)
+
+        // JSON pretty/compact formatting
+        val pretty = EditorTabManager.formatJsonContent("""{"b":1,"a":2}""", pretty = true).getOrThrow()
+        assertTrue(pretty.contains("\n  "))
+
+        // Code outline parser
+        val ktOutline = CodeOutlineParser.parse(
+            """
+            class Repo {
+                fun loadData() {}
+            }
+            """.trimIndent(),
+            "kt"
+        )
+        assertEquals(listOf("Repo", "loadData()"), ktOutline.map { it.name })
+
+        val mdOutline = CodeOutlineParser.parse("# Intro\n```\n# Ignored\n```\n## Usage", "md")
+        assertEquals(listOf("Intro", "Usage"), mdOutline.map { it.name })
+
+        // Local history saves and deduplicates identical content
+        val historyDir = tempFolder.newFolder(".history")
+        val history = LocalHistoryManager(historyDir, maxSnapshotsPerFile = 5)
+        history.saveSnapshotBeforeWrite("p1", "src/Main.kt", "v1")
+        history.saveSnapshotBeforeWrite("p1", "src/Main.kt", "v1") // deduplicated
+        history.saveSnapshotBeforeWrite("p1", "src/Main.kt", "v2")
+        val snaps = history.listSnapshots("p1", "src/Main.kt")
+        assertEquals(2, snaps.size)
+        assertEquals("v2", history.loadSnapshotContent(snaps.first()))
+    }
+
+    @Test
+    fun `search engine handles whole word regex replace error reporting and ReDoS guard`() = runTest {
+        val sample = "val foo = 1\nval fooBar = 2\nval FOO = 3"
+        val whole = ProjectSearchEngine.findAllInText(
+            text = sample,
+            query = "foo",
+            matchCase = false,
+            wholeWord = true,
+            isRegex = false
+        )
+        assertEquals(2, whole.matches.size)
+
+        val (replaced, count) = ProjectSearchEngine.replaceAllInText(
+            text = sample,
+            query = "foo",
+            replacement = "baz",
+            matchCase = true,
+            wholeWord = true
+        ).getOrThrow()
+        assertEquals(1, count)
+        assertTrue(replaced.contains("val baz = 1"))
+        assertTrue(replaced.contains("val fooBar = 2"))
+
+        // Invalid regex returns structured error
+        val invalid = ProjectSearchEngine.findAllInText(sample, "(unclosed", isRegex = true)
+        assertNotNull(invalid.error)
+
+        // Oversized regex pattern rejected
+        val tooLong = ProjectSearchEngine.findAllInText(
+            sample,
+            "a".repeat(ProjectSearchEngine.MAX_REGEX_PATTERN_LENGTH + 1),
+            isRegex = true
+        )
+        assertNotNull(tooLong.error)
+
+        // Catastrophic backtracking regex times out safely instead of hanging
+        val evilInput = "a".repeat(35) + "x"
+        val evilResult = ProjectSearchEngine.findAllInText(
+            text = evilInput,
+            query = "^(?:.*a){10}$",
+            isRegex = true,
+            timeoutMs = 50L
+        )
+        assertTrue(evilResult.matches.isEmpty())
+        assertNotNull(evilResult.error)
+    }
+
+    // -------------------------------------------------------------------------
+    // STAGE 5: Editor <-> Chat Bridge & Chat Tool Diff Preview Helpers
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `editor chat bridge formats line references and diff preview helper filters hunks`() {
+        val explainDraft = EditorChatBridge.formatAskAtonDraft(
+            actionLabel = "Explain",
+            relativePath = "/src/Main.kt",
+            selectedCode = "  fun greet() = println(\"hi\")  ",
+            startLine = 12,
+            endLine = 14
+        )
+        assertTrue(explainDraft.startsWith("Explain: @src/Main.kt L12-14"))
+        assertTrue(explainDraft.contains("```\nfun greet() = println(\"hi\")\n```"))
+
+        val diffText = """
+            Updated src/Main.kt
+            --- a/src/Main.kt
+            +++ b/src/Main.kt
+            @@ -1,2 +1,2 @@
+            -val a = 1
+            +val a = 2
+        """.trimIndent()
+        val preview = extractDiffPreviewLines(diffText, maxLines = 10)
+        assertEquals(
+            listOf("@@ -1,2 +1,2 @@", "-val a = 1", "+val a = 2"),
+            preview
+        )
+    }
+}

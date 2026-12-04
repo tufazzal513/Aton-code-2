@@ -546,6 +546,8 @@ class AgentRunManager(
                     "replace_text", "insert_text", "delete_file", "rename_file"
                 )
                 val isCommandTool = event.execution.toolName in setOf(
+                    "terminal_run_command", "run_command",
+                    "termux_run", "termux_update_packages",
                     "run_terminal_command", "run_shell_command", "termux_run_command", "github_pull_sync"
                 )
                 if (isOk && (isMutating || isCommandTool)) {

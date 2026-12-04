@@ -499,6 +499,7 @@ class ProjectBrowserViewModel(
     private var tabPersistJob: Job? = null
     private var findInFilesJob: Job? = null
     private var pendingConflictDeferred: CompletableDeferred<ConflictResolution>? = null
+    private var pendingNavigationOpenTarget: Pair<String, Int?>? = null
 
     private val localHistoryManager: LocalHistoryManager by lazy {
         LocalHistoryManager(java.io.File(fileManager.getAppCacheDir(), "local_history"))
@@ -551,6 +552,10 @@ class ProjectBrowserViewModel(
             }
             loadProjectAndTree(initialProjectId)
             restoreSavedTabs(initialProjectId, prefs?.projectEditorTabsByProject?.get(initialProjectId))
+            pendingNavigationOpenTarget?.let { (relPath, lineNumber) ->
+                pendingNavigationOpenTarget = null
+                openFileAtLine(relPath, lineNumber ?: 1)
+            }
         }
         viewModelScope.launch {
             repository.agentRunManager.workspaceMutationEvents.collect { evt ->
@@ -1690,6 +1695,17 @@ class ProjectBrowserViewModel(
         _uiState.update { it.copy(requestedLineJump = null) }
     }
 
+    fun requestOpenFromNavigation(relativePath: String, lineNumber: Int? = null) {
+        val clean = relativePath.trim().trimStart('/')
+        if (clean.isEmpty()) return
+        val state = _uiState.value
+        if (state.project != null && !state.isLoading) {
+            openFileAtLine(clean, lineNumber ?: 1)
+        } else {
+            pendingNavigationOpenTarget = clean to lineNumber
+        }
+    }
+
     fun openFileAtLine(relativePath: String, lineNumber: Int) {
         viewModelScope.launch {
             val existing = _uiState.value.openTabs.firstOrNull { it.relativePath == relativePath }
@@ -2430,6 +2446,44 @@ class ProjectBrowserViewModel(
         }
     }
 
+    fun askAtonWithEditorAction(
+        actionLabel: String?,
+        relativePath: String,
+        selectedCode: String,
+        startLine: Int,
+        endLine: Int,
+        onOpenSession: (String) -> Unit
+    ) {
+        val proj = _uiState.value.project ?: return
+        val draft = EditorChatBridge.formatAskAtonDraft(
+            actionLabel = actionLabel,
+            relativePath = relativePath,
+            selectedCode = selectedCode,
+            startLine = startLine,
+            endLine = endLine
+        )
+        viewModelScope.launch {
+            val existingSession = _uiState.value.projectSessions.firstOrNull()
+            val sessionId = if (existingSession != null) {
+                existingSession.id
+            } else {
+                repository.touchProject(proj.id)
+                val prefs = preferencesRepository?.preferencesFlow?.first()
+                val providerId = prefs?.defaultProviderId?.ifBlank { "anthropic" } ?: "anthropic"
+                val modelId = prefs?.defaultModelId.orEmpty()
+                repository.createSession(
+                    title = proj.name,
+                    project = proj,
+                    providerId = providerId,
+                    modelId = modelId,
+                    agentMode = AgentMode.BUILD
+                ).id
+            }
+            repository.queueComposerDraft(sessionId, draft)
+            onOpenSession(sessionId)
+        }
+    }
+
     fun exportEntriesZip(
         relativePaths: List<String>,
         outputStream: java.io.OutputStream,
@@ -2584,4 +2638,27 @@ class ProjectBrowserViewModel(
             return ProjectBrowserViewModel(projectId, repository, fileManager, preferencesRepository) as T
         }
     }
+}
+
+object EditorChatBridge {
+    fun formatAskAtonDraft(
+        actionLabel: String?,
+        relativePath: String,
+        selectedCode: String,
+        startLine: Int,
+        endLine: Int
+    ): String = buildString {
+        actionLabel?.takeIf { it.isNotBlank() }?.let {
+            append(it.trim()).append(": ")
+        }
+        append("@").append(relativePath.trim().trimStart('/'))
+        if (startLine > 0) {
+            val safeEnd = endLine.coerceAtLeast(startLine)
+            append(" L").append(startLine).append("-").append(safeEnd)
+        }
+        val snippet = selectedCode.trim()
+        if (snippet.isNotEmpty()) {
+            append("\n```\n").append(snippet).append("\n```")
+        }
+    }.trim()
 }

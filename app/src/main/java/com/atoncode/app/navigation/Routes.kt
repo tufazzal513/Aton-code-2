@@ -15,7 +15,11 @@ data object SettingsRoute
 data class SessionDetailRoute(val sessionId: String)
 
 @Serializable
-data class ProjectBrowserRoute(val projectId: String)
+data class ProjectBrowserRoute(
+    val projectId: String,
+    val initialFilePath: String? = null,
+    val initialLine: Int? = null
+)
 
 @Serializable
 data object ImportProjectRoute

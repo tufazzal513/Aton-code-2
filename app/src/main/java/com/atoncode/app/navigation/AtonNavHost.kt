@@ -431,6 +431,15 @@ fun AtonNavHost(
                             onOpenProjectFiles = { projectId ->
                                 navController.navigate(ProjectBrowserRoute(projectId))
                             },
+                            onOpenProjectFileInEditor = { projectId, relPath, lineNumber ->
+                                navController.navigate(
+                                    ProjectBrowserRoute(
+                                        projectId = projectId,
+                                        initialFilePath = relPath,
+                                        initialLine = lineNumber
+                                    )
+                                )
+                            },
                             onOpenInTermux = { cmd, cwd ->
                                 openInTermux(command = cmd, workingDirectory = cwd)
                             }
@@ -447,6 +456,15 @@ fun AtonNavHost(
                                 container.preferencesRepository
                             )
                         )
+                        androidx.compose.runtime.LaunchedEffect(
+                            route.projectId,
+                            route.initialFilePath,
+                            route.initialLine
+                        ) {
+                            route.initialFilePath?.let { relPath ->
+                                vm.requestOpenFromNavigation(relPath, route.initialLine)
+                            }
+                        }
                         ProjectBrowserScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },

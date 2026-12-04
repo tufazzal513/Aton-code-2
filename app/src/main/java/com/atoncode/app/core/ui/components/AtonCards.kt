@@ -180,11 +180,12 @@ fun TintedIconTile(
     modifier: Modifier = Modifier,
     size: Dp = 34.dp,
     iconSize: Dp = 18.dp,
+    cornerRadius: Dp = 10.dp,
     contentDescription: String? = null
 ) {
     val (container, iconColor) = resolveTileTintColors(tint)
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = container,
         modifier = modifier.size(size)
     ) {
@@ -206,10 +207,11 @@ fun TintedIconTile(
     modifier: Modifier = Modifier,
     size: Dp = 34.dp,
     iconSize: Dp = 18.dp,
+    cornerRadius: Dp = 10.dp,
     contentDescription: String? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = iconTint.copy(alpha = 0.14f),
         modifier = modifier.size(size)
     ) {

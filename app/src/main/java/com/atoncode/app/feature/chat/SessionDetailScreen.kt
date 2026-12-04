@@ -141,6 +141,9 @@ fun SessionDetailScreen(
     onOpenModels: (String) -> Unit,
     onOpenSettings: () -> Unit = onOpenProviders,
     onOpenProjectFiles: (String) -> Unit = {},
+    onOpenProjectFileInEditor: (projectId: String, relativePath: String, lineNumber: Int?) -> Unit = { pid, _, _ ->
+        onOpenProjectFiles(pid)
+    },
     onOpenInTermux: (command: String, workingDirectory: String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -152,6 +155,9 @@ fun SessionDetailScreen(
     val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle()
     val isRefreshingModels by viewModel.isRefreshingModels.collectAsStateWithLifecycle()
     val session = uiState.session
+    val openFileInEditorForSession: ((String, Int?) -> Unit)? = session?.projectId
+        ?.takeIf { it.isNotBlank() }
+        ?.let { pid -> { relPath, line -> onOpenProjectFileInEditor(pid, relPath, line) } }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val atonColors = LocalAtonColors.current
@@ -862,6 +868,7 @@ fun SessionDetailScreen(
                                 onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
                                 onOpenInTermux = onOpenInTermux,
                                 onRerunTermuxCommand = viewModel::rerunTermuxCommand,
+                                onOpenFileInEditor = openFileInEditorForSession,
                                 onCopied = { feedback -> viewModel.postFeedback(feedback) },
                                 onRetry = if (!uiState.isStreaming && msg.role == "assistant") {
                                     { viewModel.retryMessage(msg.id) }
@@ -921,6 +928,7 @@ fun SessionDetailScreen(
                                     onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
                                     onOpenInTermux = onOpenInTermux,
                                     onRerunTermuxCommand = viewModel::rerunTermuxCommand,
+                                    onOpenFileInEditor = openFileInEditorForSession,
                                     onCopied = { feedback -> viewModel.postFeedback(feedback) }
                                 )
                             }

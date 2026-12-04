@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -34,12 +35,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FindReplace
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
@@ -53,6 +56,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,14 +74,17 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -93,8 +100,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,7 +111,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.LoadingIndicator
@@ -116,10 +127,13 @@ import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileNode
+import com.atoncode.app.domain.model.FileSizeMode
 import com.atoncode.app.domain.model.FileSortOrder
+import com.atoncode.app.feature.editor.CodeDiffDialog
 import com.atoncode.app.feature.editor.CodeEditorPane
 import com.atoncode.app.feature.editor.FilePreviewPane
 import kotlinx.coroutines.launch
+import java.net.URLConnection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,22 +148,34 @@ fun ProjectBrowserScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val treeListState = rememberLazyListState()
-    var showCreateFileDialog by remember { mutableStateOf(false) }
-    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    val drawerTreeListState = rememberLazyListState()
+    var contextSheetTarget by remember { mutableStateOf<FileNode?>(null) }
+    var createFileDialogState by remember { mutableStateOf<Pair<String, NewFileTemplate>?>(null) }
+    var createFolderParentDir by remember { mutableStateOf<String?>(null) }
     var showProjectSwitcher by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showDiscardDialog by remember { mutableStateOf(false) }
     var showDeleteProjectDialog by remember { mutableStateOf(false) }
     var deleteWithFiles by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
-    var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
-    var quickActionTarget by remember { mutableStateOf<FileNode?>(null) }
+    var deleteTargets by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    var moveSourcePaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var exportBatchZipPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showOutlineSheet by remember { mutableStateOf(false) }
+    var showLocalHistorySheet by remember { mutableStateOf(false) }
+    var showSearchEverywhereDialog by remember { mutableStateOf(false) }
+    var findInFilesReplaceMode by remember { mutableStateOf<Boolean?>(null) }
     var treeWidthDp by remember { mutableFloatStateOf(290f) }
+
+    fun copyToClipboard(label: String, text: String) {
+        clipboardManager.setText(AnnotatedString(text))
+        viewModel.reportStatus("Copied $label")
+    }
 
     fun openNodeExternally(node: FileNode, mimeOverride: String? = null) {
         val uri = viewModel.getViewableUri(node)
@@ -187,7 +213,8 @@ fun ProjectBrowserScreen(
         val target = uiState.scrollToTreeTarget ?: return@LaunchedEffect
         val idx = uiState.treeRows.indexOfFirst { it.node?.relativePath == target.first }
         if (idx >= 0) {
-            treeListState.animateScrollToItem(idx)
+            launch { treeListState.animateScrollToItem(idx) }
+            launch { drawerTreeListState.animateScrollToItem(idx) }
         }
         viewModel.clearScrollToTreeTarget()
     }
@@ -201,6 +228,24 @@ fun ProjectBrowserScreen(
                 viewModel.exportProjectZip(out) { res ->
                     res.fold(
                         onSuccess = { count -> viewModel.reportStatus("Exported $count files to ZIP ✓") },
+                        onFailure = { err -> viewModel.reportStatus(err.message ?: "ZIP export failed") }
+                    )
+                }
+            }
+        }
+    }
+
+    val exportBatchZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val paths = exportBatchZipPaths
+        exportBatchZipPaths = emptyList()
+        if (uri != null && paths.isNotEmpty()) {
+            val out = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
+            if (out != null) {
+                viewModel.exportEntriesZip(paths, out) { res ->
+                    res.fold(
+                        onSuccess = { count -> viewModel.reportStatus("Exported $count item(s) to ZIP ✓") },
                         onFailure = { err -> viewModel.reportStatus(err.message ?: "ZIP export failed") }
                     )
                 }
@@ -222,65 +267,132 @@ fun ProjectBrowserScreen(
         }
     }
 
+    LaunchedEffect(uiState.pendingUndoAction) {
+        val action = uiState.pendingUndoAction ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = action.label,
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoLastFileAction()
+        } else {
+            viewModel.dismissUndoAction()
+        }
+    }
+
     fun handleBackPress() {
+        if (uiState.isMultiSelectMode) {
+            viewModel.exitMultiSelect()
+            return
+        }
         if (drawerState.isOpen) {
             coroutineScope.launch { drawerState.close() }
             return
         }
-        if (uiState.openFileReadResult != null) {
-            if (uiState.isEditingModified) {
-                showDiscardDialog = true
-            } else {
-                viewModel.closeOpenFile()
-            }
+        val currentTab = uiState.activeTab
+        if (currentTab != null) {
+            viewModel.requestCloseTab(currentTab.relativePath)
         } else if (!viewModel.navigateUp()) {
             onBack()
         }
     }
 
-    BackHandler(enabled = drawerState.isOpen || uiState.openFileReadResult != null || uiState.currentPath.isNotEmpty()) {
+    BackHandler(
+        enabled = uiState.isMultiSelectMode ||
+            drawerState.isOpen ||
+            uiState.activeTab != null ||
+            uiState.currentPath.isNotEmpty()
+    ) {
         handleBackPress()
     }
 
     val openReadResult = uiState.openFileReadResult
+    val activeTab = uiState.activeTab
 
     @Composable
-    fun RenderProjectTree(onFileOpened: () -> Unit = {}) {
-        ProjectToolWindowPanel(
-            projectName = uiState.project?.name ?: "Project",
-            treeRows = uiState.treeRows,
-            recentFiles = uiState.recentFiles,
-            viewMode = uiState.treeViewMode,
-            sortOrder = uiState.sortOrder,
-            showHidden = uiState.showHiddenFiles,
-            showDetails = uiState.showTreeDetails,
-            isLoading = uiState.isLoading,
-            isRefreshing = uiState.isRefreshingTree,
-            isPermissionRevoked = uiState.isPermissionRevoked,
-            errorMessage = uiState.errorMessage,
-            activeFilePath = openReadResult?.node?.relativePath,
-            selectedPaths = emptySet(),
-            isMultiSelectMode = false,
-            listState = treeListState,
-            onChangeViewMode = viewModel::changeTreeViewMode,
-            onChangeSortOrder = viewModel::changeSortOrder,
-            onToggleShowHidden = viewModel::toggleShowHiddenFiles,
-            onToggleShowDetails = viewModel::toggleShowTreeDetails,
-            onLocateOpenedFile = viewModel::locateOpenedFile,
-            onExpandAll = viewModel::expandAllLoadedFolders,
-            onCollapseAll = viewModel::collapseAllFolders,
-            onRefresh = viewModel::refresh,
-            onRegrantPermission = { regrantLauncher.launch(null) },
-            onToggleFolder = viewModel::toggleFolderExpanded,
-            onOpenFile = { node ->
-                viewModel.openFile(node)
-                onFileOpened()
-            },
-            onNodeLongPress = { node -> quickActionTarget = node },
-            onNodeMenuClick = { node -> quickActionTarget = node },
-            onToggleSelectNode = {},
-            onShowMoreInFolder = viewModel::showMoreInFolder
-        )
+    fun RenderProjectTree(
+        listState: LazyListState = treeListState,
+        onFileOpened: () -> Unit = {}
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (uiState.isMultiSelectMode) {
+                MultiSelectToolbarBar(
+                    selectedCount = uiState.selectedPaths.size,
+                    hasClipboard = uiState.clipboardPaths.isNotEmpty(),
+                    clipboardCount = uiState.clipboardPaths.size,
+                    onSelectAll = viewModel::selectAllVisibleNodes,
+                    onCut = { viewModel.setClipboard(uiState.selectedPaths.toList(), isCut = true) },
+                    onCopy = { viewModel.setClipboard(uiState.selectedPaths.toList(), isCut = false) },
+                    onPaste = { viewModel.pasteClipboardInto(uiState.currentPath) },
+                    onMove = {
+                        moveSourcePaths = uiState.selectedPaths.toList()
+                        viewModel.loadFoldersForMove()
+                    },
+                    onShare = {
+                        val nodes = viewModel.selectedFileNodes()
+                        viewModel.prepareShareNodes(nodes) { shareIntent ->
+                            context.startActivity(Intent.createChooser(shareIntent, "Share ${nodes.size} item(s)"))
+                        }
+                    },
+                    onExportZip = {
+                        val paths = uiState.selectedPaths.toList()
+                        if (paths.isNotEmpty()) {
+                            exportBatchZipPaths = paths
+                            exportBatchZipLauncher.launch("${uiState.project?.name ?: "selection"}-items.zip")
+                        }
+                    },
+                    onDelete = {
+                        val nodes = viewModel.selectedFileNodes()
+                        if (nodes.isNotEmpty()) {
+                            viewModel.prepareDeleteCounts(nodes)
+                            deleteTargets = nodes
+                        }
+                    },
+                    onExitMultiSelect = viewModel::exitMultiSelect
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                ProjectToolWindowPanel(
+                    projectName = uiState.project?.name ?: "Project",
+                    treeRows = uiState.treeRows,
+                    recentFiles = uiState.recentFiles,
+                    viewMode = uiState.treeViewMode,
+                    sortOrder = uiState.sortOrder,
+                    showHidden = uiState.showHiddenFiles,
+                    showDetails = uiState.showTreeDetails,
+                    isLoading = uiState.isLoading,
+                    isRefreshing = uiState.isRefreshingTree,
+                    isPermissionRevoked = uiState.isPermissionRevoked,
+                    errorMessage = uiState.errorMessage,
+                    activeFilePath = openReadResult?.node?.relativePath,
+                    selectedPaths = uiState.selectedPaths,
+                    isMultiSelectMode = uiState.isMultiSelectMode,
+                    listState = listState,
+                    onChangeViewMode = viewModel::changeTreeViewMode,
+                    onChangeSortOrder = viewModel::changeSortOrder,
+                    onToggleShowHidden = viewModel::toggleShowHiddenFiles,
+                    onToggleShowDetails = viewModel::toggleShowTreeDetails,
+                    onLocateOpenedFile = viewModel::locateOpenedFile,
+                    onExpandAll = viewModel::expandAllLoadedFolders,
+                    onCollapseAll = viewModel::collapseAllFolders,
+                    onRefresh = viewModel::refresh,
+                    onRegrantPermission = { regrantLauncher.launch(null) },
+                    onToggleFolder = viewModel::toggleFolderExpanded,
+                    onOpenFile = { node ->
+                        viewModel.openFile(node)
+                        onFileOpened()
+                    },
+                    onNodeLongPress = { node -> viewModel.enterMultiSelect(node) },
+                    onNodeMenuClick = { node ->
+                        viewModel.preloadSiblingNames(node.relativePath.substringBeforeLast('/', ""))
+                        contextSheetTarget = node
+                    },
+                    onToggleSelectNode = viewModel::toggleSelectNode,
+                    onShowMoreInFolder = viewModel::showMoreInFolder
+                )
+            }
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -402,95 +514,137 @@ fun ProjectBrowserScreen(
                         ) {
                             Icon(Icons.Rounded.Close, contentDescription = "Close tab")
                         }
-                    } else {
-                        Box {
-                            IconButton(
-                                onClick = { showOverflowMenu = true },
-                                modifier = Modifier.testTag("explorer_overflow_button")
-                            ) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "More project actions")
-                            }
-                            DropdownMenu(
-                                expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
-                            ) {
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("explorer_overflow_button")
+                        ) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More project actions")
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Go to file / Search everywhere") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.refreshSearchEverywhere()
+                                    showSearchEverywhereDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Find in files") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    findInFilesReplaceMode = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Replace in files") },
+                                leadingIcon = { Icon(Icons.Rounded.FindReplace, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    findInFilesReplaceMode = true
+                                }
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("New file") },
+                                leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.preloadSiblingNames(uiState.currentPath)
+                                    createFileDialogState = uiState.currentPath to NewFileTemplate.EMPTY
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("New folder") },
+                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.preloadSiblingNames(uiState.currentPath)
+                                    createFolderParentDir = uiState.currentPath
+                                }
+                            )
+                            if (activeTab == null) {
                                 DropdownMenuItem(
-                                    text = { Text("New file") },
-                                    leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showCreateFileDialog = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("New folder") },
-                                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showCreateFolderDialog = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (uiState.isSearchMode) "Close search" else "Search files") },
+                                    text = { Text(if (uiState.isSearchMode) "Close tree filter" else "Filter tree by name") },
                                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                     onClick = {
                                         showOverflowMenu = false
                                         viewModel.setSearchMode(!uiState.isSearchMode)
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Sort (${uiState.sortOrder.label})") },
-                                    leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showSortMenu = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Refresh") },
-                                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        viewModel.refresh()
-                                    }
-                                )
-                                uiState.project?.let { proj ->
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = { Text("Project information") },
-                                        leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            onOpenProjectInfo(proj.id)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Export ZIP archive") },
-                                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            exportZipLauncher.launch("${proj.name}.zip")
-                                        }
-                                    )
-                                }
                             }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
-                            ) {
-                                FileSortOrder.entries.forEach { order ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (uiState.sortOrder == order) "✓ ${order.label}" else order.label
-                                            )
-                                        },
-                                        onClick = {
-                                            showSortMenu = false
-                                            viewModel.changeSortOrder(order)
-                                        }
+                            DropdownMenuItem(
+                                text = { Text(if (uiState.showHiddenFiles) "Hide ignored files" else "Show ignored files") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (uiState.showHiddenFiles) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = null
                                     )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.toggleShowHiddenFiles()
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sort (${uiState.sortOrder.label})") },
+                                leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showSortMenu = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Reload from disk") },
+                                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.refresh()
+                                }
+                            )
+                            uiState.project?.let { proj ->
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Project information") },
+                                    leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenProjectInfo(proj.id)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Export ZIP archive") },
+                                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        exportZipLauncher.launch("${proj.name}.zip")
+                                    }
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            FileSortOrder.entries.forEach { order ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (uiState.sortOrder == order) "✓ ${order.label}" else order.label
+                                        )
+                                    },
+                                    onClick = {
+                                        showSortMenu = false
+                                        viewModel.changeSortOrder(order)
+                                    }
+                                )
                             }
                         }
                     }
@@ -709,6 +863,16 @@ fun ProjectBrowserScreen(
                                         onToggleEncodingBom = viewModel::toggleActiveTabBom,
                                         onToggleLineEnding = viewModel::toggleActiveTabLineEnding,
                                         onToggleIndentStyle = viewModel::toggleIndentStyle,
+                                        onAskAtonSelection = { actionLabel, selectedCode, startLine, endLine ->
+                                            viewModel.askAtonWithEditorAction(
+                                                actionLabel = actionLabel,
+                                                relativePath = activeTab.relativePath,
+                                                selectedCode = selectedCode,
+                                                startLine = startLine,
+                                                endLine = endLine,
+                                                onOpenSession = onOpenSession
+                                            )
+                                        },
                                         onCursorOrScrollChange = viewModel::updateActiveTabCursorAndScroll
                                     )
                                 }
@@ -816,8 +980,14 @@ fun ProjectBrowserScreen(
                                                             }
                                                         }
                                                     } else null,
-                                                    onRename = { renameTarget = node },
-                                                    onDelete = { deleteTarget = node }
+                                                    onRename = {
+                                                        viewModel.preloadSiblingNames(node.relativePath.substringBeforeLast('/', ""))
+                                                        renameTarget = node
+                                                    },
+                                                    onDelete = {
+                                                        viewModel.prepareDeleteCounts(listOf(node))
+                                                        deleteTargets = listOf(node)
+                                                    }
                                                 )
                                             }
                                         }
@@ -1005,6 +1175,7 @@ fun ProjectBrowserScreen(
         }
         }
         }
+        }
 
         if (isWideScreen) {
             mainScaffold()
@@ -1017,6 +1188,7 @@ fun ProjectBrowserScreen(
                         modifier = Modifier.width(308.dp)
                     ) {
                         RenderProjectTree(
+                            listState = drawerTreeListState,
                             onFileOpened = {
                                 coroutineScope.launch { drawerState.close() }
                             }
@@ -1028,127 +1200,164 @@ fun ProjectBrowserScreen(
         }
     }
 
-    quickActionTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { quickActionTarget = null },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(target.name, style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = target.relativePath,
-                        style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (!target.isDirectory) {
-                        TextButton(
-                            onClick = {
-                                quickActionTarget = null
-                                viewModel.prepareShareFile(target) { shareIntent ->
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share ${target.name}"))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Share", modifier = Modifier.weight(1f))
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            quickActionTarget = null
-                            renameTarget = target
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Rename", modifier = Modifier.weight(1f))
-                    }
-                    TextButton(
-                        onClick = {
-                            quickActionTarget = null
-                            deleteTarget = target
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Delete", color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                    }
+    contextSheetTarget?.let { target ->
+        val targetParentDir = if (target.isDirectory) target.relativePath else target.relativePath.substringBeforeLast('/', "")
+        val parentOfTarget = target.relativePath.substringBeforeLast('/', "")
+        EntryContextBottomSheet(
+            target = target,
+            hasClipboard = uiState.clipboardPaths.isNotEmpty(),
+            clipboardIsCut = uiState.clipboardIsCut,
+            clipboardCount = uiState.clipboardPaths.size,
+            onDismiss = { contextSheetTarget = null },
+            onNewFile = {
+                viewModel.preloadSiblingNames(targetParentDir)
+                createFileDialogState = targetParentDir to NewFileTemplate.EMPTY
+            },
+            onNewFolder = {
+                viewModel.preloadSiblingNames(targetParentDir)
+                createFolderParentDir = targetParentDir
+            },
+            onNewFromTemplate = { tmpl ->
+                viewModel.preloadSiblingNames(targetParentDir)
+                createFileDialogState = targetParentDir to tmpl
+            },
+            onCut = { viewModel.setClipboard(listOf(target.relativePath), isCut = true) },
+            onCopy = { viewModel.setClipboard(listOf(target.relativePath), isCut = false) },
+            onPasteHere = { viewModel.pasteClipboardInto(targetParentDir) },
+            onDuplicate = { viewModel.duplicateNode(target) },
+            onRename = {
+                viewModel.preloadSiblingNames(parentOfTarget)
+                renameTarget = target
+            },
+            onMoveTo = {
+                moveSourcePaths = listOf(target.relativePath)
+                viewModel.loadFoldersForMove()
+            },
+            onDelete = {
+                viewModel.prepareDeleteCounts(listOf(target))
+                deleteTargets = listOf(target)
+            },
+            onCopyAbsolutePath = {
+                copyToClipboard("absolute path", viewModel.resolveAbsolutePath(target.relativePath))
+            },
+            onCopyRelativePath = {
+                copyToClipboard("relative path", target.relativePath)
+            },
+            onShare = {
+                viewModel.prepareShareNodes(listOf(target)) { shareIntent ->
+                    context.startActivity(Intent.createChooser(shareIntent, "Share ${target.name}"))
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { quickActionTarget = null }) { Text("Close") }
+            onOpenInTermux = {
+                viewModel.openDirectoryInTermux(target, onOpenInTermux)
+            },
+            onExportZip = {
+                exportBatchZipPaths = listOf(target.relativePath)
+                exportBatchZipLauncher.launch("${target.name}.zip")
+            },
+            onRevealInFilesApp = {
+                viewModel.revealInSystemFiles(target)
+            },
+            onShowProperties = {
+                viewModel.inspectNodeProperties(target)
+            },
+            onAskAton = {
+                viewModel.askAtonAboutPaths(listOf(target.relativePath), onOpenSession = onOpenSession)
+            },
+            onStartMultiSelect = {
+                viewModel.enterMultiSelect(target)
             }
         )
     }
 
-    if (showCreateFileDialog) {
-        NameInputDialog(
-            title = "Create File",
-            label = "File name (e.g. Main.kt)",
-            initial = "",
-            onDismiss = { showCreateFileDialog = false },
-            onConfirm = {
-                viewModel.createFile(it)
-                showCreateFileDialog = false
+    createFileDialogState?.let { (parentDir, initialTemplate) ->
+        CreateFileWithTemplateDialog(
+            initialTemplate = initialTemplate,
+            targetDirLabel = parentDir.ifBlank { uiState.project?.name ?: "root" },
+            existingSiblingNames = viewModel.getSiblingNames(parentDir),
+            onDismiss = { createFileDialogState = null },
+            onCreate = { fileName, template ->
+                viewModel.createFileInDir(parentDir, fileName, template)
+                createFileDialogState = null
             }
         )
     }
 
-    if (showCreateFolderDialog) {
-        NameInputDialog(
+    createFolderParentDir?.let { parentDir ->
+        ValidatedEntryNameDialog(
             title = "Create Folder",
             label = "Folder name",
-            initial = "",
-            onDismiss = { showCreateFolderDialog = false },
-            onConfirm = {
-                viewModel.createFolder(it)
-                showCreateFolderDialog = false
+            initialValue = "",
+            existingSiblingNames = viewModel.getSiblingNames(parentDir),
+            targetDirLabel = parentDir.ifBlank { uiState.project?.name ?: "root" },
+            onDismiss = { createFolderParentDir = null },
+            onConfirm = { folderName ->
+                viewModel.createFolderInDir(parentDir, folderName)
+                createFolderParentDir = null
             }
         )
     }
 
     renameTarget?.let { target ->
-        NameInputDialog(
+        val parentDir = target.relativePath.substringBeforeLast('/', "")
+        ValidatedEntryNameDialog(
             title = "Rename Entry",
             label = "New name",
-            initial = target.name,
+            initialValue = target.name,
+            existingSiblingNames = viewModel.getSiblingNames(parentDir),
+            currentName = target.name,
             onDismiss = { renameTarget = null },
-            onConfirm = {
-                viewModel.renameNode(target, it)
+            onConfirm = { newName ->
+                viewModel.renameNode(target, newName)
                 renameTarget = null
             }
         )
     }
 
-    deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Delete '${target.name}'?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("This permanently deletes '${target.relativePath}' from device storage.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteNode(target)
-                        deleteTarget = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+    if (deleteTargets.isNotEmpty()) {
+        DeleteItemsConfirmDialog(
+            targets = deleteTargets,
+            folderItemCounts = uiState.folderItemCountsForDelete,
+            onDismiss = { deleteTargets = emptyList() },
+            onConfirm = {
+                viewModel.deleteEntriesWithUndo(deleteTargets)
+                deleteTargets = emptyList()
             }
+        )
+    }
+
+    if (moveSourcePaths.isNotEmpty()) {
+        MoveToFolderDialog(
+            projectName = uiState.project?.name ?: "Project",
+            allFolderPaths = uiState.availableMoveFolders,
+            disallowedSourcePaths = moveSourcePaths.toSet(),
+            onDismiss = { moveSourcePaths = emptyList() },
+            onSelectDestination = { dest ->
+                viewModel.moveEntriesTo(moveSourcePaths, dest)
+                moveSourcePaths = emptyList()
+            }
+        )
+    }
+
+    uiState.pendingConflictDestName?.let { destName ->
+        ConflictResolutionDialog(
+            destName = destName,
+            onResolve = viewModel::resolvePasteConflict
+        )
+    }
+
+    uiState.propertiesSummary?.let { summary ->
+        EntryPropertiesDialog(
+            summary = summary,
+            onDismiss = viewModel::dismissProperties
+        )
+    }
+
+    if (uiState.batchProgressTitle != null && uiState.batchProgress != null) {
+        BatchFileOpProgressDialog(
+            title = uiState.batchProgressTitle.orEmpty(),
+            progress = uiState.batchProgress!!,
+            onCancel = viewModel::cancelBatchOperation
         )
     }
 
@@ -1374,7 +1583,10 @@ private fun FileEntryRow(
                 )
             }
             Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
                     Icon(
                         Icons.Rounded.MoreVert,
                         contentDescription = "File options",
@@ -1413,39 +1625,4 @@ private fun FileEntryRow(
             }
         }
     }
-}
-
-@Composable
-private fun NameInputDialog(
-    title: String,
-    label: String,
-    initial: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    var value by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(label) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(value.trim()) },
-                enabled = value.isNotBlank(),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Confirm") }
-        }
-    )
 }

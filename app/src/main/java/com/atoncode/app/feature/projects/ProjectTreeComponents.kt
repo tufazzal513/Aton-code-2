@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -183,11 +184,12 @@ fun ProjectToolWindowPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box {
+            Box(modifier = Modifier.weight(1f, fill = false)) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { showViewMenu = true }
+                        .minimumInteractiveComponentSize()
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                         .testTag("project_tree_view_mode_button"),
                     verticalAlignment = Alignment.CenterVertically
@@ -203,7 +205,8 @@ fun ProjectToolWindowPanel(
                         text = viewMode.label,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
@@ -237,7 +240,7 @@ fun ProjectToolWindowPanel(
                     onClick = onLocateOpenedFile,
                     enabled = activeFilePath != null && viewMode == ProjectTreeViewMode.PROJECT,
                     modifier = Modifier
-                        .size(38.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("tree_locate_opened_file")
                 ) {
                     Icon(
@@ -250,7 +253,7 @@ fun ProjectToolWindowPanel(
                     IconButton(
                         onClick = onExpandAll,
                         modifier = Modifier
-                            .size(38.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("tree_expand_all")
                     ) {
                         Icon(
@@ -262,7 +265,7 @@ fun ProjectToolWindowPanel(
                     IconButton(
                         onClick = onCollapseAll,
                         modifier = Modifier
-                            .size(38.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("tree_collapse_all")
                     ) {
                         Icon(
@@ -276,7 +279,7 @@ fun ProjectToolWindowPanel(
                     IconButton(
                         onClick = { showOptionsMenu = true },
                         modifier = Modifier
-                            .size(38.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("tree_options_button")
                     ) {
                         Icon(
@@ -651,7 +654,7 @@ private fun TreeFileRowItem(
             IconButton(
                 onClick = onMenuClick,
                 modifier = Modifier
-                    .size(34.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("tree_entry_more_${node.relativePath}")
             ) {
                 Icon(
@@ -686,19 +689,24 @@ fun EditorBreadcrumbBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = projectName.ifBlank { "project" },
-                style = AtonMonoTypography.small,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(6.dp))
                     .clickable { onRevealFolderInTree("") }
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
-            )
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = projectName.ifBlank { "project" },
+                    style = AtonMonoTypography.small,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             segments.forEachIndexed { index, segment ->
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
@@ -708,13 +716,9 @@ fun EditorBreadcrumbBar(
                 )
                 val targetPath = segments.take(index + 1).joinToString("/")
                 val isLast = index == segments.lastIndex
-                Text(
-                    text = segment,
-                    style = AtonMonoTypography.small.copy(
-                        fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal
-                    ),
-                    color = if (isLast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
                             if (isLast && onLocateCurrentFile != null) {
@@ -723,8 +727,17 @@ fun EditorBreadcrumbBar(
                                 onRevealFolderInTree(targetPath)
                             }
                         }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                )
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = segment,
+                        style = AtonMonoTypography.small.copy(
+                            fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (isLast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

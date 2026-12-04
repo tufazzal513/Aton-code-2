@@ -37,6 +37,27 @@ object ProjectSearchEngine {
     const val DEFAULT_MAX_FILE_MATCHES = 2000
     const val DEFAULT_MAX_PROJECT_FILES_SCANNED = 1500
     const val DEFAULT_MAX_PROJECT_RESULTS = 200
+    const val MAX_REGEX_PATTERN_LENGTH = 500
+    private const val REGEX_SEARCH_DEADLINE_MS = 350L
+
+    private class RegexTimeoutException : RuntimeException("Regex evaluation timed out")
+
+    private class DeadlineCharSequence(
+        private val delegate: CharSequence,
+        private val deadlineAtMs: Long
+    ) : CharSequence {
+        private var ticks = 0
+        override val length: Int get() = delegate.length
+        override fun get(index: Int): Char {
+            if ((++ticks and 0xFF) == 0 && System.currentTimeMillis() > deadlineAtMs) {
+                throw RegexTimeoutException()
+            }
+            return delegate[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            DeadlineCharSequence(delegate.subSequence(startIndex, endIndex), deadlineAtMs)
+        override fun toString(): String = delegate.toString()
+    }
 
     private fun compilePattern(
         query: String,
@@ -44,6 +65,9 @@ object ProjectSearchEngine {
         wholeWord: Boolean,
         isRegex: Boolean
     ): Result<Regex> = runCatching {
+        if (isRegex && query.length > MAX_REGEX_PATTERN_LENGTH) {
+            throw IllegalArgumentException("Regex pattern too long (max $MAX_REGEX_PATTERN_LENGTH characters)")
+        }
         val raw = if (isRegex) query else Regex.escape(query)
         val bounded = if (wholeWord) "\\b(?:$raw)\\b" else raw
         val options = if (matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE)
@@ -57,7 +81,8 @@ object ProjectSearchEngine {
         wholeWord: Boolean = false,
         isRegex: Boolean = false,
         scopeRange: IntRange? = null,
-        maxMatches: Int = DEFAULT_MAX_FILE_MATCHES
+        maxMatches: Int = DEFAULT_MAX_FILE_MATCHES,
+        timeoutMs: Long = REGEX_SEARCH_DEADLINE_MS
     ): FindTextResult {
         if (query.isEmpty() || text.isEmpty()) return FindTextResult()
         val compiled = compilePattern(query, matchCase, wholeWord, isRegex)
@@ -74,13 +99,22 @@ object ProjectSearchEngine {
         if (startOffset >= endExclusive) return FindTextResult()
 
         val slice = text.substring(startOffset, endExclusive)
-        val out = ArrayList<IntRange>()
-        for (m in regex.findAll(slice)) {
-            if (m.range.isEmpty()) continue
-            out.add((startOffset + m.range.first)..(startOffset + m.range.last))
-            if (out.size >= maxMatches) break
+        val guardedInput: CharSequence = if (isRegex) {
+            DeadlineCharSequence(slice, System.currentTimeMillis() + timeoutMs.coerceAtLeast(1L))
+        } else {
+            slice
         }
-        return FindTextResult(matches = out)
+        val out = ArrayList<IntRange>()
+        return try {
+            for (m in regex.findAll(guardedInput)) {
+                if (m.range.isEmpty()) continue
+                out.add((startOffset + m.range.first)..(startOffset + m.range.last))
+                if (out.size >= maxMatches) break
+            }
+            FindTextResult(matches = out)
+        } catch (_: RegexTimeoutException) {
+            FindTextResult(matches = out, error = "Search timed out (pattern too complex)")
+        }
     }
 
     fun replaceRangeInText(
@@ -206,7 +240,11 @@ object ProjectSearchEngine {
                     .getOrNull() ?: continue
                 if (read.isBinary || read.isTooLarge) continue
 
-                val lineMatches = findMatchesByLine(read.content, regex)
+                val lineMatches = try {
+                    findMatchesByLine(read.content, regex, guardRegex = isRegex)
+                } catch (_: RegexTimeoutException) {
+                    return@withContext Result.failure(IllegalArgumentException("Search timed out (pattern too complex)"))
+                }
                 if (lineMatches.isNotEmpty()) {
                     results.add(
                         ProjectSearchFileResult(
@@ -278,7 +316,12 @@ object ProjectSearchEngine {
         Result.success(ProjectReplaceSummary(modifiedCount, totalReplacements, errors))
     }
 
-    private fun findMatchesByLine(content: String, regex: Regex, maxPerFile: Int = 50): List<ProjectLineMatch> {
+    private fun findMatchesByLine(
+        content: String,
+        regex: Regex,
+        maxPerFile: Int = 50,
+        guardRegex: Boolean = false
+    ): List<ProjectLineMatch> {
         val out = ArrayList<ProjectLineMatch>()
         var lineStart = 0
         var lineNumber = 1
@@ -287,7 +330,12 @@ object ProjectSearchEngine {
             val nl = content.indexOf('\n', lineStart)
             val lineEnd = if (nl >= 0) nl else len
             val line = content.substring(lineStart, lineEnd)
-            for (m in regex.findAll(line)) {
+            val guarded: CharSequence = if (guardRegex) {
+                DeadlineCharSequence(line, System.currentTimeMillis() + REGEX_SEARCH_DEADLINE_MS)
+            } else {
+                line
+            }
+            for (m in regex.findAll(guarded)) {
                 if (m.range.isEmpty()) continue
                 out.add(
                     ProjectLineMatch(

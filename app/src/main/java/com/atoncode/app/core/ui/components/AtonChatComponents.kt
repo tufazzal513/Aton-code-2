@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -40,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -134,6 +136,7 @@ fun GroupedToolExecutionsBlock(
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -184,6 +187,7 @@ fun GroupedToolExecutionsBlock(
                         onAnswerQuestion = onAnswerQuestion,
                         onOpenInTermux = onOpenInTermux,
                         onRerunTermuxCommand = onRerunTermuxCommand,
+                        onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )
                 }
@@ -199,6 +203,7 @@ private fun ToolGroupSegmentView(
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null
 ) {
     val items = segment.items
@@ -212,6 +217,7 @@ private fun ToolGroupSegmentView(
             onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(single.id, answer) },
             onOpenInTermux = onOpenInTermux,
             onRerunTermuxCommand = onRerunTermuxCommand,
+            onOpenFileInEditor = onOpenFileInEditor,
             onCopied = onCopied
         )
         return
@@ -307,6 +313,7 @@ private fun ToolGroupSegmentView(
                                         onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(item.primary.id, answer) },
                                         onOpenInTermux = onOpenInTermux,
                                         onRerunTermuxCommand = onRerunTermuxCommand,
+                                        onOpenFileInEditor = onOpenFileInEditor,
                                         onCopied = onCopied
                                     )
                                 }
@@ -324,6 +331,7 @@ private fun ToolGroupSegmentView(
                 onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(activeTrailing.primary.id, answer) },
                 onOpenInTermux = onOpenInTermux,
                 onRerunTermuxCommand = onRerunTermuxCommand,
+                onOpenFileInEditor = onOpenFileInEditor,
                 onCopied = onCopied
             )
         }
@@ -713,6 +721,7 @@ fun ToolExecutionCard(
     onAnswerQuestion: ((String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -800,6 +809,25 @@ fun ToolExecutionCard(
         }
         if (repeatCount > 1 && base.isNotBlank()) "$base x$repeatCount" else base
     }
+    val isEditableFileTool = execution.toolName in FILE_EDITOR_TOOL_NAMES
+    val editorTargetPath = remember(execution.toolName, execution.targetPath, isEditableFileTool) {
+        if (isEditableFileTool) execution.targetPath?.trim()?.takeIf { it.isNotEmpty() } else null
+    }
+    val editorTargetLine = remember(execution.argumentsJson, isEditableFileTool) {
+        if (!isEditableFileTool) null
+        else runCatching {
+            val obj = kotlinx.serialization.json.Json.parseToJsonElement(execution.argumentsJson) as? kotlinx.serialization.json.JsonObject
+            (obj?.get("start_line") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                ?: (obj?.get("line_number") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toIntOrNull()
+        }.getOrNull()
+    }
+    val diffPreviewLines = remember(execution.toolName, execution.resultText, isSuccess) {
+        if (isSuccess && execution.toolName in FILE_DIFF_TOOL_NAMES) {
+            extractDiffPreviewLines(execution.resultText)
+        } else {
+            emptyList()
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -875,6 +903,67 @@ fun ToolExecutionCard(
                     tint = atonColors.mutedText,
                     modifier = Modifier.size(16.dp)
                 )
+            }
+
+            if (diffPreviewLines.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = atonColors.codeSurface,
+                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .testTag("tool_diff_preview_${execution.id}")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        diffPreviewLines.forEach { diffLine ->
+                            val lineColor = when {
+                                diffLine.startsWith("+") -> atonColors.success
+                                diffLine.startsWith("-") -> MaterialTheme.colorScheme.error
+                                diffLine.startsWith("@@") -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Text(
+                                text = diffLine,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                color = lineColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!isInProgress && editorTargetPath != null && onOpenFileInEditor != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { onOpenFileInEditor(editorTargetPath, editorTargetLine) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("open_in_editor_${execution.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Open in editor", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
 
             val isTermuxTool = execution.toolName.startsWith("termux_", ignoreCase = true)
@@ -1448,6 +1537,26 @@ private fun parseQuestionArguments(raw: String): Pair<String, List<String>> {
         }
         question to optionsList
     }.getOrDefault("Question" to emptyList())
+}
+
+private val FILE_EDITOR_TOOL_NAMES = setOf(
+    "read_file", "read_file_range", "write_file", "create_file", "replace_text", "insert_text"
+)
+
+private val FILE_DIFF_TOOL_NAMES = setOf(
+    "write_file", "create_file", "replace_text", "insert_text"
+)
+
+internal fun extractDiffPreviewLines(resultText: String, maxLines: Int = 12): List<String> {
+    if (resultText.isBlank()) return emptyList()
+    return resultText.lineSequence()
+        .filter { line ->
+            line.startsWith("@@") ||
+                (line.startsWith("+") && !line.startsWith("+++")) ||
+                (line.startsWith("-") && !line.startsWith("---"))
+        }
+        .take(maxLines)
+        .toList()
 }
 
 private fun parseShellCommandArguments(raw: String, fallbackDir: String?): Pair<String, String?>? {

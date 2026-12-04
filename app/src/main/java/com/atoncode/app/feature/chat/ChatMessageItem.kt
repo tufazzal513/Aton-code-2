@@ -121,6 +121,7 @@ fun ChatMessageItem(
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: (String) -> Unit,
     onRetry: (() -> Unit)? = null,
     onContinue: (() -> Unit)? = null,
@@ -308,6 +309,7 @@ fun ChatMessageItem(
                         onAnswerQuestion = onAnswerQuestion,
                         onOpenInTermux = onOpenInTermux,
                         onRerunTermuxCommand = onRerunTermuxCommand,
+                        onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -540,6 +542,7 @@ fun ChatMessageItem(
                         onAnswerQuestion = onAnswerQuestion,
                         onOpenInTermux = onOpenInTermux,
                         onRerunTermuxCommand = onRerunTermuxCommand,
+                        onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )
                 }

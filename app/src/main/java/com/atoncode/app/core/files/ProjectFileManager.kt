@@ -161,6 +161,24 @@ class ProjectFileManager(private val context: Context) {
     fun getShareableUriForLocalFile(file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
+    fun getViewableUriForNode(displayPath: String, treeUri: String, node: FileNode): Uri? {
+        if (treeUri.isNotBlank()) {
+            val parsed = runCatching { Uri.parse(node.uriString) }.getOrNull()
+            if (parsed != null && parsed.scheme == "content") return parsed
+        }
+        val safeSegments = sanitizeRelativePath(node.relativePath) ?: return null
+        val localRoot = displayPath
+            .takeIf { it.isNotBlank() }
+            ?.let { ProjectPathResolver.resolveAbsolutePath(it) ?: it }
+        if (localRoot != null) {
+            val file = File(localRoot, safeSegments.joinToString("/"))
+            if (file.exists() && file.isFile) {
+                return getShareableUriForLocalFile(file)
+            }
+        }
+        return runCatching { Uri.parse(node.uriString) }.getOrNull()?.takeIf { it.scheme == "content" }
+    }
+
     fun getAppCacheDir(): File = context.cacheDir
 
     fun takePersistablePermission(treeUri: Uri) {
@@ -363,7 +381,7 @@ class ProjectFileManager(private val context: Context) {
             val safeMaxLines = maxLines.coerceIn(50, 2000)
 
             context.contentResolver.openInputStream(fileUri)?.use { input ->
-                val buffered = input.bufferedInputStream()
+                val buffered = input.buffered()
                 buffered.mark(4)
                 val probe = ByteArray(4096)
                 val probeRead = buffered.read(probe)
