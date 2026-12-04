@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,11 +34,13 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -46,10 +49,14 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WrapText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,8 +70,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,8 +82,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,9 +111,13 @@ import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.feature.editor.CodeDiagnostic
 import com.atoncode.app.feature.editor.DiagnosticSeverity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class ProblemsScopeFilter { ALL_FILES, CURRENT_FILE }
-private enum class ProblemsSeverityFilter { ALL, ERRORS_ONLY, WARNINGS_PLUS }
+private enum class ProblemsSeverityFilter { ALL, ERRORS_ONLY, WARNINGS_PLUS, TODO_ONLY }
+
+private val runOutputUrlRegex = Regex("https?://[^\\s<>\"'\\)\\]]+")
 
 @Composable
 fun RunToolWindowContent(
@@ -112,13 +132,34 @@ fun RunToolWindowContent(
     onRunSelected: () -> Unit,
     onStopRun: () -> Unit,
     onClearOutput: () -> Unit,
-    onCopyOutput: (String) -> Unit
+    onCopyOutput: (String) -> Unit,
+    runStartedAtMs: Long? = null,
+    termuxConnected: Boolean = true,
+    onRerunSelected: () -> Unit = {
+        if (isRunActive) onStopRun()
+        onRunSelected()
+    },
+    onOpenInTermux: () -> Unit = {}
 ) {
     val ide = IdeColors.current()
     val listState = rememberLazyListState()
+    var autoScrollToEnd by remember { mutableStateOf(true) }
+    var softWrapLines by remember { mutableStateOf(true) }
+    var elapsedSec by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(runOutputLines.size) {
-        if (runOutputLines.isNotEmpty()) {
+    LaunchedEffect(isRunActive, runStartedAtMs) {
+        if (!isRunActive || runStartedAtMs == null) {
+            elapsedSec = 0L
+            return@LaunchedEffect
+        }
+        while (isRunActive) {
+            elapsedSec = ((System.currentTimeMillis() - runStartedAtMs).coerceAtLeast(0L)) / 1000L
+            delay(1000L)
+        }
+    }
+
+    LaunchedEffect(runOutputLines.size, autoScrollToEnd) {
+        if (autoScrollToEnd && runOutputLines.isNotEmpty()) {
             listState.animateScrollToItem(runOutputLines.lastIndex)
         }
     }
@@ -129,16 +170,16 @@ fun RunToolWindowContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(ide.panelBg)
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = ide.runChipBg,
                 border = BorderStroke(1.dp, ide.border),
                 modifier = Modifier
-                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onOpenConfigDialog)
                     .testTag("run_panel_config_picker")
@@ -159,7 +200,8 @@ fun RunToolWindowContent(
                         style = IdeTypography.tabs.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                         color = ide.text,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 160.dp)
                     )
                     selectedRunConfig?.let { cfg ->
                         TargetBadgeChip(targetType = cfg.targetType)
@@ -171,33 +213,61 @@ fun RunToolWindowContent(
                 Button(
                     onClick = onStopRun,
                     shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ide.error, contentColor = Color.White),
                     modifier = Modifier
                         .height(28.dp)
                         .testTag("run_panel_stop_button")
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Stop", fontSize = 11.5.sp)
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Stop", fontSize = 11.sp)
                 }
             } else {
                 Button(
                     onClick = onRunSelected,
                     shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ide.ok, contentColor = Color.White),
                     modifier = Modifier
                         .height(28.dp)
                         .testTag("run_panel_execute_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Run", fontSize = 11.5.sp)
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Run", fontSize = 11.sp)
                 }
             }
 
-            if (runExitCode != null) {
+            IconButton(
+                onClick = onRerunSelected,
+                modifier = Modifier
+                    .size(28.dp)
+                    .testTag("run_panel_rerun_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Rerun configuration",
+                    tint = ide.accentTextLight,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            if (isRunActive) {
+                val mm = elapsedSec / 60
+                val ss = elapsedSec % 60
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = ide.accent.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "%02d:%02d".format(mm, ss),
+                        style = IdeTypography.statusBar,
+                        color = ide.accentTextLight,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            } else if (runExitCode != null) {
                 val ok = runExitCode == 0
                 Surface(
                     shape = RoundedCornerShape(4.dp),
@@ -217,7 +287,38 @@ fun RunToolWindowContent(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.width(4.dp))
+
+            IconButton(
+                onClick = { autoScrollToEnd = !autoScrollToEnd },
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (autoScrollToEnd) ide.selection else Color.Transparent)
+                    .testTag("run_panel_autoscroll_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VerticalAlignBottom,
+                    contentDescription = if (autoScrollToEnd) "Auto-scroll enabled" else "Auto-scroll paused",
+                    tint = if (autoScrollToEnd) ide.accentTextLight else ide.muted,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            IconButton(
+                onClick = { softWrapLines = !softWrapLines },
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (softWrapLines) ide.selection else Color.Transparent)
+                    .testTag("run_panel_wrap_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WrapText,
+                    contentDescription = if (softWrapLines) "Soft wrap enabled" else "Soft wrap disabled",
+                    tint = if (softWrapLines) ide.accentTextLight else ide.muted,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
 
             if (runOutputLines.isNotEmpty()) {
                 IconButton(
@@ -249,6 +350,35 @@ fun RunToolWindowContent(
             }
         }
         HorizontalDivider(thickness = 1.dp, color = ide.border)
+
+        if (selectedRunConfig?.targetType == IdeRunTargetType.TERMUX_COMMAND && !termuxConnected) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ide.warning.copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Terminal, contentDescription = null, tint = ide.warning, modifier = Modifier.size(15.dp))
+                Text(
+                    text = "Termux not connected. Open Termux or verify RUN_COMMAND permission.",
+                    style = IdeTypography.statusBar,
+                    color = ide.text,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(
+                    onClick = onOpenInTermux,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Text("Connect Termux", style = IdeTypography.statusBar, color = ide.accentTextLight)
+                }
+            }
+            HorizontalDivider(thickness = 1.dp, color = ide.border)
+        }
 
         if (runOutputLines.isEmpty()) {
             Column(
@@ -299,11 +429,15 @@ fun RunToolWindowContent(
                 }
             }
         } else {
+            val hScroll = rememberScrollState()
+            val listMod = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .let { if (softWrapLines) it else it.horizontalScroll(hScroll) }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = listMod,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(runOutputLines, key = { it.id }) { line ->
@@ -312,13 +446,56 @@ fun RunToolWindowContent(
                         line.isSystem -> ide.accentTextLight
                         else -> ide.text
                     }
+                    val rendered = remember(line.text, lineColor, ide.accentTextLight) {
+                        annotateRunLineUrls(TerminalAnsiParser.parse(line.text, lineColor), ide.accentTextLight)
+                    }
                     Text(
-                        text = TerminalAnsiParser.parse(line.text, lineColor),
+                        text = rendered,
                         style = AtonMonoTypography.small.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
-                        color = lineColor
+                        color = lineColor,
+                        softWrap = softWrapLines
                     )
                 }
             }
+            if (!isRunActive && runExitCode != null) {
+                HorizontalDivider(thickness = 1.dp, color = ide.border)
+                Text(
+                    text = "Process finished with exit code $runExitCode" +
+                        (if (runDurationMs != null && runDurationMs > 0L) " (${runDurationMs}ms)" else ""),
+                    style = IdeTypography.statusBar,
+                    color = if (runExitCode == 0) ide.ok else ide.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ide.panelBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun annotateRunLineUrls(base: AnnotatedString, linkColor: Color): AnnotatedString {
+    val text = base.text
+    val matches = runOutputUrlRegex.findAll(text).toList()
+    if (matches.isEmpty()) return base
+    return buildAnnotatedString {
+        append(base)
+        for (match in matches) {
+            val url = match.value.trimEnd('.', ',', ';', ':')
+            val end = match.range.first + url.length
+            addLink(
+                url = LinkAnnotation.Url(
+                    url = url,
+                    styles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = linkColor,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    )
+                ),
+                start = match.range.first,
+                end = end
+            )
         }
     }
 }
@@ -679,13 +856,24 @@ fun ProblemsToolWindowContent(
                 ProblemsSeverityFilter.WARNINGS_PLUS ->
                     item.diagnostic.severity == DiagnosticSeverity.ERROR ||
                         item.diagnostic.severity == DiagnosticSeverity.WARNING
+                ProblemsSeverityFilter.TODO_ONLY ->
+                    item.diagnostic.code.equals("TODO", ignoreCase = true) ||
+                        item.diagnostic.code.equals("FIXME", ignoreCase = true)
             }
             scopeMatch && sevMatch
         }
     }
 
+    val groupedProblems = remember(filteredProblems) {
+        filteredProblems.groupBy { it.relativePath }.entries.toList()
+    }
+    val collapsedFiles = remember { mutableStateMapOf<String, Boolean>() }
+
     val errCount = mergedProblems.count { it.diagnostic.severity == DiagnosticSeverity.ERROR }
     val warnCount = mergedProblems.count { it.diagnostic.severity == DiagnosticSeverity.WARNING }
+    val todoCount = mergedProblems.count {
+        it.diagnostic.code.equals("TODO", ignoreCase = true) || it.diagnostic.code.equals("FIXME", ignoreCase = true)
+    }
     val infoCount = mergedProblems.size - errCount - warnCount
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -729,13 +917,24 @@ fun ProblemsToolWindowContent(
                     }
                 )
                 FilterPill(
-                    label = "Warn+ ($warnCount)",
+                    label = "Warnings ($warnCount)",
                     selected = severityFilter == ProblemsSeverityFilter.WARNINGS_PLUS,
                     onClick = {
                         severityFilter = if (severityFilter == ProblemsSeverityFilter.WARNINGS_PLUS) {
                             ProblemsSeverityFilter.ALL
                         } else {
                             ProblemsSeverityFilter.WARNINGS_PLUS
+                        }
+                    }
+                )
+                FilterPill(
+                    label = "TODO ($todoCount)",
+                    selected = severityFilter == ProblemsSeverityFilter.TODO_ONLY,
+                    onClick = {
+                        severityFilter = if (severityFilter == ProblemsSeverityFilter.TODO_ONLY) {
+                            ProblemsSeverityFilter.ALL
+                        } else {
+                            ProblemsSeverityFilter.TODO_ONLY
                         }
                     }
                 )
@@ -781,7 +980,7 @@ fun ProblemsToolWindowContent(
                     color = ide.ok
                 )
                 Text(
-                    text = "Checked brackets, strings, JSON syntax, and TODO/FIXME markers across $scannedFileCount files.",
+                    text = "Checked JSON, HTML tags, CSS blocks, brackets, strings, and TODO/FIXME markers across $scannedFileCount files.",
                     style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
                     color = ide.muted
                 )
@@ -793,48 +992,88 @@ fun ProblemsToolWindowContent(
                     .padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(
-                    items = filteredProblems,
-                    key = { "${it.relativePath}:${it.diagnostic.lineNumber}:${it.diagnostic.column}:${it.diagnostic.code}:${it.diagnostic.message}" }
-                ) { item ->
-                    val diag = item.diagnostic
-                    val tint = when (diag.severity) {
-                        DiagnosticSeverity.ERROR -> ide.error
-                        DiagnosticSeverity.WARNING -> ide.warning
-                        DiagnosticSeverity.INFO -> ide.accentTextLight
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onOpenProblemLocation(item.relativePath, diag.lineNumber) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Box(
+                groupedProblems.forEach { (filePath, fileItems) ->
+                    val isCollapsed = collapsedFiles[filePath] == true
+                    item(key = "header_$filePath") {
+                        Row(
                             modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(tint)
-                        )
-                        FileTypeIcon(name = item.relativePath.substringAfterLast('/'), size = 14.dp)
-                        Text(
-                            text = "${item.relativePath}:${diag.lineNumber}",
-                            style = AtonMonoTypography.small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                            color = ide.accentTextLight,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.width(126.dp)
-                        )
-                        Text(
-                            text = diag.message,
-                            style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
-                            color = ide.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(ide.panelBg.copy(alpha = 0.7f))
+                                .clickable { collapsedFiles[filePath] = !isCollapsed }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isCollapsed) Icons.Rounded.ChevronRight else Icons.Rounded.ExpandMore,
+                                contentDescription = if (isCollapsed) "Expand $filePath" else "Collapse $filePath",
+                                tint = ide.muted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            FileTypeIcon(name = filePath.substringAfterLast('/'), size = 15.dp)
+                            Text(
+                                text = filePath,
+                                style = IdeTypography.tabs.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                                color = ide.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${fileItems.size}",
+                                style = IdeTypography.statusBar,
+                                color = ide.muted
+                            )
+                        }
+                    }
+                    if (!isCollapsed) {
+                        items(
+                            items = fileItems,
+                            key = { "${it.relativePath}:${it.diagnostic.lineNumber}:${it.diagnostic.column}:${it.diagnostic.code}:${it.diagnostic.message}" }
+                        ) { item ->
+                            val diag = item.diagnostic
+                            val tint = when (diag.severity) {
+                                DiagnosticSeverity.ERROR -> ide.error
+                                DiagnosticSeverity.WARNING -> ide.warning
+                                DiagnosticSeverity.INFO -> ide.accentTextLight
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenProblemLocation(item.relativePath, diag.lineNumber) }
+                                    .padding(start = 28.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(tint)
+                                )
+                                Text(
+                                    text = "Ln ${diag.lineNumber}:${diag.column}",
+                                    style = AtonMonoTypography.small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                    color = ide.accentTextLight,
+                                    modifier = Modifier.width(64.dp)
+                                )
+                                Text(
+                                    text = diag.message,
+                                    style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
+                                    color = ide.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = diag.code,
+                                    style = IdeTypography.statusBar,
+                                    color = ide.muted
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -883,9 +1122,13 @@ fun GitToolWindowContent(
     onStageAndCommitLocal: (String) -> Unit,
     onPushGitHubSync: (String) -> Unit,
     onOpenGitHub: () -> Unit,
-    onOpenInTermux: () -> Unit
+    onOpenInTermux: () -> Unit,
+    onLoadInlineDiff: (suspend (String) -> String)? = null,
+    onStageAndCommitSelected: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocal(msg) },
+    onCommitAndPush: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) }
 ) {
     val ide = IdeColors.current()
+    val scope = rememberCoroutineScope()
     val localEntries = remember(gitStatuses) { gitStatuses.entries.sortedBy { it.key } }
     val githubSynced = gitHubSyncStatus?.isSynced == true
     val githubEntries = remember(gitHubSyncStatus) {
@@ -895,11 +1138,14 @@ fun GitToolWindowContent(
                 gitHubSyncStatus.addedPaths.map { it to GitFileStatus.NEW }
         }
     }
-    val displayEntries = if (localEntries.isNotEmpty()) {
-        localEntries.map { it.key to it.value }
-    } else {
-        githubEntries
+    val displayEntries = remember(localEntries, githubEntries) {
+        if (localEntries.isNotEmpty()) localEntries.map { it.key to it.value } else githubEntries
     }
+
+    var selectedPaths by remember(displayEntries) {
+        mutableStateOf(displayEntries.map { it.first }.toSet())
+    }
+    val expandedDiffs = remember { mutableStateMapOf<String, String>() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header bar
@@ -983,6 +1229,35 @@ fun GitToolWindowContent(
                 }
             }
         } else {
+            val allSelected = displayEntries.all { it.first in selectedPaths }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ide.panelBg.copy(alpha = 0.5f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${selectedPaths.size} of ${displayEntries.size} selected",
+                    style = IdeTypography.statusBar,
+                    color = ide.muted
+                )
+                TextButton(
+                    onClick = {
+                        selectedPaths = if (allSelected) emptySet() else displayEntries.map { it.first }.toSet()
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.height(22.dp)
+                ) {
+                    Text(
+                        text = if (allSelected) "Clear all" else "Select all",
+                        style = IdeTypography.statusBar,
+                        color = ide.accentTextLight
+                    )
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -993,50 +1268,121 @@ fun GitToolWindowContent(
                 items(displayEntries, key = { it.first }) { (path, status) ->
                     val statusLetter = if (status == GitFileStatus.NEW) "A" else "M"
                     val statusColor = if (status == GitFileStatus.NEW) ide.gitAdded else ide.gitModified
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onOpenFile(path) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FileTypeIcon(name = path.substringAfterLast('/'), size = 15.dp)
-                        Text(
-                            text = path,
-                            style = AtonMonoTypography.small.copy(fontSize = 11.5.sp),
-                            color = ide.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = statusLetter,
-                            style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Bold),
-                            color = statusColor
-                        )
-                        IconButton(
-                            onClick = { onViewDiff(path) },
-                            modifier = Modifier.size(26.dp)
+                    val isChecked = path in selectedPaths
+                    val inlineDiffText = expandedDiffs[path]
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onOpenFile(path) }
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CompareArrows,
-                                contentDescription = "View diff for $path",
-                                tint = ide.accentTextLight,
-                                modifier = Modifier.size(15.dp)
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { checked ->
+                                    selectedPaths = if (checked) selectedPaths + path else selectedPaths - path
+                                },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = ide.accent,
+                                    uncheckedColor = ide.muted,
+                                    checkmarkColor = Color.White
+                                ),
+                                modifier = Modifier.size(26.dp)
                             )
+                            IconButton(
+                                onClick = {
+                                    if (inlineDiffText != null) {
+                                        expandedDiffs.remove(path)
+                                    } else if (onLoadInlineDiff != null) {
+                                        expandedDiffs[path] = "Loading diff…"
+                                        scope.launch {
+                                            expandedDiffs[path] = onLoadInlineDiff(path)
+                                                .ifBlank { "No textual changes" }
+                                        }
+                                    } else {
+                                        onViewDiff(path)
+                                    }
+                                },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (inlineDiffText != null) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight,
+                                    contentDescription = "Toggle inline diff for $path",
+                                    tint = ide.muted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            FileTypeIcon(name = path.substringAfterLast('/'), size = 15.dp)
+                            Text(
+                                text = path,
+                                style = AtonMonoTypography.small.copy(fontSize = 11.5.sp),
+                                color = ide.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = statusLetter,
+                                style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Bold),
+                                color = statusColor
+                            )
+                            IconButton(
+                                onClick = { onViewDiff(path) },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CompareArrows,
+                                    contentDescription = "View diff dialog for $path",
+                                    tint = ide.accentTextLight,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onAskAtonAboutFile(path) },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Ask ATON about $path",
+                                    tint = ide.muted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
-                        IconButton(
-                            onClick = { onAskAtonAboutFile(path) },
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Ask ATON about $path",
-                                tint = ide.muted,
-                                modifier = Modifier.size(14.dp)
-                            )
+
+                        if (inlineDiffText != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = ide.panelBg,
+                                border = BorderStroke(1.dp, ide.border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 32.dp, end = 6.dp, bottom = 6.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    inlineDiffText.lineSequence().take(80).forEach { diffLine ->
+                                        val color = when {
+                                            diffLine.startsWith("+") && !diffLine.startsWith("+++") -> ide.gitAdded
+                                            diffLine.startsWith("-") && !diffLine.startsWith("---") -> ide.error
+                                            diffLine.startsWith("@@") -> ide.accentTextLight
+                                            else -> ide.muted
+                                        }
+                                        Text(
+                                            text = diffLine,
+                                            style = AtonMonoTypography.small.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                                            color = color
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1083,8 +1429,8 @@ fun GitToolWindowContent(
                 }
                 if (canLocalCommit) {
                     Button(
-                        onClick = { onStageAndCommitLocal(commitMessageDraft) },
-                        enabled = commitMessageDraft.isNotBlank() && !isBusy,
+                        onClick = { onStageAndCommitSelected(commitMessageDraft, selectedPaths) },
+                        enabled = commitMessageDraft.isNotBlank() && selectedPaths.isNotEmpty() && !isBusy,
                         shape = RoundedCornerShape(6.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ide.accent, contentColor = Color.White),
@@ -1095,21 +1441,19 @@ fun GitToolWindowContent(
                         Text("Commit", fontSize = 11.sp)
                     }
                 }
-                if (canGitHubPush) {
-                    Button(
-                        onClick = { onPushGitHubSync(commitMessageDraft) },
-                        enabled = commitMessageDraft.isNotBlank() && !isBusy,
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ide.ok, contentColor = Color.White),
-                        modifier = Modifier
-                            .height(30.dp)
-                            .testTag("git_github_push_button")
-                    ) {
-                        Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(13.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Push", fontSize = 11.sp)
-                    }
+                Button(
+                    onClick = { onCommitAndPush(commitMessageDraft, selectedPaths) },
+                    enabled = commitMessageDraft.isNotBlank() && !isBusy,
+                    shape = RoundedCornerShape(6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ide.ok, contentColor = Color.White),
+                    modifier = Modifier
+                        .height(30.dp)
+                        .testTag("git_github_push_button")
+                ) {
+                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Commit & Push", fontSize = 11.sp)
                 }
             }
         } else if (isGitRepo) {
@@ -1123,7 +1467,7 @@ fun GitToolWindowContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Local git CLI unavailable in app sandbox.",
+                    text = "Install git in Termux: pkg install git",
                     style = IdeTypography.statusBar,
                     color = ide.muted,
                     modifier = Modifier.weight(1f),
@@ -1135,7 +1479,7 @@ fun GitToolWindowContent(
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.height(26.dp)
                 ) {
-                    Text("Commit in Termux", style = IdeTypography.statusBar, color = ide.accentTextLight)
+                    Text("Open Termux", style = IdeTypography.statusBar, color = ide.accentTextLight)
                 }
             }
         }

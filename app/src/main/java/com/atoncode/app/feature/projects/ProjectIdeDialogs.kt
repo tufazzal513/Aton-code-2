@@ -2,6 +2,8 @@ package com.atoncode.app.feature.projects
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +21,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.FindReplace
@@ -31,10 +36,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -69,9 +79,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.core.files.ProjectLineMatch
 import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.files.ProjectSearchFileResult
 import com.atoncode.app.core.ui.components.EmptyState
@@ -98,12 +110,24 @@ enum class SearchEverywhereScope(val label: String) {
     TEXT("Text")
 }
 
+enum class FindInFilesScope(val label: String) {
+    PROJECT("In Project"),
+    DIRECTORY("Directory"),
+    OPEN_FILES("Open files")
+}
+
 data class SearchEverywhereAction(
     val id: String,
     val label: String,
     val subtitle: String,
     val onExecute: () -> Unit
 )
+
+private sealed interface SearchTopHit {
+    data class FileHit(val node: FileNode) : SearchTopHit
+    data class SymbolHit(val path: String, val symbol: OutlineSymbol) : SearchTopHit
+    data class ActionHit(val action: SearchEverywhereAction) : SearchTopHit
+}
 
 @Composable
 fun SearchEverywhereDialog(
@@ -113,6 +137,8 @@ fun SearchEverywhereDialog(
     actions: List<SearchEverywhereAction> = emptyList(),
     textResults: List<ProjectSearchFileResult> = emptyList(),
     isSearchingText: Boolean = false,
+    includeIgnored: Boolean = false,
+    onToggleIncludeIgnored: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onSearchText: (String) -> Unit = {},
     onSelectFile: (FileNode) -> Unit,
@@ -153,6 +179,45 @@ fun SearchEverywhereDialog(
     val showSymbols = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.SYMBOLS
     val showActions = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.ACTIONS
     val showText = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.TEXT
+
+    val topHit: SearchTopHit? = remember(
+        trimmedQ, scope, results, filteredSymbols, filteredActions
+    ) {
+        if (trimmedQ.isEmpty()) null
+        else {
+            val exactOrPrefixFile = if (showFiles) {
+                results.firstOrNull {
+                    it.name.equals(trimmedQ, ignoreCase = true) ||
+                        it.name.startsWith(trimmedQ, ignoreCase = true)
+                }
+            } else null
+            val exactSymbol = if (showSymbols) {
+                filteredSymbols.firstOrNull { (_, sym) ->
+                    sym.name.equals(trimmedQ, ignoreCase = true) ||
+                        sym.name.startsWith(trimmedQ, ignoreCase = true)
+                }
+            } else null
+            val exactAction = if (showActions) {
+                filteredActions.firstOrNull {
+                    it.label.equals(trimmedQ, ignoreCase = true) ||
+                        it.label.startsWith(trimmedQ, ignoreCase = true)
+                }
+            } else null
+
+            when {
+                exactOrPrefixFile != null -> SearchTopHit.FileHit(exactOrPrefixFile)
+                exactSymbol != null -> SearchTopHit.SymbolHit(exactSymbol.first, exactSymbol.second)
+                exactAction != null -> SearchTopHit.ActionHit(exactAction)
+                showFiles && results.isNotEmpty() -> SearchTopHit.FileHit(results.first())
+                showSymbols && filteredSymbols.isNotEmpty() -> SearchTopHit.SymbolHit(
+                    filteredSymbols.first().first,
+                    filteredSymbols.first().second
+                )
+                showActions && filteredActions.isNotEmpty() -> SearchTopHit.ActionHit(filteredActions.first())
+                else -> null
+            }
+        }
+    }
 
     val ide = IdeColors.current()
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -243,60 +308,81 @@ fun SearchEverywhereDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp),
+                            .heightIn(max = 310.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (showFiles && results.isNotEmpty()) {
-                            item(key = "__hdr_files") {
+                        if (topHit != null) {
+                            item(key = "__hdr_top_hit") {
                                 Text(
-                                    text = "Files",
-                                    style = IdeTypography.statusBar,
-                                    color = ide.muted,
+                                    text = "Top hit",
+                                    style = IdeTypography.statusBar.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ide.accentTextLight,
                                     modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
-                            items(results.take(if (scope == SearchEverywhereScope.ALL) 10 else 40), key = { "file_${it.relativePath}" }) { node ->
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            onSelectFile(node)
+                            item(key = "__top_hit_card") {
+                                when (topHit) {
+                                    is SearchTopHit.FileHit -> SearchFileResultCard(
+                                        node = topHit.node,
+                                        query = trimmedQ,
+                                        highlightedBorder = true,
+                                        onClick = {
+                                            onSelectFile(topHit.node)
                                             onDismiss()
-                                        },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = ide.editorBg,
-                                    border = BorderStroke(1.dp, ide.border.copy(alpha = 0.6f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        FileTypeIcon(fileNode = node, size = 18.dp)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = node.name,
-                                                style = IdeTypography.tree,
-                                                color = ide.text,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = node.relativePath,
-                                                style = AtonMonoTypography.small,
-                                                color = ide.muted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
                                         }
-                                    }
+                                    )
+                                    is SearchTopHit.SymbolHit -> SearchSymbolResultCard(
+                                        path = topHit.path,
+                                        symbol = topHit.symbol,
+                                        query = trimmedQ,
+                                        highlightedBorder = true,
+                                        onClick = {
+                                            onSelectLine(topHit.path, topHit.symbol.lineNumber)
+                                            onDismiss()
+                                        }
+                                    )
+                                    is SearchTopHit.ActionHit -> SearchActionResultCard(
+                                        action = topHit.action,
+                                        query = trimmedQ,
+                                        highlightedBorder = true,
+                                        onClick = {
+                                            onDismiss()
+                                            topHit.action.onExecute()
+                                        }
+                                    )
                                 }
                             }
                         }
 
-                        if (showSymbols && filteredSymbols.isNotEmpty()) {
+                        val remainingFiles = if (topHit is SearchTopHit.FileHit) {
+                            results.filterNot { it.relativePath == topHit.node.relativePath }
+                        } else results
+                        if (showFiles && remainingFiles.isNotEmpty()) {
+                            item(key = "__hdr_files") {
+                                Text(
+                                    text = if (trimmedQ.isEmpty()) "Recent files" else "Files",
+                                    style = IdeTypography.statusBar,
+                                    color = ide.muted,
+                                    modifier = Modifier.padding(top = if (topHit != null) 6.dp else 2.dp)
+                                )
+                            }
+                            items(remainingFiles.take(if (scope == SearchEverywhereScope.ALL) 10 else 40), key = { "file_${it.relativePath}" }) { node ->
+                                SearchFileResultCard(
+                                    node = node,
+                                    query = trimmedQ,
+                                    highlightedBorder = false,
+                                    onClick = {
+                                        onSelectFile(node)
+                                        onDismiss()
+                                    }
+                                )
+                            }
+                        }
+
+                        val remainingSymbols = if (topHit is SearchTopHit.SymbolHit) {
+                            filteredSymbols.filterNot { (p, s) -> p == topHit.path && s == topHit.symbol }
+                        } else filteredSymbols
+                        if (showSymbols && remainingSymbols.isNotEmpty()) {
                             item(key = "__hdr_symbols") {
                                 Text(
                                     text = "Symbols in open files",
@@ -306,50 +392,26 @@ fun SearchEverywhereDialog(
                                 )
                             }
                             items(
-                                filteredSymbols.take(if (scope == SearchEverywhereScope.ALL) 8 else 30),
+                                remainingSymbols.take(if (scope == SearchEverywhereScope.ALL) 8 else 30),
                                 key = { (path, sym) -> "sym_${path}_${sym.lineNumber}_${sym.name}" }
                             ) { (path, sym) ->
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            onSelectLine(path, sym.lineNumber)
-                                            onDismiss()
-                                        },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = ide.editorBg,
-                                    border = BorderStroke(1.dp, ide.border.copy(alpha = 0.6f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        StatusChip(text = sym.kind, tone = StatusChipTone.INFO)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = sym.name,
-                                                style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Medium),
-                                                color = ide.text,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "$path · Ln ${sym.lineNumber}",
-                                                style = IdeTypography.statusBar,
-                                                color = ide.muted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                SearchSymbolResultCard(
+                                    path = path,
+                                    symbol = sym,
+                                    query = trimmedQ,
+                                    highlightedBorder = false,
+                                    onClick = {
+                                        onSelectLine(path, sym.lineNumber)
+                                        onDismiss()
                                     }
-                                }
+                                )
                             }
                         }
 
-                        if (showActions && filteredActions.isNotEmpty()) {
+                        val remainingActions = if (topHit is SearchTopHit.ActionHit) {
+                            filteredActions.filterNot { it.id == topHit.action.id }
+                        } else filteredActions
+                        if (showActions && remainingActions.isNotEmpty()) {
                             item(key = "__hdr_actions") {
                                 Text(
                                     text = "Actions",
@@ -359,51 +421,18 @@ fun SearchEverywhereDialog(
                                 )
                             }
                             items(
-                                filteredActions.take(if (scope == SearchEverywhereScope.ALL) 6 else 20),
+                                remainingActions.take(if (scope == SearchEverywhereScope.ALL) 6 else 20),
                                 key = { "act_${it.id}" }
                             ) { action ->
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            onDismiss()
-                                            action.onExecute()
-                                        },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = ide.editorBg,
-                                    border = BorderStroke(1.dp, ide.border.copy(alpha = 0.6f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Bolt,
-                                            contentDescription = null,
-                                            tint = ide.accentTextLight,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = action.label,
-                                                style = IdeTypography.tabs.copy(fontWeight = FontWeight.Medium),
-                                                color = ide.text,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = action.subtitle,
-                                                style = IdeTypography.statusBar,
-                                                color = ide.muted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                SearchActionResultCard(
+                                    action = action,
+                                    query = trimmedQ,
+                                    highlightedBorder = false,
+                                    onClick = {
+                                        onDismiss()
+                                        action.onExecute()
                                     }
-                                }
+                                )
                             }
                         }
 
@@ -451,7 +480,7 @@ fun SearchEverywhereDialog(
                                             )
                                         }
                                         Text(
-                                            text = match.lineText,
+                                            text = buildHighlightedMatchText(match.lineText, trimmedQ, ide.accentTextLight),
                                             style = AtonMonoTypography.small,
                                             color = ide.text,
                                             maxLines = 1,
@@ -463,12 +492,218 @@ fun SearchEverywhereDialog(
                         }
                     }
                 }
+
+                // Footer option: Include ignored files/folders
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToggleIncludeIgnored() }
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                        .testTag("search_everywhere_include_ignored"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = includeIgnored,
+                        onCheckedChange = { onToggleIncludeIgnored() },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = ide.accent,
+                            uncheckedColor = ide.muted,
+                            checkmarkColor = Color.White
+                        )
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Include ignored files (.git, build, node_modules)",
+                        style = IdeTypography.statusBar,
+                        color = ide.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close", color = ide.muted) }
         }
     )
+}
+
+@Composable
+private fun SearchFileResultCard(
+    node: FileNode,
+    query: String,
+    highlightedBorder: Boolean,
+    onClick: () -> Unit
+) {
+    val ide = IdeColors.current()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (highlightedBorder) ide.selection.copy(alpha = 0.45f) else ide.editorBg,
+        border = BorderStroke(1.dp, if (highlightedBorder) ide.accent.copy(alpha = 0.6f) else ide.border.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FileTypeIcon(fileNode = node, size = 18.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = buildHighlightedMatchText(node.name, query, ide.accentTextLight),
+                    style = IdeTypography.tree,
+                    color = ide.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = buildHighlightedMatchText(node.relativePath, query, ide.accentTextLight),
+                    style = AtonMonoTypography.small,
+                    color = ide.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchSymbolResultCard(
+    path: String,
+    symbol: OutlineSymbol,
+    query: String,
+    highlightedBorder: Boolean,
+    onClick: () -> Unit
+) {
+    val ide = IdeColors.current()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (highlightedBorder) ide.selection.copy(alpha = 0.45f) else ide.editorBg,
+        border = BorderStroke(1.dp, if (highlightedBorder) ide.accent.copy(alpha = 0.6f) else ide.border.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatusChip(text = symbol.kind, tone = StatusChipTone.INFO)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = buildHighlightedMatchText(symbol.name, query, ide.accentTextLight),
+                    style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Medium),
+                    color = ide.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$path · Ln ${symbol.lineNumber}",
+                    style = IdeTypography.statusBar,
+                    color = ide.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchActionResultCard(
+    action: SearchEverywhereAction,
+    query: String,
+    highlightedBorder: Boolean,
+    onClick: () -> Unit
+) {
+    val ide = IdeColors.current()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (highlightedBorder) ide.selection.copy(alpha = 0.45f) else ide.editorBg,
+        border = BorderStroke(1.dp, if (highlightedBorder) ide.accent.copy(alpha = 0.6f) else ide.border.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Bolt,
+                contentDescription = null,
+                tint = ide.accentTextLight,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = buildHighlightedMatchText(action.label, query, ide.accentTextLight),
+                    style = IdeTypography.tabs.copy(fontWeight = FontWeight.Medium),
+                    color = ide.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = action.subtitle,
+                    style = IdeTypography.statusBar,
+                    color = ide.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+internal fun buildHighlightedMatchText(
+    text: String,
+    query: String,
+    highlightColor: Color
+): AnnotatedString {
+    val cleanQuery = query.trim()
+    if (cleanQuery.isEmpty() || text.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        val style = SpanStyle(
+            color = highlightColor,
+            fontWeight = FontWeight.SemiBold,
+            background = highlightColor.copy(alpha = 0.16f)
+        )
+        val directIdx = text.indexOf(cleanQuery, ignoreCase = true)
+        if (directIdx >= 0) {
+            addStyle(style, directIdx, (directIdx + cleanQuery.length).coerceAtMost(text.length))
+        } else {
+            // Subsequence fuzzy character highlight (e.g. "pvm" -> "ProjectsViewModel")
+            var qi = 0
+            var ti = 0
+            val matchedIndices = ArrayList<Int>()
+            while (qi < cleanQuery.length && ti < text.length) {
+                if (cleanQuery[qi].equals(text[ti], ignoreCase = true)) {
+                    matchedIndices.add(ti)
+                    qi++
+                }
+                ti++
+            }
+            if (qi == cleanQuery.length) {
+                matchedIndices.forEach { idx ->
+                    addStyle(style, idx, idx + 1)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -517,6 +752,8 @@ fun FindReplaceInFilesDialog(
     query: String,
     replaceText: String,
     fileFilterGlobs: String,
+    scope: FindInFilesScope = FindInFilesScope.PROJECT,
+    directoryScopePath: String = "",
     matchCase: Boolean,
     wholeWord: Boolean,
     isRegex: Boolean,
@@ -528,11 +765,14 @@ fun FindReplaceInFilesDialog(
     onQueryChange: (String) -> Unit,
     onReplaceTextChange: (String) -> Unit,
     onFileFilterChange: (String) -> Unit,
+    onScopeChange: (FindInFilesScope) -> Unit = {},
+    onDirectoryScopeChange: (String) -> Unit = {},
     onToggleMatchCase: () -> Unit,
     onToggleWholeWord: () -> Unit,
     onToggleRegex: () -> Unit,
     onRunSearch: () -> Unit,
     onReplaceInFiles: (targetPaths: List<String>) -> Unit,
+    onLoadContextLines: (suspend (relativePath: String, centerLine: Int) -> List<Pair<Int, String>>)? = null,
     onOpenMatch: (relativePath: String, lineNumber: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -550,6 +790,25 @@ fun FindReplaceInFilesDialog(
     var showConfirmReplaceAll by remember { mutableStateOf(false) }
     var expandedFiles by remember(results) {
         mutableStateOf(results.take(6).map { it.relativePath }.toSet())
+    }
+    var selectedPreviewMatch by remember(results) {
+        mutableStateOf(
+            results.firstOrNull()?.let { f ->
+                f.matches.firstOrNull()?.let { m -> f.relativePath to m }
+            }
+        )
+    }
+    var previewLines by remember(selectedPreviewMatch) {
+        mutableStateOf<List<Pair<Int, String>>>(emptyList())
+    }
+
+    LaunchedEffect(selectedPreviewMatch, onLoadContextLines) {
+        val target = selectedPreviewMatch
+        if (target != null && onLoadContextLines != null) {
+            previewLines = onLoadContextLines(target.first, target.second.lineNumber)
+        } else {
+            previewLines = emptyList()
+        }
     }
 
     val totalMatches = remember(results) { results.sumOf { it.matches.size } }
@@ -585,6 +844,47 @@ fun FindReplaceInFilesDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Scope chips: In Project | Directory | Open files
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FindInFilesScope.entries.forEach { s ->
+                        FilterChip(
+                            selected = scope == s,
+                            onClick = { onScopeChange(s) },
+                            label = { Text(s.label, style = IdeTypography.statusBar) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ide.selection,
+                                selectedLabelColor = ide.accentTextLight,
+                                labelColor = ide.muted
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = scope == s,
+                                borderColor = ide.border,
+                                selectedBorderColor = ide.accent
+                            ),
+                            modifier = Modifier.testTag("find_scope_${s.name}")
+                        )
+                    }
+                }
+                if (scope == FindInFilesScope.DIRECTORY) {
+                    OutlinedTextField(
+                        value = directoryScopePath,
+                        onValueChange = onDirectoryScopeChange,
+                        placeholder = { Text("Folder path (e.g. src/components)…", style = IdeTypography.tabs) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        textStyle = AtonMonoTypography.small,
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("find_in_files_dir_input")
+                    )
+                }
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -676,7 +976,7 @@ fun FindReplaceInFilesDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Scanning project ($scannedCount files)…",
+                        text = "Scanning (${scannedCount} files)…",
                         style = IdeTypography.statusBar,
                         color = ide.muted
                     )
@@ -719,7 +1019,7 @@ fun FindReplaceInFilesDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp),
+                        .heightIn(max = if (previewLines.isNotEmpty()) 195.dp else 260.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(results, key = { it.relativePath }) { fileRes ->
@@ -775,6 +1075,9 @@ fun FindReplaceInFilesDialog(
                                 if (isExpanded) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     fileRes.matches.take(8).forEach { match ->
+                                        val isPreviewSelected = selectedPreviewMatch?.first == fileRes.relativePath &&
+                                            selectedPreviewMatch?.second?.lineNumber == match.lineNumber &&
+                                            selectedPreviewMatch?.second?.matchStartCol == match.matchStartCol
                                         val highlightedLine = buildHighlightedSnippet(
                                             lineText = match.lineText,
                                             query = query,
@@ -787,9 +1090,14 @@ fun FindReplaceInFilesDialog(
                                                 .fillMaxWidth()
                                                 .minimumInteractiveComponentSize()
                                                 .clip(RoundedCornerShape(6.dp))
+                                                .background(if (isPreviewSelected) ide.selection else Color.Transparent)
                                                 .clickable {
-                                                    onOpenMatch(fileRes.relativePath, match.lineNumber)
-                                                    onDismiss()
+                                                    if (onLoadContextLines != null && !isPreviewSelected) {
+                                                        selectedPreviewMatch = fileRes.relativePath to match
+                                                    } else {
+                                                        onOpenMatch(fileRes.relativePath, match.lineNumber)
+                                                        onDismiss()
+                                                    }
                                                 }
                                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -805,10 +1113,98 @@ fun FindReplaceInFilesDialog(
                                                 style = AtonMonoTypography.small,
                                                 color = ide.text,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+                // ±2 line context preview pane
+                val activePreview = selectedPreviewMatch
+                if (activePreview != null && previewLines.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ide.editorBg,
+                        border = BorderStroke(1.dp, ide.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onOpenMatch(activePreview.first, activePreview.second.lineNumber)
+                                onDismiss()
+                            }
+                            .testTag("find_in_files_preview_pane")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${activePreview.first}:${activePreview.second.lineNumber}",
+                                    style = IdeTypography.statusBar.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ide.accentTextLight,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Open",
+                                        style = IdeTypography.statusBar,
+                                        color = ide.accentTextLight
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                        contentDescription = "Open match",
+                                        tint = ide.accentTextLight,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = ide.border.copy(alpha = 0.6f))
+                            previewLines.forEach { (ln, codeLine) ->
+                                val isMatchLine = ln == activePreview.second.lineNumber
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (isMatchLine) ide.currentLine else Color.Transparent)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = ln.toString().padStart(3),
+                                        style = AtonMonoTypography.small.copy(fontSize = 10.sp),
+                                        color = if (isMatchLine) ide.accentTextLight else ide.muted
+                                    )
+                                    Text(
+                                        text = if (isMatchLine) {
+                                            buildHighlightedSnippet(
+                                                lineText = codeLine,
+                                                query = query,
+                                                matchCase = matchCase,
+                                                wholeWord = wholeWord,
+                                                isRegex = isRegex
+                                            )
+                                        } else {
+                                            AnnotatedString(codeLine)
+                                        },
+                                        style = AtonMonoTypography.small.copy(fontSize = 10.5.sp),
+                                        color = ide.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -974,6 +1370,20 @@ fun CodeStructureBottomSheet(
 ) {
     val ide = IdeColors.current()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var filterQuery by remember { mutableStateOf("") }
+    var sortAlphabetical by remember { mutableStateOf(false) }
+    var collapseChildren by remember { mutableStateOf(false) }
+
+    val displayedSymbols = remember(symbols, filterQuery, sortAlphabetical, collapseChildren) {
+        val cleanQ = filterQuery.trim()
+        val afterCollapse = if (collapseChildren) symbols.filter { it.depth == 0 } else symbols
+        val afterFilter = if (cleanQ.isEmpty()) afterCollapse
+        else afterCollapse.filter {
+            it.name.contains(cleanQ, ignoreCase = true) || it.kind.contains(cleanQ, ignoreCase = true)
+        }
+        if (sortAlphabetical) afterFilter.sortedBy { it.name.lowercase() } else afterFilter
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -988,21 +1398,91 @@ fun CodeStructureBottomSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                FileTypeIcon(name = fileName, size = 20.dp)
-                Column {
-                    Text("Structure", style = IdeTypography.toolbarTitle, color = ide.text)
-                    Text(
-                        text = "$fileName · ${symbols.size} symbol(s)",
-                        style = IdeTypography.statusBar,
-                        color = ide.muted
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    FileTypeIcon(name = fileName, size = 20.dp)
+                    Column {
+                        Text("Structure", style = IdeTypography.toolbarTitle, color = ide.text)
+                        Text(
+                            text = "$fileName · ${displayedSymbols.size}/${symbols.size} symbol(s)",
+                            style = IdeTypography.statusBar,
+                            color = ide.muted
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = sortAlphabetical,
+                        onClick = { sortAlphabetical = !sortAlphabetical },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.SortByAlpha,
+                                contentDescription = "Sort alphabetically",
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        label = { Text(if (sortAlphabetical) "A–Z" else "Order", style = IdeTypography.statusBar) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ide.selection,
+                            selectedLabelColor = ide.accentTextLight,
+                            labelColor = ide.muted
+                        ),
+                        modifier = Modifier.testTag("structure_sort_chip")
+                    )
+                    FilterChip(
+                        selected = collapseChildren,
+                        onClick = { collapseChildren = !collapseChildren },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (collapseChildren) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess,
+                                contentDescription = "Toggle top-level symbols only",
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        label = { Text(if (collapseChildren) "Top" else "All", style = IdeTypography.statusBar) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ide.selection,
+                            selectedLabelColor = ide.accentTextLight,
+                            labelColor = ide.muted
+                        ),
+                        modifier = Modifier.testTag("structure_collapse_chip")
                     )
                 }
             }
+            if (symbols.isNotEmpty()) {
+                OutlinedTextField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    placeholder = { Text("Filter symbols…", style = IdeTypography.tabs) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    textStyle = IdeTypography.tabs,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = ide.text,
+                        unfocusedTextColor = ide.text,
+                        cursorColor = ide.accent,
+                        focusedBorderColor = ide.accent,
+                        unfocusedBorderColor = ide.border,
+                        focusedLeadingIconColor = ide.accentTextLight,
+                        unfocusedLeadingIconColor = ide.muted,
+                        focusedPlaceholderColor = ide.muted,
+                        unfocusedPlaceholderColor = ide.muted
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("structure_filter_input")
+                )
+            }
             HorizontalDivider(color = ide.border)
-            if (symbols.isEmpty()) {
+            if (displayedSymbols.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1011,22 +1491,35 @@ fun CodeStructureBottomSheet(
                 ) {
                     EmptyState(
                         icon = Icons.Rounded.Code,
-                        title = "No symbols found",
-                        subtitle = "Structure supports Kotlin, Java, Python, JS/TS, HTML, CSS, JSON, and Markdown."
+                        title = if (symbols.isEmpty()) "No symbols found" else "No matching symbols",
+                        subtitle = if (symbols.isEmpty()) {
+                            "Structure supports Kotlin, Java, Python, JS/TS, HTML, CSS, JSON, and Markdown."
+                        } else {
+                            "Clear the filter or expand nested children."
+                        }
                     )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 380.dp),
+                        .heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(symbols, key = { "${it.lineNumber}_${it.name}_${it.kind}" }) { sym ->
+                    items(displayedSymbols, key = { "${it.lineNumber}_${it.name}_${it.kind}" }) { sym ->
+                        val kindBadgeColor = when (sym.kind.lowercase()) {
+                            "class", "interface", "object", "type", "tag" -> ide.warning
+                            "fun", "fn", "function", "def", "method", "call" -> ide.accentTextLight
+                            "val", "var", "const", "let", "key", "prop", "field" -> Color(0xFFC77DBB)
+                            else -> ide.ok
+                        }
+                        val badgeChar = sym.kind.trim().firstOrNull()?.uppercase() ?: "S"
+                        val startIndentDp = if (sortAlphabetical || collapseChildren) 0.dp else (sym.depth * 14).dp
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = (sym.depth * 14).dp)
+                                .padding(start = startIndentDp)
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     onJumpToLine(sym.lineNumber)
@@ -1048,16 +1541,32 @@ fun CodeStructureBottomSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    StatusChip(
-                                        text = sym.kind,
-                                        tone = StatusChipTone.INFO
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(kindBadgeColor.copy(alpha = 0.22f))
+                                    ) {
+                                        Text(
+                                            text = badgeChar,
+                                            fontSize = 10.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = kindBadgeColor
+                                        )
+                                    }
                                     Text(
-                                        text = sym.name,
+                                        text = buildHighlightedMatchText(sym.name, filterQuery, ide.accentTextLight),
                                         style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium),
                                         color = ide.text,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    StatusChip(
+                                        text = sym.kind,
+                                        tone = StatusChipTone.INFO
                                     )
                                 }
                                 Text(

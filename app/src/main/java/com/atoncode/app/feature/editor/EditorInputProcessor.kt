@@ -74,6 +74,34 @@ object EditorInputProcessor {
             }
 
             if (autoCloseBrackets) {
+                // HTML auto-close tag when typing '>' on an opening tag (non-void, non-self-closing)
+                if (inserted == '>') {
+                    val lineStart = nextText.lastIndexOf('\n', (nextCursor - 2).coerceAtLeast(0)).let {
+                        if (it < 0) 0 else it + 1
+                    }
+                    val searchStart = maxOf(lineStart, (nextCursor - 256).coerceAtLeast(0))
+                    val lastLt = nextText.lastIndexOf('<', (nextCursor - 1).coerceAtLeast(0))
+                    if (lastLt >= searchStart) {
+                        val tagSnippet = nextText.substring(lastLt, nextCursor)
+                        val hasPreviousGt = tagSnippet.indexOf('>') in 0 until (tagSnippet.length - 1)
+                        val isClosingOrDecl = tagSnippet.startsWith("</") ||
+                            tagSnippet.startsWith("<!") ||
+                            tagSnippet.startsWith("<?") ||
+                            tagSnippet.endsWith("/>")
+                        if (!hasPreviousGt && !isClosingOrDecl) {
+                            val tagMatch = openingHtmlTagRegex.find(tagSnippet)
+                            val tagName = tagMatch?.groupValues?.getOrNull(1)
+                            if (tagName != null && tagName.lowercase() !in htmlVoidTags) {
+                                val after = nextText.substring(nextCursor)
+                                if (!after.startsWith("</$tagName>", ignoreCase = true)) {
+                                    val before = nextText.substring(0, nextCursor)
+                                    return (before + "</$tagName>" + after) to nextCursor
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Skip over matching closing bracket if already present right after cursor
                 if (inserted in closingBrackets && prevCursor < prevText.length && prevText[prevCursor] == inserted) {
                     return prevText to (prevCursor + 1)

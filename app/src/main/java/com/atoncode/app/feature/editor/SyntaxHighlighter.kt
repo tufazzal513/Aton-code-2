@@ -97,6 +97,33 @@ data class SyntaxThemePalette(
                 todo = Color(0xFF008DDE)
             )
         }
+        fun darcula(): SyntaxThemePalette = SyntaxThemePalette(
+            keyword = Color(0xFFCC7832),
+            string = Color(0xFF6A8759),
+            comment = Color(0xFF808080),
+            number = Color(0xFF6897BB),
+            typeOrTag = Color(0xFFE8BF6A),
+            searchHighlightBg = Color(0x55BE9117),
+            activeMatchBg = Color(0xAABE9117),
+            whitespace = Color(0x55808080),
+            bracketMatchBg = Color(0xFF3B514D),
+            function = Color(0xFFFFC66D),
+            property = Color(0xFF9876AA),
+            htmlTag = Color(0xFFE8BF6A),
+            attributeOrAnnotation = Color(0xFFBBB529),
+            defaultText = Color(0xFFA9B7C6),
+            todo = Color(0xFFA8C023)
+        )
+
+        fun forScheme(
+            scheme: com.atoncode.app.domain.model.EditorColorScheme,
+            systemIsDark: Boolean
+        ): SyntaxThemePalette = when (scheme) {
+            com.atoncode.app.domain.model.EditorColorScheme.AUTO -> forDarkMode(systemIsDark)
+            com.atoncode.app.domain.model.EditorColorScheme.ATON_DARK -> forDarkMode(true)
+            com.atoncode.app.domain.model.EditorColorScheme.DARCULA -> darcula()
+            com.atoncode.app.domain.model.EditorColorScheme.INTELLI_LIGHT -> forDarkMode(false)
+        }
     }
 }
 

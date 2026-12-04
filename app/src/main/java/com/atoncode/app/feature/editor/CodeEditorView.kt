@@ -120,7 +120,10 @@ import com.atoncode.app.domain.model.FileReadResult
 import com.atoncode.app.feature.projects.EditorStatusBar
 import com.atoncode.app.feature.projects.GoToLineDialog
 import com.atoncode.app.feature.projects.MarkdownPreviewPane
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 enum class EditorMenuCommand {
@@ -309,6 +312,7 @@ fun CodeEditorPane(
     onFontSizeChange: (Int) -> Unit = {},
     onToggleMarkdownPreview: () -> Unit = {},
     onFormatJson: (pretty: Boolean) -> Unit = {},
+    onReformatCode: (() -> Unit)? = null,
     onOpenHtmlInBrowser: (() -> Unit)? = null,
     onOpenOutline: () -> Unit = {},
     onOpenLocalHistory: () -> Unit = {},
@@ -323,18 +327,22 @@ fun CodeEditorPane(
     showInlineTopToolbar: Boolean = true,
     showBottomStatusBar: Boolean = true,
     applyWindowInsets: Boolean = true,
+    showFoldArrows: Boolean = true,
+    editorColorScheme: com.atoncode.app.domain.model.EditorColorScheme = com.atoncode.app.domain.model.EditorColorScheme.AUTO,
+    extraCompletionSources: List<String> = emptyList(),
     onCursorMetricsChange: (line: Int, col: Int, selectionLength: Int) -> Unit = { _, _, _ -> },
     onDiagnosticsChange: (List<CodeDiagnostic>) -> Unit = {},
     onOpenProblems: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
-    val ideColors = IdeColors.forDarkMode(atonColors.isDark)
+    val ideColors = IdeColors.current()
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val language = remember(extension) { CodeLanguage.fromExtension(extension) }
-    val palette = remember(atonColors.isDark) { SyntaxThemePalette.forDarkMode(atonColors.isDark) }
+    val palette = remember(editorColorScheme, ideColors.isDark) {
+        SyntaxThemePalette.forScheme(editorColorScheme, ideColors.isDark)
+    }
     val extLower = remember(extension) { extension.trim().lowercase().removePrefix(".") }
     val isMarkdown = extLower == "md" || extLower == "markdown"
     val isJson = extLower == "json"
@@ -363,6 +371,7 @@ fun CodeEditorPane(
     var textLayoutResult by remember(fileKey) { mutableStateOf<TextLayoutResult?>(null) }
     var showGoToLineDialog by remember { mutableStateOf(false) }
     var showTextOpsMenu by remember { mutableStateOf(false) }
+    var activeDiagnosticTooltip by remember(fileKey) { mutableStateOf<CodeDiagnostic?>(null) }
 
     var collapsedStartLines by remember(fileKey) { mutableStateOf<Set<Int>>(emptySet()) }
     var autocompleteDismissed by remember(fileKey) { mutableStateOf(false) }
@@ -463,7 +472,7 @@ fun CodeEditorPane(
 
     val visualTransformation = remember(
         language,
-        atonColors.isDark,
+        palette,
         searchQuery,
         safeMatchIdx,
         showWhitespace,
@@ -528,25 +537,34 @@ fun CodeEditorPane(
         onContentChange(finalVal.text)
     }
 
-    val completionContext = remember(
+    var completionContext by remember(fileKey) { mutableStateOf<CompletionContext?>(null) }
+    LaunchedEffect(
         textFieldValue.text,
         textFieldValue.selection,
         lastEditedCursorForAutocomplete,
         autocompleteDismissed,
         isReadOnly,
         isMarkdownPreview,
-        language
+        language,
+        extraCompletionSources
     ) {
         if (autocompleteDismissed || isReadOnly || isMarkdownPreview ||
             !textFieldValue.selection.collapsed ||
             textFieldValue.selection.start != lastEditedCursorForAutocomplete
         ) {
-            null
-        } else {
+            completionContext = null
+            return@LaunchedEffect
+        }
+        delay(90L)
+        val snapshotText = textFieldValue.text
+        val snapshotCursor = textFieldValue.selection.start
+        val sourcesSnapshot = extraCompletionSources
+        completionContext = withContext(Dispatchers.Default) {
             CodeCompletionEngine.suggest(
-                text = textFieldValue.text,
-                cursorIndex = textFieldValue.selection.start,
-                language = language
+                text = snapshotText,
+                cursorIndex = snapshotCursor,
+                language = language,
+                extraSourceTexts = sourcesSnapshot
             )
         }
     }
@@ -1153,6 +1171,7 @@ fun CodeEditorPane(
                                 diagnosticsByLine = diagnosticsByLine,
                                 codeFontSize = codeFontSize,
                                 codeLineHeight = codeLineHeight,
+                                showFoldArrows = showFoldArrows,
                                 onToggleFold = { startLine ->
                                     collapsedStartLines = if (startLine in collapsedStartLines) {
                                         collapsedStartLines - startLine
@@ -1162,6 +1181,7 @@ fun CodeEditorPane(
                                 },
                                 onGutterLineClick = { line1Based ->
                                     jumpToLine(line1Based)
+                                    activeDiagnosticTooltip = diagnostics.firstOrNull { it.lineNumber == line1Based }
                                 }
                             )
                         }
@@ -1336,6 +1356,72 @@ fun CodeEditorPane(
                                                 onSave()
                                                 true
                                             }
+                                            evt.key == Key.F && evt.isCtrlPressed && !evt.isShiftPressed && !evt.isAltPressed -> {
+                                                showFindReplace = true
+                                                showReplaceField = false
+                                                true
+                                            }
+                                            evt.key == Key.R && evt.isCtrlPressed && !evt.isShiftPressed && !evt.isAltPressed && !isReadOnly -> {
+                                                showFindReplace = true
+                                                showReplaceField = true
+                                                true
+                                            }
+                                            evt.key == Key.G && evt.isCtrlPressed && !evt.isShiftPressed && !evt.isAltPressed -> {
+                                                showGoToLineDialog = true
+                                                true
+                                            }
+                                            evt.key == Key.L && evt.isCtrlPressed && evt.isAltPressed && !isReadOnly -> {
+                                                if (onReformatCode != null) {
+                                                    onReformatCode()
+                                                } else if (CodeFormatter.supportsExtension(extension)) {
+                                                    CodeFormatter.format(textFieldValue.text, extension, tabSize).onSuccess { formatted ->
+                                                        applyTransformedEdit(formatted, TextRange.Zero)
+                                                    }
+                                                }
+                                                true
+                                            }
+                                            evt.key == Key.Slash && evt.isCtrlPressed && !isReadOnly -> {
+                                                val sel = textFieldValue.selection
+                                                val (u, r) = EditorTextTransforms.toggleLineComment(textFieldValue.text, sel.start, sel.end, extension)
+                                                applyTransformedEdit(u, r)
+                                                true
+                                            }
+                                            evt.key == Key.D && evt.isCtrlPressed && !evt.isShiftPressed && !isReadOnly -> {
+                                                val sel = textFieldValue.selection
+                                                val (u, r) = EditorTextTransforms.duplicateLine(textFieldValue.text, sel.start, sel.end)
+                                                applyTransformedEdit(u, r)
+                                                true
+                                            }
+                                            evt.key == Key.Y && evt.isCtrlPressed && !evt.isShiftPressed && !isReadOnly -> {
+                                                val sel = textFieldValue.selection
+                                                val (u, r) = EditorTextTransforms.deleteLine(textFieldValue.text, sel.start, sel.end)
+                                                applyTransformedEdit(u, r)
+                                                true
+                                            }
+                                            evt.key == Key.DirectionUp && evt.isAltPressed && !evt.isCtrlPressed && !isReadOnly -> {
+                                                val sel = textFieldValue.selection
+                                                val (u, r) = EditorTextTransforms.moveLineUp(textFieldValue.text, sel.start, sel.end)
+                                                applyTransformedEdit(u, r)
+                                                true
+                                            }
+                                            evt.key == Key.DirectionDown && evt.isAltPressed && !evt.isCtrlPressed && !isReadOnly -> {
+                                                val sel = textFieldValue.selection
+                                                val (u, r) = EditorTextTransforms.moveLineDown(textFieldValue.text, sel.start, sel.end)
+                                                applyTransformedEdit(u, r)
+                                                true
+                                            }
+                                            evt.key == Key.Minus && evt.isCtrlPressed && evt.isShiftPressed -> {
+                                                collapsedStartLines = foldRegions.map { it.startLine }.toSet()
+                                                true
+                                            }
+                                            (evt.key == Key.Equals || evt.key == Key.Plus) && evt.isCtrlPressed && evt.isShiftPressed -> {
+                                                collapsedStartLines = emptySet()
+                                                true
+                                            }
+                                            evt.key == Key.F12 && evt.isCtrlPressed -> {
+                                                onOpenOutline()
+                                                true
+                                            }
                                             evt.key == Key.Tab && !evt.isCtrlPressed && !evt.isAltPressed && !isReadOnly -> {
                                                 val sel = textFieldValue.selection
                                                 if (evt.isShiftPressed) {
@@ -1383,7 +1469,22 @@ fun CodeEditorPane(
                         diagnostics = diagnostics,
                         lineChangeMarkers = lineChangeMarkers,
                         searchMatchLines = searchMatchLines,
-                        onJumpToLine = { targetLine -> jumpToLine(targetLine) }
+                        onJumpToLine = { targetLine ->
+                            jumpToLine(targetLine)
+                            activeDiagnosticTooltip = diagnostics.firstOrNull { it.lineNumber == targetLine }
+                        }
+                    )
+                }
+
+                // Diagnostic Tooltip Banner on gutter / stripe tap
+                activeDiagnosticTooltip?.let { tip ->
+                    IdeDiagnosticTooltipBanner(
+                        diagnostic = tip,
+                        onDismiss = { activeDiagnosticTooltip = null },
+                        onViewInProblems = onOpenProblems,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
 
@@ -1402,7 +1503,8 @@ fun CodeEditorPane(
                 )
 
                 // Floating Autocomplete Popup anchored near cursor
-                if (completionContext != null) {
+                val activeCompletionPopup = completionContext
+                if (activeCompletionPopup != null) {
                     val layout = textLayoutResult
                     val cursorRect = if (layout != null) {
                         val transMax = layout.layoutInput.text.length
@@ -1441,7 +1543,7 @@ fun CodeEditorPane(
                         (viewportHeightPx - popupHeightPx - with(density) { 8.dp.toPx() }).coerceAtLeast(0f)
                     )
                     IdeAutocompletePopup(
-                        completionContext = completionContext,
+                        completionContext = activeCompletionPopup,
                         selectedIndex = autocompleteSelectedIdx,
                         onSelectItem = { item -> applyCompletion(item) },
                         onDismiss = { autocompleteDismissed = true },
@@ -1449,6 +1551,56 @@ fun CodeEditorPane(
                             IntOffset(clampedX.roundToInt(), clampedY.roundToInt())
                         }
                     )
+                }
+
+                // Fallback anchor for Code menu when read-only (symbols bar hidden)
+                if (isReadOnly) {
+                    Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        IdeCodeMenuPopup(
+                            expanded = showTextOpsMenu,
+                            isReadOnly = true,
+                            hasSelection = !textFieldValue.selection.collapsed,
+                            hasAnyFolds = foldRegions.isNotEmpty(),
+                            wordWrap = wordWrap,
+                            supportsReformat = false,
+                            hasAskAton = onAskAtonSelection != null,
+                            onDismiss = { showTextOpsMenu = false },
+                            onFind = {
+                                showFindReplace = true
+                                showReplaceField = false
+                            },
+                            onReplace = {},
+                            onGoToLine = { showGoToLineDialog = true },
+                            onReformatCode = {},
+                            onToggleComment = {},
+                            onDuplicateLine = {},
+                            onDeleteLine = {},
+                            onMoveLineUp = {},
+                            onMoveLineDown = {},
+                            onWrapSelection = { _, _ -> },
+                            onTransformCase = {},
+                            onLineAction = {},
+                            onFoldAll = { collapsedStartLines = foldRegions.map { it.startLine }.toSet() },
+                            onUnfoldAll = { collapsedStartLines = emptySet() },
+                            onOpenStructure = onOpenOutline,
+                            onOpenLocalHistory = onOpenLocalHistory,
+                            onToggleWordWrap = onToggleWordWrap,
+                            onAskAton = { action ->
+                                val sel = textFieldValue.selection
+                                val targetRange = if (!sel.collapsed) sel else EditorTextTransforms.selectLineAt(
+                                    textFieldValue.text,
+                                    sel.start,
+                                    sel.end
+                                )
+                                val snippet = if (!targetRange.collapsed) {
+                                    textFieldValue.text.substring(targetRange.min, targetRange.max)
+                                } else ""
+                                val sLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.min).first
+                                val eLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.max).first
+                                onAskAtonSelection?.invoke(action, snippet, sLn, eLn)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1603,27 +1755,131 @@ fun CodeEditorPane(
                         applyTransformedEdit(u, r)
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = ideColors.selection,
-                        border = BorderStroke(1.dp, ideColors.accent.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { showTextOpsMenu = true }
-                            .testTag("editor_actions_more")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ideColors.selection,
+                            border = BorderStroke(1.dp, ideColors.accent.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showTextOpsMenu = true }
+                                .testTag("editor_actions_more")
                         ) {
-                            Icon(
-                                Icons.Rounded.MoreHoriz,
-                                contentDescription = "More editor actions",
-                                tint = ideColors.accentTextLight,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.MoreHoriz,
+                                    contentDescription = "Code menu",
+                                    tint = ideColors.accentTextLight,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
+
+                        IdeCodeMenuPopup(
+                            expanded = showTextOpsMenu,
+                            isReadOnly = isReadOnly,
+                            hasSelection = !textFieldValue.selection.collapsed,
+                            hasAnyFolds = foldRegions.isNotEmpty(),
+                            wordWrap = wordWrap,
+                            supportsReformat = CodeFormatter.supportsExtension(extension),
+                            hasAskAton = onAskAtonSelection != null,
+                            onDismiss = { showTextOpsMenu = false },
+                            onFind = {
+                                showFindReplace = true
+                                showReplaceField = false
+                            },
+                            onReplace = {
+                                showFindReplace = true
+                                showReplaceField = true
+                            },
+                            onGoToLine = { showGoToLineDialog = true },
+                            onReformatCode = {
+                                if (onReformatCode != null) {
+                                    onReformatCode()
+                                } else {
+                                    CodeFormatter.format(textFieldValue.text, extension, tabSize).onSuccess { formatted ->
+                                        applyTransformedEdit(formatted, TextRange.Zero)
+                                    }
+                                }
+                            },
+                            onToggleComment = {
+                                val sel = textFieldValue.selection
+                                val (u, r) = EditorTextTransforms.toggleLineComment(textFieldValue.text, sel.start, sel.end, extension)
+                                applyTransformedEdit(u, r)
+                            },
+                            onDuplicateLine = {
+                                val sel = textFieldValue.selection
+                                val (u, r) = EditorTextTransforms.duplicateLine(textFieldValue.text, sel.start, sel.end)
+                                applyTransformedEdit(u, r)
+                            },
+                            onDeleteLine = {
+                                val sel = textFieldValue.selection
+                                val (u, r) = EditorTextTransforms.deleteLine(textFieldValue.text, sel.start, sel.end)
+                                applyTransformedEdit(u, r)
+                            },
+                            onMoveLineUp = {
+                                val sel = textFieldValue.selection
+                                val (u, r) = EditorTextTransforms.moveLineUp(textFieldValue.text, sel.start, sel.end)
+                                applyTransformedEdit(u, r)
+                            },
+                            onMoveLineDown = {
+                                val sel = textFieldValue.selection
+                                val (u, r) = EditorTextTransforms.moveLineDown(textFieldValue.text, sel.start, sel.end)
+                                applyTransformedEdit(u, r)
+                            },
+                            onWrapSelection = { open, close ->
+                                val (u, r) = EditorTextTransforms.wrapSelectionWith(
+                                    textFieldValue.text,
+                                    textFieldValue.selection.start,
+                                    textFieldValue.selection.end,
+                                    open,
+                                    close
+                                )
+                                applyTransformedEdit(u, r)
+                            },
+                            onTransformCase = { mode ->
+                                val (u, r) = EditorTextTransforms.transformCase(
+                                    textFieldValue.text,
+                                    textFieldValue.selection.start,
+                                    textFieldValue.selection.end,
+                                    mode
+                                )
+                                applyTransformedEdit(u, r)
+                            },
+                            onLineAction = { label ->
+                                val sel = textFieldValue.selection
+                                val (u, r) = when (label) {
+                                    "Join lines" -> EditorTextTransforms.joinLines(textFieldValue.text, sel.start, sel.end)
+                                    "Indent" -> EditorTextTransforms.indentLines(textFieldValue.text, sel.start, sel.end, tabSize, insertSpaces)
+                                    "Unindent" -> EditorTextTransforms.unindentLines(textFieldValue.text, sel.start, sel.end, tabSize)
+                                    else -> EditorTextTransforms.sortLinesAscending(textFieldValue.text, sel.start, sel.end)
+                                }
+                                applyTransformedEdit(u, r)
+                            },
+                            onFoldAll = { collapsedStartLines = foldRegions.map { it.startLine }.toSet() },
+                            onUnfoldAll = { collapsedStartLines = emptySet() },
+                            onOpenStructure = onOpenOutline,
+                            onOpenLocalHistory = onOpenLocalHistory,
+                            onToggleWordWrap = onToggleWordWrap,
+                            onAskAton = { action ->
+                                val sel = textFieldValue.selection
+                                val targetRange = if (!sel.collapsed) sel else EditorTextTransforms.selectLineAt(
+                                    textFieldValue.text,
+                                    sel.start,
+                                    sel.end
+                                )
+                                val snippet = if (!targetRange.collapsed) {
+                                    textFieldValue.text.substring(targetRange.min, targetRange.max)
+                                } else ""
+                                val sLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.min).first
+                                val eLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.max).first
+                                onAskAtonSelection?.invoke(action, snippet, sLn, eLn)
+                            }
+                        )
                     }
                 }
             }
@@ -1647,108 +1903,6 @@ fun CodeEditorPane(
                 onIndentClick = onToggleIndentStyle
             )
         }
-    }
-
-    if (showTextOpsMenu) {
-        val foldAtCursor = foldRegionsByStartLine[activeLogicalLine]
-            ?: foldRegions.lastOrNull { activeLogicalLine in it.startLine..it.endLine }
-        IdeEditorContextSheet(
-            hasSelection = !textFieldValue.selection.collapsed,
-            isReadOnly = isReadOnly,
-            hasFoldAtCursor = foldAtCursor != null,
-            isFoldedAtCursor = foldAtCursor != null && foldAtCursor.startLine in collapsedStartLines,
-            hasAnyFolds = foldRegions.isNotEmpty(),
-            hasAskAton = onAskAtonSelection != null,
-            onDismiss = { showTextOpsMenu = false },
-            onCut = {
-                val sel = textFieldValue.selection
-                if (!sel.collapsed) {
-                    clipboard.setText(AnnotatedString(textFieldValue.text.substring(sel.min, sel.max)))
-                    val updated = textFieldValue.text.removeRange(sel.min, sel.max)
-                    applyTransformedEdit(updated, TextRange(sel.min))
-                }
-            },
-            onCopy = {
-                val sel = textFieldValue.selection
-                val slice = if (!sel.collapsed) {
-                    textFieldValue.text.substring(sel.min, sel.max)
-                } else textFieldValue.text
-                clipboard.setText(AnnotatedString(slice))
-            },
-            onPaste = {
-                val pasted = clipboard.getText()?.text ?: return@IdeEditorContextSheet
-                val sel = textFieldValue.selection
-                val updated = textFieldValue.text.substring(0, sel.min) +
-                    pasted + textFieldValue.text.substring(sel.max)
-                applyTransformedEdit(updated, TextRange(sel.min + pasted.length))
-            },
-            onSelectWord = {
-                val r = EditorTextTransforms.selectWordAt(textFieldValue.text, textFieldValue.selection.start)
-                textFieldValue = textFieldValue.copy(selection = r)
-            },
-            onSelectLine = {
-                val r = EditorTextTransforms.selectLineAt(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                textFieldValue = textFieldValue.copy(selection = r)
-            },
-            onExpandSelection = {
-                val nextSel = EditorTextTransforms.expandSelection(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                textFieldValue = textFieldValue.copy(selection = nextSel)
-            },
-            onSelectAll = {
-                textFieldValue = textFieldValue.copy(selection = TextRange(0, textFieldValue.text.length))
-            },
-            onLineAction = { label ->
-                val sel = textFieldValue.selection
-                val (u, r) = when (label) {
-                    "Duplicate line" -> EditorTextTransforms.duplicateLine(textFieldValue.text, sel.start, sel.end)
-                    "Delete line" -> EditorTextTransforms.deleteLine(textFieldValue.text, sel.start, sel.end)
-                    "Move line up" -> EditorTextTransforms.moveLineUp(textFieldValue.text, sel.start, sel.end)
-                    "Move line down" -> EditorTextTransforms.moveLineDown(textFieldValue.text, sel.start, sel.end)
-                    "Join lines" -> EditorTextTransforms.joinLines(textFieldValue.text, sel.start, sel.end)
-                    "Toggle comment" -> EditorTextTransforms.toggleLineComment(textFieldValue.text, sel.start, sel.end, extension)
-                    "Indent" -> EditorTextTransforms.indentLines(textFieldValue.text, sel.start, sel.end, tabSize, insertSpaces)
-                    "Unindent" -> EditorTextTransforms.unindentLines(textFieldValue.text, sel.start, sel.end, tabSize)
-                    else -> EditorTextTransforms.sortLinesAscending(textFieldValue.text, sel.start, sel.end)
-                }
-                applyTransformedEdit(u, r)
-            },
-            onTransformCase = { mode ->
-                val (u, r) = EditorTextTransforms.transformCase(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, mode)
-                applyTransformedEdit(u, r)
-            },
-            onWrapSelection = { open, close ->
-                val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, open, close)
-                applyTransformedEdit(u, r)
-            },
-            onToggleFoldAtCursor = {
-                foldAtCursor?.let { region ->
-                    collapsedStartLines = if (region.startLine in collapsedStartLines) {
-                        collapsedStartLines - region.startLine
-                    } else {
-                        collapsedStartLines + region.startLine
-                    }
-                }
-            },
-            onFoldAll = { collapsedStartLines = foldRegions.map { it.startLine }.toSet() },
-            onUnfoldAll = { collapsedStartLines = emptySet() },
-            onAskAton = { action ->
-                val sel = textFieldValue.selection
-                val targetRange = if (!sel.collapsed) sel else EditorTextTransforms.selectLineAt(
-                    textFieldValue.text,
-                    sel.start,
-                    sel.end
-                )
-                val snippet = if (!targetRange.collapsed) {
-                    textFieldValue.text.substring(targetRange.min, targetRange.max)
-                } else ""
-                val sLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.min).first
-                val eLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.max).first
-                onAskAtonSelection?.invoke(action, snippet, sLn, eLn)
-            },
-            onGoToLine = { showGoToLineDialog = true },
-            onOpenOutline = onOpenOutline,
-            onOpenLocalHistory = onOpenLocalHistory
-        )
     }
 
     if (showGoToLineDialog) {

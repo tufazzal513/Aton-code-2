@@ -198,7 +198,10 @@ fun AtonCodeTheme(
         }
     }
 
-    CompositionLocalProvider(LocalAtonColors provides semanticColors) {
+    CompositionLocalProvider(
+        LocalAtonColors provides semanticColors,
+        LocalIdeColors provides IdeColors.forDarkMode(isDark)
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AtonTypography,

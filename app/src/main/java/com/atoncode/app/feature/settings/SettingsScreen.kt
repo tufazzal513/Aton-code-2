@@ -1151,6 +1151,8 @@ fun SettingsScreen(
                         onShowLineNumbersChange = viewModel::setEditorShowLineNumbers,
                         onAutoCloseBracketsChange = viewModel::setEditorAutoCloseBrackets,
                         onShowWhitespaceChange = viewModel::setEditorShowWhitespace,
+                        onFoldArrowsChange = viewModel::setEditorFoldArrows,
+                        onColorSchemeChange = viewModel::setEditorColorScheme,
                         onAutosaveModeChange = viewModel::setEditorAutosaveMode,
                         onShowHiddenFilesChange = viewModel::setProjectTreeShowHidden,
                         onShowTreeDetailsChange = viewModel::setProjectTreeShowDetails

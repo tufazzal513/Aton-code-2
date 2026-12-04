@@ -37,6 +37,7 @@ enum class CompletionKind(val badge: String) {
     FUNCTION("F"),
     SYMBOL("V"),
     TAG("T"),
+    ATTRIBUTE("A"),
     SNIPPET("S")
 }
 
@@ -391,6 +392,12 @@ object CodeDiagnosticsAnalyzer {
     private const val MAX_DIAGNOSTICS = 100
     private val todoRegex = Regex("\\b(TODO|FIXME)\\b", RegexOption.IGNORE_CASE)
     private val jsonTrailingCommaRegex = Regex(",\\s*[}\\]]")
+    private val strictJson = kotlinx.serialization.json.Json { isLenient = false }
+    private val cssEmptyBlockRegex = Regex("\\{\\s*(?:/\\*[\\s\\S]*?\\*/\\s*)*\\}")
+    private val htmlVoidTags = setOf(
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr"
+    )
 
     fun analyze(text: String, language: CodeLanguage): List<CodeDiagnostic> {
         if (text.isEmpty() || text.length > MAX_ANALYZE_LENGTH) return emptyList()
@@ -612,7 +619,185 @@ object CodeDiagnosticsAnalyzer {
             )
         }
 
+        // 4. Malformed JSON check when basic scan found no syntax errors
+        if (language == CodeLanguage.JSON && diagnostics.none { it.severity == DiagnosticSeverity.ERROR }) {
+            val trimmed = text.trim()
+            if (trimmed.isNotEmpty()) {
+                runCatching { strictJson.parseToJsonElement(trimmed) }.onFailure { err ->
+                    val rawMsg = err.message ?: "Invalid JSON syntax"
+                    val offsetMatch = Regex("offset\\s+(\\d+)").find(rawMsg)
+                    val offset = offsetMatch?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, text.length)
+                    val ln = if (offset != null) CodeFoldingEngine.lineOfOffset(lineStarts, offset) + 1 else 1
+                    val col = if (offset != null) (offset - lineStarts[ln - 1] + 1).coerceAtLeast(1) else 1
+                    addDiagnostic(
+                        CodeDiagnostic(
+                            lineNumber = ln,
+                            column = col,
+                            severity = DiagnosticSeverity.ERROR,
+                            message = rawMsg.lineSequence().firstOrNull()?.take(110) ?: "Invalid JSON syntax",
+                            code = "JSON_SYNTAX_ERROR"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 5. HTML / XML unclosed or mismatched tag check
+        if ((language == CodeLanguage.HTML || language == CodeLanguage.XML) && diagnostics.size < MAX_DIAGNOSTICS) {
+            checkHtmlXmlTags(text, lineStarts, isHtml = language == CodeLanguage.HTML, addDiagnostic = ::addDiagnostic)
+        }
+
+        // 6. CSS empty rule block check
+        if (language == CodeLanguage.CSS && diagnostics.size < MAX_DIAGNOSTICS) {
+            cssEmptyBlockRegex.findAll(text).forEach { match ->
+                val ln = CodeFoldingEngine.lineOfOffset(lineStarts, match.range.first) + 1
+                val col = (match.range.first - lineStarts[ln - 1] + 1).coerceAtLeast(1)
+                addDiagnostic(
+                    CodeDiagnostic(
+                        lineNumber = ln,
+                        column = col,
+                        severity = DiagnosticSeverity.WARNING,
+                        message = "Empty CSS rule block '{}'",
+                        code = "CSS_EMPTY_BLOCK"
+                    )
+                )
+            }
+        }
+
         return diagnostics.sortedWith(compareBy({ it.lineNumber }, { it.severity }, { it.column }))
+    }
+
+    private fun checkHtmlXmlTags(
+        text: String,
+        lineStarts: IntArray,
+        isHtml: Boolean,
+        addDiagnostic: (CodeDiagnostic) -> Unit
+    ) {
+        data class OpenTag(val name: String, val line: Int, val col: Int)
+        val stack = ArrayDeque<OpenTag>()
+        val len = text.length
+        var i = 0
+        while (i < len) {
+            val ch = text[i]
+            if (ch != '<') {
+                i++
+                continue
+            }
+            if (text.startsWith("<!--", i)) {
+                val close = text.indexOf("-->", i + 4)
+                if (close < 0) break
+                i = close + 3
+                continue
+            }
+            if (text.startsWith("<![CDATA[", i)) {
+                val close = text.indexOf("]]>", i + 9)
+                if (close < 0) break
+                i = close + 3
+                continue
+            }
+            if (text.startsWith("<!", i) || text.startsWith("<?", i)) {
+                val close = text.indexOf('>', i + 2)
+                if (close < 0) break
+                i = close + 1
+                continue
+            }
+            val isClosing = i + 1 < len && text[i + 1] == '/'
+            var cursor = if (isClosing) i + 2 else i + 1
+            while (cursor < len && text[cursor].isWhitespace()) cursor++
+            val nameStart = cursor
+            while (cursor < len) {
+                val nc = text[cursor]
+                if (nc.isLetterOrDigit() || nc == '-' || nc == '_' || nc == ':') cursor++ else break
+            }
+            if (cursor == nameStart) {
+                i++
+                continue
+            }
+            val rawName = text.substring(nameStart, cursor)
+            val normName = if (isHtml) rawName.lowercase() else rawName
+
+            var quote: Char? = null
+            var closeGt = -1
+            var j = cursor
+            while (j < len) {
+                val tc = text[j]
+                if (quote != null) {
+                    if (tc == quote) quote = null
+                } else {
+                    if (tc == '"' || tc == '\'') quote = tc
+                    else if (tc == '>') {
+                        closeGt = j
+                        break
+                    }
+                }
+                j++
+            }
+            if (closeGt < 0) break
+
+            val ln = CodeFoldingEngine.lineOfOffset(lineStarts, i) + 1
+            val col = (i - lineStarts[ln - 1] + 1).coerceAtLeast(1)
+
+            // Skip raw text bodies inside <script> and <style>
+            var trimmedBack = closeGt - 1
+            while (trimmedBack > cursor && text[trimmedBack].isWhitespace()) trimmedBack--
+            val selfClosing = !isClosing && trimmedBack >= cursor && text[trimmedBack] == '/'
+
+            if (!isClosing) {
+                if (!selfClosing && !(isHtml && normName in htmlVoidTags)) {
+                    if (isHtml && (normName == "script" || normName == "style")) {
+                        val endMarker = text.indexOf("</$normName", closeGt + 1, ignoreCase = true)
+                        if (endMarker >= 0) {
+                            val endGt = text.indexOf('>', endMarker + 2 + normName.length)
+                            if (endGt >= 0) {
+                                i = endGt + 1
+                                continue
+                            }
+                        }
+                    }
+                    stack.addLast(OpenTag(normName, ln, col))
+                }
+            } else {
+                val matchIdx = stack.indexOfLast { it.name == normName }
+                if (matchIdx < 0) {
+                    addDiagnostic(
+                        CodeDiagnostic(
+                            lineNumber = ln,
+                            column = col,
+                            severity = DiagnosticSeverity.ERROR,
+                            message = "Unmatched closing tag '</$rawName>'",
+                            code = "HTML_UNMATCHED_CLOSING"
+                        )
+                    )
+                } else {
+                    while (stack.size - 1 > matchIdx) {
+                        val unclosed = stack.removeLast()
+                        addDiagnostic(
+                            CodeDiagnostic(
+                                lineNumber = unclosed.line,
+                                column = unclosed.col,
+                                severity = DiagnosticSeverity.ERROR,
+                                message = "Unclosed tag '<${unclosed.name}>'",
+                                code = "HTML_UNCLOSED_TAG"
+                            )
+                        )
+                    }
+                    stack.removeLast()
+                }
+            }
+            i = closeGt + 1
+        }
+        while (stack.isNotEmpty()) {
+            val unclosed = stack.removeLast()
+            addDiagnostic(
+                CodeDiagnostic(
+                    lineNumber = unclosed.line,
+                    column = unclosed.col,
+                    severity = DiagnosticSeverity.ERROR,
+                    message = "Unclosed tag '<${unclosed.name}>' opened on line ${unclosed.line}",
+                    code = "HTML_UNCLOSED_TAG"
+                )
+            )
+        }
     }
 }
 
@@ -624,8 +809,9 @@ object CodeCompletionEngine {
         "fun", "val", "var", "class", "data class", "sealed class", "interface", "object",
         "enum class", "when", "if", "else", "for", "while", "return", "suspend", "override",
         "private", "internal", "protected", "companion object", "remember", "LaunchedEffect",
-        "Modifier", "Composable", "StateFlow", "MutableStateFlow", "collectAsStateWithLifecycle",
-        "println", "listOf", "mapOf", "mutableStateOf", "TODO"
+        "mutableStateListOf", "Modifier", "Composable", "StateFlow", "MutableStateFlow",
+        "viewModelScope", "collectAsStateWithLifecycle", "println", "listOf", "mapOf",
+        "mutableStateOf", "TODO"
     )
 
     private val javaKeywords = listOf(
@@ -638,14 +824,16 @@ object CodeCompletionEngine {
     private val jsTsKeywords = listOf(
         "const", "let", "var", "function", "async", "await", "return", "export", "import",
         "from", "default", "class", "interface", "type", "enum", "if", "else", "switch",
-        "for", "while", "try", "catch", "finally", "throw", "console.log", "document",
-        "querySelector", "addEventListener", "Promise", "useState", "useEffect", "useMemo"
+        "for", "while", "try", "catch", "finally", "throw", "window", "fetch", "console.log",
+        "console.error", "document", "document.getElementById", "querySelector",
+        "addEventListener", "JSON.stringify", "JSON.parse", "Promise", "useState", "useEffect", "useMemo"
     )
 
     private val pythonKeywords = listOf(
         "def", "async def", "class", "import", "from", "as", "if", "elif", "else", "for",
         "while", "in", "return", "yield", "with", "try", "except", "finally", "raise",
-        "lambda", "pass", "break", "continue", "self", "None", "True", "False", "print"
+        "lambda", "pass", "break", "continue", "self", "None", "True", "False", "print",
+        "enumerate", "len", "range", "__init__", "isinstance", "dict", "list"
     )
 
     private val htmlTagSnippets = listOf(
@@ -668,6 +856,26 @@ object CodeCompletionEngine {
         CompletionItem("img", "<img>", "Image element", CompletionKind.TAG)
     )
 
+    private val htmlAttributeSnippets = listOf(
+        CompletionItem("class=\"\"", "class", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("id=\"\"", "id", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("href=\"\"", "href", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("src=\"\"", "src", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("type=\"\"", "type", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("name=\"\"", "name", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("value=\"\"", "value", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("placeholder=\"\"", "placeholder", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("style=\"\"", "style", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("alt=\"\"", "alt", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("title=\"\"", "title", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("role=\"\"", "role", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("aria-label=\"\"", "aria-label", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("disabled", "disabled", "HTML attr", CompletionKind.ATTRIBUTE),
+        CompletionItem("onclick=\"\"", "onclick", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("rel=\"\"", "rel", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1),
+        CompletionItem("target=\"\"", "target", "HTML attr", CompletionKind.ATTRIBUTE, cursorBackOffset = 1)
+    )
+
     private val cssProperties = listOf(
         "display", "flex-direction", "justify-content", "align-items", "gap", "grid-template-columns",
         "background", "background-color", "color", "border", "border-radius", "padding", "margin",
@@ -681,19 +889,32 @@ object CodeCompletionEngine {
         "let", "apply", "also", "run", "push()", "pop()", "querySelector()", "addEventListener()", "then()"
     )
 
+    private fun isInsideHtmlOpenTag(text: String, wordStart: Int): Boolean {
+        if (wordStart <= 0) return false
+        val scanMin = (wordStart - 300).coerceAtLeast(0)
+        val ltIdx = text.lastIndexOf('<', wordStart - 1)
+        if (ltIdx < scanMin) return false
+        val gtIdx = text.lastIndexOf('>', wordStart - 1)
+        if (gtIdx > ltIdx) return false
+        val between = text.substring(ltIdx, wordStart)
+        if (between.startsWith("</") || between.startsWith("<!") || between.startsWith("<?")) return false
+        return between.any { it.isWhitespace() }
+    }
+
     fun suggest(
         text: String,
         cursorIndex: Int,
         language: CodeLanguage,
         minPrefixLength: Int = 2,
-        maxItems: Int = 7
+        maxItems: Int = 5,
+        extraSourceTexts: List<String> = emptyList()
     ): CompletionContext? {
         if (cursorIndex <= 0 || cursorIndex > text.length) return null
 
         var wordStart = cursorIndex
         while (wordStart > 0) {
             val c = text[wordStart - 1]
-            if (c.isLetterOrDigit() || c == '_' || (language == CodeLanguage.CSS && c == '-')) {
+            if (c.isLetterOrDigit() || c == '_' || (language in setOf(CodeLanguage.CSS, CodeLanguage.HTML, CodeLanguage.XML) && c == '-')) {
                 wordStart--
             } else {
                 break
@@ -702,7 +923,9 @@ object CodeCompletionEngine {
         val prefix = text.substring(wordStart, cursorIndex)
         val triggerChar = if (wordStart > 0) text[wordStart - 1] else null
 
-        val isHtmlTagContext = (language == CodeLanguage.HTML || language == CodeLanguage.XML) && triggerChar == '<'
+        val isHtmlOrXml = language == CodeLanguage.HTML || language == CodeLanguage.XML
+        val isHtmlTagContext = isHtmlOrXml && triggerChar == '<'
+        val isHtmlAttrContext = isHtmlOrXml && !isHtmlTagContext && isInsideHtmlOpenTag(text, wordStart)
         val isMemberContext = triggerChar == '.' && language !in setOf(CodeLanguage.TEXT, CodeLanguage.MARKDOWN, CodeLanguage.CSS)
 
         if (!isHtmlTagContext && !isMemberContext && prefix.length < minPrefixLength) {
@@ -711,12 +934,14 @@ object CodeCompletionEngine {
 
         val candidates = LinkedHashMap<String, CompletionItem>()
         fun addCandidate(item: CompletionItem) {
-            if (item.insertText == prefix) return
+            if (item.insertText == prefix || item.label == prefix) return
             candidates.putIfAbsent(item.insertText, item)
         }
 
         if (isHtmlTagContext) {
             htmlTagSnippets.forEach(::addCandidate)
+        } else if (isHtmlAttrContext) {
+            htmlAttributeSnippets.forEach(::addCandidate)
         } else {
             if (isMemberContext) {
                 memberCompletions.forEach { member ->
@@ -736,7 +961,11 @@ object CodeCompletionEngine {
                 else -> emptyList()
             }
             langKeywords.forEach { kw ->
-                val kind = if (kw.contains(' ')) CompletionKind.SNIPPET else CompletionKind.KEYWORD
+                val kind = when {
+                    language == CodeLanguage.HTML || language == CodeLanguage.XML -> CompletionKind.ATTRIBUTE
+                    kw.contains(' ') -> CompletionKind.SNIPPET
+                    else -> CompletionKind.KEYWORD
+                }
                 addCandidate(CompletionItem(kw, kw, language.label, kind))
             }
 
@@ -750,6 +979,18 @@ object CodeCompletionEngine {
                 val insert = if (kind == CompletionKind.FUNCTION) "$id()" else id
                 addCandidate(CompletionItem(insert, id, "in file", kind))
             }
+
+            // Collect identifiers from other open tabs (capped for speed)
+            extraSourceTexts.take(6).forEach { tabText ->
+                val cappedTab = if (tabText.length > 15_000) tabText.substring(0, 15_000) else tabText
+                identifierRegex.findAll(cappedTab).forEach { match ->
+                    val id = match.value
+                    val nextCh = cappedTab.getOrNull(match.range.last + 1)
+                    val kind = if (nextCh == '(') CompletionKind.FUNCTION else CompletionKind.SYMBOL
+                    val insert = if (kind == CompletionKind.FUNCTION) "$id()" else id
+                    addCandidate(CompletionItem(insert, id, "open tab", kind))
+                }
+            }
         }
 
         val lowerPrefix = prefix.lowercase()
@@ -761,7 +1002,7 @@ object CodeCompletionEngine {
             .sortedWith(
                 compareBy<CompletionItem>(
                     { if (lowerPrefix.isNotEmpty() && it.label.startsWith(prefix)) 0 else 1 },
-                    { when (it.kind) { CompletionKind.FUNCTION -> 0; CompletionKind.SYMBOL -> 1; CompletionKind.TAG -> 2; else -> 3 } },
+                    { when (it.kind) { CompletionKind.ATTRIBUTE -> 0; CompletionKind.FUNCTION -> 1; CompletionKind.SYMBOL -> 2; CompletionKind.TAG -> 3; else -> 4 } },
                     { it.label.length },
                     { it.label.lowercase() }
                 )

@@ -36,6 +36,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.EditorAutosaveMode
+import com.atoncode.app.domain.model.EditorColorScheme
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
@@ -575,6 +576,14 @@ class SettingsViewModel(
 
     fun setEditorShowWhitespace(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setEditorShowWhitespace(enabled) }
+    }
+
+    fun setEditorFoldArrows(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorFoldArrows(enabled) }
+    }
+
+    fun setEditorColorScheme(scheme: EditorColorScheme) {
+        viewModelScope.launch { preferencesRepository.setEditorColorScheme(scheme) }
     }
 
     fun setProjectTreeShowHidden(showHidden: Boolean) {

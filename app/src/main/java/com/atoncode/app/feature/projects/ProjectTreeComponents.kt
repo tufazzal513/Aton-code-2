@@ -31,30 +31,44 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Difference
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UnfoldLess
@@ -85,7 +99,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -95,6 +112,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.files.GitFileStatus
+import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.files.ProjectTreeEngine
 import com.atoncode.app.core.files.TreeFileCategory
@@ -110,6 +128,35 @@ import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
 import com.atoncode.app.domain.model.ProjectTreeViewMode
+
+data class TreeNodeMenuActions(
+    val hasClipboard: Boolean = false,
+    val clipboardIsCut: Boolean = false,
+    val clipboardCount: Int = 0,
+    val onPrepareMenuForNode: (FileNode) -> Unit = {},
+    val onOpenFile: (FileNode) -> Unit,
+    val onNewFile: (FileNode) -> Unit,
+    val onNewFolder: (FileNode) -> Unit,
+    val onNewFromTemplate: (FileNode, NewFileTemplate) -> Unit,
+    val onCut: (FileNode) -> Unit,
+    val onCopy: (FileNode) -> Unit,
+    val onPasteHere: (FileNode) -> Unit,
+    val onDuplicate: (FileNode) -> Unit,
+    val onRename: (FileNode) -> Unit,
+    val onMoveTo: (FileNode) -> Unit,
+    val onAskAton: (FileNode) -> Unit,
+    val onViewGitDiff: (FileNode) -> Unit,
+    val onOpenLocalHistory: (FileNode) -> Unit,
+    val onShare: (FileNode) -> Unit,
+    val onExportZip: (FileNode) -> Unit,
+    val onOpenInTermux: (FileNode) -> Unit,
+    val onRevealInFilesApp: (FileNode) -> Unit,
+    val onCopyAbsolutePath: (FileNode) -> Unit,
+    val onCopyRelativePath: (FileNode) -> Unit,
+    val onShowProperties: (FileNode) -> Unit,
+    val onStartMultiSelect: (FileNode) -> Unit,
+    val onDelete: (FileNode) -> Unit
+)
 
 fun iconForFileNode(node: FileNode, isExpanded: Boolean = false): ImageVector {
     if (node.isDirectory) {
@@ -200,6 +247,8 @@ fun ProjectToolWindowPanel(
     gitBranch: String? = null,
     gitStatuses: Map<String, GitFileStatus> = emptyMap(),
     changedFiles: List<FileNode> = emptyList(),
+    allFiles: List<FileNode> = emptyList(),
+    folderChildCounts: Map<String, Int> = emptyMap(),
     projectDisplayPath: String? = null,
     totalFileCount: Int = 0,
     totalSizeBytes: Long = 0L,
@@ -210,6 +259,7 @@ fun ProjectToolWindowPanel(
     onExportZip: (() -> Unit)? = null,
     onOpenProjectInfo: (() -> Unit)? = null,
     onOpenProjectSessions: (() -> Unit)? = null,
+    onHideClick: (() -> Unit)? = null,
     onChangeViewMode: (ProjectTreeViewMode) -> Unit,
     onChangeSortOrder: (FileSortOrder) -> Unit,
     onToggleShowHidden: () -> Unit,
@@ -223,6 +273,7 @@ fun ProjectToolWindowPanel(
     onOpenFile: (FileNode) -> Unit,
     onNodeLongPress: (FileNode) -> Unit,
     onNodeMenuClick: (FileNode) -> Unit,
+    nodeMenuActions: TreeNodeMenuActions? = null,
     onToggleSelectNode: (FileNode) -> Unit,
     onShowMoreInFolder: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -554,10 +605,25 @@ fun ProjectToolWindowPanel(
                         }
                     }
                 }
+                if (onHideClick != null) {
+                    IconButton(
+                        onClick = onHideClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("tree_hide_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Hide Project panel",
+                            tint = ide.muted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // Segmented Project / Recent / Changes mode strip
+        // Segmented Project / Files / Recent / Changes mode strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -572,6 +638,7 @@ fun ProjectToolWindowPanel(
                 val selected = mode == viewMode
                 val label = when (mode) {
                     ProjectTreeViewMode.PROJECT -> "Project"
+                    ProjectTreeViewMode.FILES -> "Files"
                     ProjectTreeViewMode.RECENT_FILES -> "Recent"
                     ProjectTreeViewMode.CHANGES -> if (gitStatuses.isNotEmpty()) "Changes (${gitStatuses.size})" else "Changes"
                 }
@@ -635,6 +702,58 @@ fun ProjectToolWindowPanel(
                         onAction = onRefresh
                     )
                 }
+                viewMode == ProjectTreeViewMode.FILES -> {
+                    val flatFiles = remember(allFiles, treeRows, showHidden, sortOrder) {
+                        if (allFiles.isNotEmpty()) allFiles
+                        else {
+                            val fromTree = treeRows.mapNotNull { it.node }.filter { !it.isDirectory }
+                            com.atoncode.app.core.files.ProjectStorageOperations.sortNodes(fromTree, sortOrder)
+                        }
+                    }
+                    if (flatFiles.isEmpty()) {
+                        IdeTreeEmptyState(
+                            icon = Icons.Rounded.Description,
+                            title = "No project files",
+                            subtitle = "Files inside this workspace appear here."
+                        )
+                    } else {
+                        val filesListState = rememberLazyListState()
+                        LazyColumn(
+                            state = filesListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawVerticalScrollbar(filesListState, ide.muted.copy(alpha = 0.45f))
+                                .testTag("project_files_list"),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            items(flatFiles, key = { "file:${it.relativePath}" }) { node ->
+                                val isActive = node.relativePath == activeFilePath
+                                val isSelected = node.relativePath in selectedPaths
+                                TreeFileRowItem(
+                                    node = node,
+                                    depth = 0,
+                                    isExpanded = false,
+                                    isLoadingChildren = false,
+                                    isActive = isActive,
+                                    isSelected = isSelected,
+                                    isMultiSelectMode = isMultiSelectMode,
+                                    showDetails = showDetails,
+                                    gitStatus = gitStatuses[node.relativePath],
+                                    folderGitStatus = null,
+                                    childCount = null,
+                                    subtitleOverride = node.relativePath.substringBeforeLast('/', "").ifBlank { projectName },
+                                    onClick = {
+                                        if (isMultiSelectMode) onToggleSelectNode(node)
+                                        else onOpenFile(node)
+                                    },
+                                    onLongClick = { onNodeLongPress(node) },
+                                    onMenuClick = { onNodeMenuClick(node) },
+                                    nodeMenuActions = nodeMenuActions
+                                )
+                            }
+                        }
+                    }
+                }
                 viewMode == ProjectTreeViewMode.RECENT_FILES -> {
                     if (recentFiles.isEmpty()) {
                         IdeTreeEmptyState(
@@ -643,8 +762,12 @@ fun ProjectToolWindowPanel(
                             subtitle = "Files you open or modify in this project appear here."
                         )
                     } else {
+                        val recentListState = rememberLazyListState()
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            state = recentListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawVerticalScrollbar(recentListState, ide.muted.copy(alpha = 0.45f)),
                             contentPadding = PaddingValues(vertical = 4.dp)
                         ) {
                             items(recentFiles, key = { "recent:${it.relativePath}" }) { node ->
@@ -661,13 +784,15 @@ fun ProjectToolWindowPanel(
                                     showDetails = showDetails,
                                     gitStatus = gitStatuses[node.relativePath],
                                     folderGitStatus = null,
+                                    childCount = null,
                                     subtitleOverride = node.relativePath.substringBeforeLast('/', "").ifBlank { projectName },
                                     onClick = {
                                         if (isMultiSelectMode) onToggleSelectNode(node)
                                         else onOpenFile(node)
                                     },
                                     onLongClick = { onNodeLongPress(node) },
-                                    onMenuClick = { onNodeMenuClick(node) }
+                                    onMenuClick = { onNodeMenuClick(node) },
+                                    nodeMenuActions = nodeMenuActions
                                 )
                             }
                         }
@@ -727,93 +852,97 @@ fun ProjectToolWindowPanel(
                                         else onOpenFile(node)
                                     },
                                     onLongClick = { onNodeLongPress(node) },
-                                    onMenuClick = { onNodeMenuClick(node) }
+                                    onMenuClick = { onNodeMenuClick(node) },
+                                    nodeMenuActions = nodeMenuActions
                                 )
                             }
                         }
                     }
                 }
                 else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("project_tree_list"),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        item(key = "__project_root__") {
-                            ProjectRootTreeRow(
-                                projectName = projectName,
-                                projectDisplayPath = projectDisplayPath,
-                                gitBranch = gitBranch,
-                                hasGitChanges = gitStatuses.isNotEmpty(),
-                                isExpanded = isRootExpanded,
-                                onClick = onToggleRootExpanded
-                            )
-                        }
-                        if (isRootExpanded) {
-                            if (treeRows.isEmpty()) {
-                                item(key = "__empty_tree__") {
-                                    Text(
-                                        text = "Empty folder — tap + to create a file",
-                                        style = IdeTypography.tabs.copy(fontSize = 12.sp),
-                                        color = ide.muted,
-                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
-                                    )
-                                }
-                            } else {
-                                items(treeRows, key = { it.key }) { row ->
-                                    if (row.isMorePlaceholder) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = (14 + (row.depth + 1) * 14).dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            TextButton(
-                                                onClick = { onShowMoreInFolder(row.parentPath) },
-                                                modifier = Modifier.testTag("tree_show_more_${row.parentPath}")
-                                            ) {
-                                                Text(
-                                                    text = "Show more (${row.remainingCount} hidden)",
-                                                    style = IdeTypography.tabs.copy(fontSize = 12.sp),
-                                                    color = ide.accentTextLight
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        val node = row.node ?: return@items
-                                        val isActive = !node.isDirectory && node.relativePath == activeFilePath
-                                        val isSelected = node.relativePath in selectedPaths
-                                        TreeFileRowItem(
-                                            node = node,
-                                            depth = row.depth + 1,
-                                            isExpanded = row.isExpanded,
-                                            isLoadingChildren = row.isLoadingChildren,
-                                            isActive = isActive,
-                                            isSelected = isSelected,
-                                            isMultiSelectMode = isMultiSelectMode,
-                                            showDetails = showDetails,
-                                            gitStatus = if (node.isDirectory) null else gitStatuses[node.relativePath],
-                                            folderGitStatus = if (node.isDirectory) folderGitStatuses[node.relativePath] else null,
-                                            subtitleOverride = null,
-                                            onClick = {
-                                                if (isMultiSelectMode) {
-                                                    onToggleSelectNode(node)
-                                                } else if (node.isDirectory) {
-                                                    onToggleFolder(node)
-                                                } else {
-                                                    onOpenFile(node)
-                                                }
-                                            },
-                                            onLongClick = { onNodeLongPress(node) },
-                                            onMenuClick = { onNodeMenuClick(node) }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawVerticalScrollbar(listState, ide.muted.copy(alpha = 0.45f))
+                                .testTag("project_tree_list"),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            item(key = "__project_root__") {
+                                ProjectRootTreeRow(
+                                    projectName = projectName,
+                                    projectDisplayPath = projectDisplayPath,
+                                    gitBranch = gitBranch,
+                                    hasGitChanges = gitStatuses.isNotEmpty(),
+                                    isExpanded = isRootExpanded,
+                                    onClick = onToggleRootExpanded
+                                )
+                            }
+                            if (isRootExpanded) {
+                                if (treeRows.isEmpty()) {
+                                    item(key = "__empty_tree__") {
+                                        Text(
+                                            text = "Empty folder — tap + to create a file",
+                                            style = IdeTypography.tabs.copy(fontSize = 12.sp),
+                                            color = ide.muted,
+                                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
                                         )
+                                    }
+                                } else {
+                                    items(treeRows, key = { it.key }) { row ->
+                                        if (row.isMorePlaceholder) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = (14 + (row.depth + 1) * 14).dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                TextButton(
+                                                    onClick = { onShowMoreInFolder(row.parentPath) },
+                                                    modifier = Modifier.testTag("tree_show_more_${row.parentPath}")
+                                                ) {
+                                                    Text(
+                                                        text = "Show more (${row.remainingCount} hidden)",
+                                                        style = IdeTypography.tabs.copy(fontSize = 12.sp),
+                                                        color = ide.accentTextLight
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            val node = row.node ?: return@items
+                                            val isActive = !node.isDirectory && node.relativePath == activeFilePath
+                                            val isSelected = node.relativePath in selectedPaths
+                                            TreeFileRowItem(
+                                                node = node,
+                                                depth = row.depth + 1,
+                                                isExpanded = row.isExpanded,
+                                                isLoadingChildren = row.isLoadingChildren,
+                                                isActive = isActive,
+                                                isSelected = isSelected,
+                                                isMultiSelectMode = isMultiSelectMode,
+                                                showDetails = showDetails,
+                                                gitStatus = if (node.isDirectory) null else gitStatuses[node.relativePath],
+                                                folderGitStatus = if (node.isDirectory) folderGitStatuses[node.relativePath] else null,
+                                                childCount = if (node.isDirectory && !row.isExpanded) folderChildCounts[node.relativePath] else null,
+                                                subtitleOverride = null,
+                                                onClick = {
+                                                    if (isMultiSelectMode) {
+                                                        onToggleSelectNode(node)
+                                                    } else if (node.isDirectory) {
+                                                        onToggleFolder(node)
+                                                    } else {
+                                                        onOpenFile(node)
+                                                    }
+                                                },
+                                                onLongClick = { onNodeLongPress(node) },
+                                                onMenuClick = { onNodeMenuClick(node) },
+                                                nodeMenuActions = nodeMenuActions
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
                 }
             }
         }
@@ -1044,10 +1173,12 @@ private fun TreeFileRowItem(
     showDetails: Boolean,
     gitStatus: GitFileStatus?,
     folderGitStatus: GitFileStatus?,
+    childCount: Int? = null,
     subtitleOverride: String?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onMenuClick: () -> Unit
+    onMenuClick: () -> Unit,
+    nodeMenuActions: TreeNodeMenuActions? = null
 ) {
     val ide = IdeColors.current()
     val indentWidthDp = 14.dp
@@ -1232,11 +1363,31 @@ private fun TreeFileRowItem(
             )
         }
 
+        if (node.isDirectory && !isExpanded && childCount != null) {
+            Text(
+                text = childCount.toString(),
+                style = IdeTypography.statusBar.copy(fontSize = 10.sp),
+                color = ide.muted.copy(alpha = 0.78f),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .testTag("tree_folder_count_${node.relativePath}")
+            )
+        }
+
         if (!isMultiSelectMode) {
+            var menuExpanded by remember(node.relativePath) { mutableStateOf(false) }
+            var newSubmenuExpanded by remember(node.relativePath) { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onMenuClick)
+                    .clickable {
+                        if (nodeMenuActions != null) {
+                            nodeMenuActions.onPrepareMenuForNode(node)
+                            menuExpanded = true
+                        } else {
+                            onMenuClick()
+                        }
+                    }
                     .size(width = 28.dp, height = 28.dp)
                     .testTag("tree_entry_more_${node.relativePath}"),
                 contentAlignment = Alignment.Center
@@ -1247,8 +1398,233 @@ private fun TreeFileRowItem(
                     tint = ide.muted.copy(alpha = 0.75f),
                     modifier = Modifier.size(14.dp)
                 )
+                if (nodeMenuActions != null) {
+                    TreeNodeAnchoredContextMenu(
+                        node = node,
+                        gitStatus = gitStatus,
+                        expanded = menuExpanded,
+                        newSubmenuExpanded = newSubmenuExpanded,
+                        actions = nodeMenuActions,
+                        onOpenNewSubmenu = { newSubmenuExpanded = true },
+                        onDismissNewSubmenu = { newSubmenuExpanded = false },
+                        onDismiss = {
+                            menuExpanded = false
+                            newSubmenuExpanded = false
+                        }
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TreeNodeAnchoredContextMenu(
+    node: FileNode,
+    gitStatus: GitFileStatus?,
+    expanded: Boolean,
+    newSubmenuExpanded: Boolean,
+    actions: TreeNodeMenuActions,
+    onOpenNewSubmenu: () -> Unit,
+    onDismissNewSubmenu: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ide = IdeColors.current()
+    val popupShape = RoundedCornerShape(IdeDimensions.PopupMenuCorner)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = popupShape,
+        containerColor = ide.popupBg
+    ) {
+        if (!node.isDirectory) {
+            DropdownMenuItem(
+                text = { Text("Open", style = IdeTypography.tabs, color = ide.text) },
+                leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp)) },
+                onClick = {
+                    onDismiss()
+                    actions.onOpenFile(node)
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("New", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = {
+                onOpenNewSubmenu()
+            }
+        )
+        HorizontalDivider(color = ide.border)
+        DropdownMenuItem(
+            text = { Text("Cut", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.ContentCut, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onCut(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Copy", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onCopy(node) }
+        )
+        if (actions.hasClipboard) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (actions.clipboardIsCut) "Move ${actions.clipboardCount} item(s) here"
+                        else "Paste ${actions.clipboardCount} item(s) here",
+                        style = IdeTypography.tabs,
+                        color = ide.accentTextLight
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp)) },
+                onClick = { onDismiss(); actions.onPasteHere(node) }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("Duplicate", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.FileCopy, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onDuplicate(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Rename", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onRename(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Move to…", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onMoveTo(node) }
+        )
+        HorizontalDivider(color = ide.border)
+        if (gitStatus != null) {
+            DropdownMenuItem(
+                text = { Text("Git ▸ Diff", style = IdeTypography.tabs, color = ide.gitModified) },
+                leadingIcon = { Icon(Icons.Rounded.Difference, contentDescription = null, tint = ide.gitModified, modifier = Modifier.size(16.dp)) },
+                onClick = { onDismiss(); actions.onViewGitDiff(node) }
+            )
+        }
+        if (!node.isDirectory) {
+            DropdownMenuItem(
+                text = { Text("Local History", style = IdeTypography.tabs, color = ide.text) },
+                leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+                onClick = { onDismiss(); actions.onOpenLocalHistory(node) }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("Ask ATON about this", style = IdeTypography.tabs, color = ide.accentTextLight) },
+            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onAskAton(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Select multiple…", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.CheckBox, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onStartMultiSelect(node) }
+        )
+        HorizontalDivider(color = ide.border)
+        DropdownMenuItem(
+            text = { Text(if (node.isDirectory) "Share folder as ZIP" else "Share", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onShare(node) }
+        )
+        if (node.isDirectory) {
+            DropdownMenuItem(
+                text = { Text("Export ZIP", style = IdeTypography.tabs, color = ide.text) },
+                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+                onClick = { onDismiss(); actions.onExportZip(node) }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("Open in Termux", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onOpenInTermux(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Reveal in Files", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onRevealInFilesApp(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Copy path (relative)", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onCopyRelativePath(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Copy path (absolute)", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onCopyAbsolutePath(node) }
+        )
+        DropdownMenuItem(
+            text = { Text("Properties", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onShowProperties(node) }
+        )
+        HorizontalDivider(color = ide.border)
+        DropdownMenuItem(
+            text = { Text("Delete", style = IdeTypography.tabs, color = ide.error) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = ide.error, modifier = Modifier.size(16.dp)) },
+            onClick = { onDismiss(); actions.onDelete(node) }
+        )
+    }
+
+    // Nested "New >" submenu anchored alongside the row
+    DropdownMenu(
+        expanded = newSubmenuExpanded,
+        onDismissRequest = onDismissNewSubmenu,
+        shape = popupShape,
+        containerColor = ide.popupBg
+    ) {
+        DropdownMenuItem(
+            text = { Text("New file", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp)) },
+            onClick = {
+                onDismiss()
+                actions.onNewFile(node)
+            }
+        )
+        DropdownMenuItem(
+            text = { Text("New folder", style = IdeTypography.tabs, color = ide.text) },
+            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = ide.folderIcon, modifier = Modifier.size(16.dp)) },
+            onClick = {
+                onDismiss()
+                actions.onNewFolder(node)
+            }
+        )
+        HorizontalDivider(color = ide.border)
+        NewFileTemplate.entries.filter { it != NewFileTemplate.EMPTY }.forEach { tmpl ->
+            DropdownMenuItem(
+                text = { Text(tmpl.label, style = IdeTypography.tabs, color = ide.text) },
+                leadingIcon = { Icon(Icons.Rounded.Code, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
+                onClick = {
+                    onDismiss()
+                    actions.onNewFromTemplate(node, tmpl)
+                }
+            )
+        }
+    }
+}
+
+private fun Modifier.drawVerticalScrollbar(
+    listState: LazyListState,
+    thumbColor: Color
+): Modifier = drawWithContent {
+    drawContent()
+    val layoutInfo = listState.layoutInfo
+    val totalItems = layoutInfo.totalItemsCount
+    val visibleItems = layoutInfo.visibleItemsInfo
+    if (totalItems > visibleItems.size && visibleItems.isNotEmpty()) {
+        val viewportHeight = size.height
+        val firstIndex = visibleItems.first().index.toFloat()
+        val visibleFraction = (visibleItems.size.toFloat() / totalItems.toFloat()).coerceIn(0.08f, 1f)
+        val thumbHeight = (viewportHeight * visibleFraction).coerceAtLeast(18.dp.toPx())
+        val progress = (firstIndex / (totalItems - visibleItems.size).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        val thumbY = progress * (viewportHeight - thumbHeight)
+        val barWidth = 3.dp.toPx()
+        drawRoundRect(
+            color = thumbColor,
+            topLeft = Offset(size.width - barWidth - 2.dp.toPx(), thumbY),
+            size = Size(barWidth, thumbHeight),
+            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+        )
     }
 }
 

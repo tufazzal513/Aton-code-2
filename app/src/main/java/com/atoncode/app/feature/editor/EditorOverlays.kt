@@ -30,19 +30,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.FindReplace
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.automirrored.rounded.WrapText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,11 +77,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,6 +112,7 @@ fun IdeEditorGutter(
     diagnosticsByLine: Map<Int, DiagnosticSeverity>,
     codeFontSize: TextUnit,
     codeLineHeight: TextUnit,
+    showFoldArrows: Boolean = true,
     onToggleFold: (Int) -> Unit,
     onGutterLineClick: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -168,7 +180,7 @@ fun IdeEditorGutter(
                     .fillMaxWidth()
                     .background(if (isActiveLine) ide.currentLine else Color.Transparent)
                     .clickable {
-                        if (foldRegion != null) {
+                        if (showFoldArrows && foldRegion != null) {
                             onToggleFold(idx)
                         } else {
                             onGutterLineClick(lineNumber)
@@ -201,13 +213,13 @@ fun IdeEditorGutter(
                         .width(IdeDimensions.GutterFoldColumnWidth)
                         .height(codeLineHeight.value.dp)
                         .then(
-                            if (foldRegion != null) Modifier.testTag("editor_fold_toggle_$lineNumber")
+                            if (showFoldArrows && foldRegion != null) Modifier.testTag("editor_fold_toggle_$lineNumber")
                             else Modifier
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     when {
-                        foldRegion != null -> {
+                        showFoldArrows && foldRegion != null -> {
                             Icon(
                                 imageVector = if (isCollapsed) Icons.Rounded.KeyboardArrowRight else Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = if (isCollapsed) "Unfold block" else "Fold block",
@@ -373,9 +385,9 @@ fun IdeInspectionBadge(
                 .testTag("editor_inspection_badge")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 when {
                     errorCount == 0 && warningCount == 0 -> {
@@ -395,30 +407,39 @@ fun IdeInspectionBadge(
                     }
                     else -> {
                         if (errorCount > 0) {
-                            Icon(
-                                imageVector = Icons.Rounded.Error,
-                                contentDescription = "$errorCount errors",
-                                tint = ide.error,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = errorCount.toString(),
-                                style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Bold),
-                                color = ide.error
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(ide.error)
+                                )
+                                Text(
+                                    text = errorCount.toString(),
+                                    style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Bold),
+                                    color = ide.error
+                                )
+                            }
                         }
                         if (warningCount > 0) {
-                            Icon(
-                                imageVector = Icons.Rounded.Warning,
-                                contentDescription = "$warningCount warnings",
-                                tint = ide.warning,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = warningCount.toString(),
-                                style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Bold),
-                                color = ide.warning
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "▲",
+                                    fontSize = 9.sp,
+                                    color = ide.warning
+                                )
+                                Text(
+                                    text = warningCount.toString(),
+                                    style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Bold),
+                                    color = ide.warning
+                                )
+                            }
                         }
                     }
                 }
@@ -524,14 +545,16 @@ fun IdeAutocompletePopup(
     modifier: Modifier = Modifier
 ) {
     val ide = IdeColors.current()
+    val visibleItems = remember(completionContext.items) { completionContext.items.take(5) }
+    val typedPrefix = completionContext.prefix
     Surface(
         shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
         color = ide.popupBg,
         border = BorderStroke(1.dp, ide.border),
         shadowElevation = 6.dp,
         modifier = modifier
-            .widthIn(min = 210.dp, max = 280.dp)
-            .heightIn(max = 210.dp)
+            .widthIn(min = 232.dp, max = 300.dp)
+            .heightIn(max = 186.dp)
             .testTag("editor_autocomplete_popup")
     ) {
         Column {
@@ -541,23 +564,42 @@ fun IdeAutocompletePopup(
                     .weight(1f, fill = false)
             ) {
                 itemsIndexed(
-                    items = completionContext.items,
+                    items = visibleItems,
                     key = { idx, item -> "${idx}_${item.insertText}_${item.kind}" }
                 ) { idx, item ->
-                    val isSelected = idx == selectedIndex.coerceIn(0, completionContext.items.lastIndex)
+                    val isSelected = idx == selectedIndex.coerceIn(0, (visibleItems.lastIndex).coerceAtLeast(0))
                     val badgeColor = when (item.kind) {
                         CompletionKind.KEYWORD -> ide.accentTextLight
                         CompletionKind.FUNCTION -> ide.folderIcon
                         CompletionKind.SYMBOL -> Color(0xFFC77DBB)
                         CompletionKind.TAG -> Color(0xFFD5B778)
+                        CompletionKind.ATTRIBUTE -> Color(0xFFB3AE60)
                         CompletionKind.SNIPPET -> ide.ok
+                    }
+                    val highlightedLabel = remember(item.label, typedPrefix, ide.accentTextLight, ide.text) {
+                        buildAnnotatedString {
+                            if (typedPrefix.isNotEmpty() && item.label.startsWith(typedPrefix, ignoreCase = true)) {
+                                val matchLen = typedPrefix.length.coerceAtMost(item.label.length)
+                                withStyle(SpanStyle(color = ide.accentTextLight, fontWeight = FontWeight.Bold)) {
+                                    append(item.label.substring(0, matchLen))
+                                }
+                                withStyle(SpanStyle(color = ide.text)) {
+                                    append(item.label.substring(matchLen))
+                                }
+                            } else {
+                                withStyle(SpanStyle(color = ide.text)) {
+                                    append(item.label)
+                                }
+                            }
+                        }
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(30.dp)
                             .background(if (isSelected) ide.selection else Color.Transparent)
                             .clickable { onSelectItem(item) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -565,22 +607,21 @@ fun IdeAutocompletePopup(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(18.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(badgeColor.copy(alpha = 0.18f))
-                                .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                .clip(CircleShape)
+                                .background(badgeColor.copy(alpha = 0.2f))
+                                .border(0.75.dp, badgeColor.copy(alpha = 0.55f), CircleShape)
                         ) {
                             Text(
                                 text = item.kind.badge,
-                                style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Bold),
+                                style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
                                 color = badgeColor
                             )
                         }
                         Text(
-                            text = item.label,
+                            text = highlightedLabel,
                             style = AtonMonoTypography.small.copy(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             ),
-                            color = ide.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -599,17 +640,17 @@ fun IdeAutocompletePopup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ide.panelBg)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Tap or Tab to insert",
+                    text = "↵ Accept  Tab Replace",
                     style = IdeTypography.statusBar,
                     color = ide.muted
                 )
                 Text(
-                    text = "Esc",
+                    text = "Esc Dismiss",
                     style = IdeTypography.statusBar.copy(fontWeight = FontWeight.Medium),
                     color = ide.muted,
                     modifier = Modifier
@@ -618,6 +659,286 @@ fun IdeAutocompletePopup(
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun IdeDiagnosticTooltipBanner(
+    diagnostic: CodeDiagnostic,
+    onDismiss: () -> Unit,
+    onViewInProblems: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val ide = IdeColors.current()
+    val tint = when (diagnostic.severity) {
+        DiagnosticSeverity.ERROR -> ide.error
+        DiagnosticSeverity.WARNING -> ide.warning
+        DiagnosticSeverity.INFO -> ide.accentTextLight
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = ide.popupBg,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.7f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .widthIn(max = 360.dp)
+            .testTag("editor_diagnostic_tooltip")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(tint)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Line ${diagnostic.lineNumber}:${diagnostic.column} · ${diagnostic.code}",
+                    style = IdeTypography.statusBar.copy(fontWeight = FontWeight.SemiBold),
+                    color = tint
+                )
+                Text(
+                    text = diagnostic.message,
+                    style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
+                    color = ide.text,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (onViewInProblems != null) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onViewInProblems()
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Problems", style = IdeTypography.tabs.copy(fontSize = 11.5.sp), color = ide.accentTextLight)
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss problem tip", tint = ide.muted, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun IdeCodeMenuPopup(
+    expanded: Boolean,
+    isReadOnly: Boolean,
+    hasSelection: Boolean,
+    hasAnyFolds: Boolean,
+    wordWrap: Boolean,
+    supportsReformat: Boolean,
+    hasAskAton: Boolean,
+    onDismiss: () -> Unit,
+    onFind: () -> Unit,
+    onReplace: () -> Unit,
+    onGoToLine: () -> Unit,
+    onReformatCode: () -> Unit,
+    onToggleComment: () -> Unit,
+    onDuplicateLine: () -> Unit,
+    onDeleteLine: () -> Unit,
+    onMoveLineUp: () -> Unit,
+    onMoveLineDown: () -> Unit,
+    onWrapSelection: (String, String) -> Unit,
+    onTransformCase: (CaseTransformMode) -> Unit,
+    onLineAction: (String) -> Unit,
+    onFoldAll: () -> Unit,
+    onUnfoldAll: () -> Unit,
+    onOpenStructure: () -> Unit,
+    onOpenLocalHistory: () -> Unit,
+    onToggleWordWrap: () -> Unit,
+    onAskAton: (String?) -> Unit
+) {
+    val ide = IdeColors.current()
+    var showSurroundMenu by remember { mutableStateOf(false) }
+    var showAskAtonSubmenu by remember { mutableStateOf(false) }
+
+    @Composable
+    fun ShortcutMenuItem(
+        label: String,
+        shortcut: String? = null,
+        enabled: Boolean = true,
+        trailingCheck: Boolean = false,
+        onClick: () -> Unit
+    ) {
+        DropdownMenuItem(
+            enabled = enabled,
+            text = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = label,
+                        style = IdeTypography.tabs,
+                        color = if (enabled) ide.text else ide.muted.copy(alpha = 0.5f)
+                    )
+                    if (shortcut != null) {
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = shortcut,
+                            style = IdeTypography.statusBar,
+                            color = ide.muted
+                        )
+                    }
+                }
+            },
+            trailingIcon = if (trailingCheck) {
+                { Icon(Icons.Rounded.Check, contentDescription = null, tint = ide.accent, modifier = Modifier.size(16.dp)) }
+            } else null,
+            onClick = {
+                onDismiss()
+                onClick()
+            }
+        )
+    }
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+        containerColor = ide.popupBg
+    ) {
+        ShortcutMenuItem("Find", "Ctrl+F", onClick = onFind)
+        if (!isReadOnly) {
+            ShortcutMenuItem("Replace", "Ctrl+R", onClick = onReplace)
+        }
+        ShortcutMenuItem("Go to line…", "Ctrl+G", onClick = onGoToLine)
+        if (!isReadOnly && supportsReformat) {
+            ShortcutMenuItem("Reformat code", "Ctrl+Alt+L", onClick = onReformatCode)
+        }
+        HorizontalDivider(color = ide.border)
+        if (!isReadOnly) {
+            ShortcutMenuItem("Comment with line comment", "Ctrl+/", onClick = onToggleComment)
+            ShortcutMenuItem("Duplicate line", "Ctrl+D", onClick = onDuplicateLine)
+            ShortcutMenuItem("Delete line", "Ctrl+Y", onClick = onDeleteLine)
+            ShortcutMenuItem("Move line up", "Alt+↑", onClick = onMoveLineUp)
+            ShortcutMenuItem("Move line down", "Alt+↓", onClick = onMoveLineDown)
+            DropdownMenuItem(
+                text = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Surround with / Transform…", style = IdeTypography.tabs, color = ide.text)
+                        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp))
+                    }
+                },
+                onClick = {
+                    onDismiss()
+                    showSurroundMenu = true
+                }
+            )
+            HorizontalDivider(color = ide.border)
+        }
+        if (hasAnyFolds) {
+            ShortcutMenuItem("Fold all", "Ctrl+Shift+-", onClick = onFoldAll)
+            ShortcutMenuItem("Unfold all", "Ctrl+Shift++", onClick = onUnfoldAll)
+            HorizontalDivider(color = ide.border)
+        }
+        ShortcutMenuItem("Structure", "Ctrl+F12", onClick = onOpenStructure)
+        ShortcutMenuItem("Local history…", onClick = onOpenLocalHistory)
+        ShortcutMenuItem("Word wrap", trailingCheck = wordWrap, onClick = onToggleWordWrap)
+        if (hasAskAton) {
+            HorizontalDivider(color = ide.border)
+            DropdownMenuItem(
+                text = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Ask ATON about selection", style = IdeTypography.tabs, color = ide.accentTextLight, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp))
+                    }
+                },
+                leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp)) },
+                onClick = {
+                    onDismiss()
+                    showAskAtonSubmenu = true
+                }
+            )
+        }
+    }
+
+    DropdownMenu(
+        expanded = showSurroundMenu,
+        onDismissRequest = { showSurroundMenu = false },
+        shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+        containerColor = ide.popupBg
+    ) {
+        listOf(
+            "Surround with ( )" to ("(" to ")"),
+            "Surround with { }" to ("{" to "}"),
+            "Surround with [ ]" to ("[" to "]"),
+            "Surround with \" \"" to ("\"" to "\""),
+            "Surround with ' '" to ("'" to "'")
+        ).forEach { (label, pair) ->
+            DropdownMenuItem(
+                text = { Text(label, style = IdeTypography.tabs, color = ide.text) },
+                onClick = {
+                    showSurroundMenu = false
+                    onWrapSelection(pair.first, pair.second)
+                }
+            )
+        }
+        HorizontalDivider(color = ide.border)
+        listOf("Join lines", "Indent", "Unindent", "Sort lines").forEach { action ->
+            DropdownMenuItem(
+                text = { Text(action, style = IdeTypography.tabs, color = ide.text) },
+                onClick = {
+                    showSurroundMenu = false
+                    onLineAction(action)
+                }
+            )
+        }
+        if (hasSelection) {
+            HorizontalDivider(color = ide.border)
+            CaseTransformMode.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = { Text(mode.label, style = IdeTypography.tabs, color = ide.text) },
+                    onClick = {
+                        showSurroundMenu = false
+                        onTransformCase(mode)
+                    }
+                )
+            }
+        }
+    }
+
+    DropdownMenu(
+        expanded = showAskAtonSubmenu,
+        onDismissRequest = { showAskAtonSubmenu = false },
+        shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+        containerColor = ide.popupBg
+    ) {
+        listOf(
+            null to "Ask ATON in chat",
+            "Explain" to "Explain selection",
+            "Fix" to "Fix issues",
+            "Refactor" to "Refactor selection",
+            "Add comments" to "Add comments"
+        ).forEach { (action, label) ->
+            DropdownMenuItem(
+                text = { Text(label, style = IdeTypography.tabs, color = ide.text) },
+                onClick = {
+                    showAskAtonSubmenu = false
+                    onAskAton(action)
+                }
+            )
         }
     }
 }

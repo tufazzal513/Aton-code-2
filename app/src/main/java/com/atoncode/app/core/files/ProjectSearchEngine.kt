@@ -205,6 +205,7 @@ object ProjectSearchEngine {
         isRegex: Boolean = false,
         fileFilterGlobs: String = "",
         includeIgnored: Boolean = false,
+        targetDirectory: String = "",
         maxFileResults: Int = DEFAULT_MAX_PROJECT_RESULTS,
         onProgress: (scannedFiles: Int) -> Unit = {}
     ): Result<List<ProjectSearchFileResult>> =
@@ -216,6 +217,7 @@ object ProjectSearchEngine {
             isRegex = isRegex,
             fileFilterGlobs = fileFilterGlobs,
             includeIgnored = includeIgnored,
+            targetDirectory = targetDirectory,
             maxFileResults = maxFileResults,
             onProgress = onProgress
         ).map { it.files }
@@ -228,6 +230,7 @@ object ProjectSearchEngine {
         isRegex: Boolean = false,
         fileFilterGlobs: String = "",
         includeIgnored: Boolean = false,
+        targetDirectory: String = "",
         maxFileResults: Int = DEFAULT_MAX_PROJECT_RESULTS,
         onProgress: (scannedFiles: Int) -> Unit = {}
     ): Result<ProjectSearchOutcome> = withContext(Dispatchers.IO) {
@@ -240,7 +243,7 @@ object ProjectSearchEngine {
         val globRegexes = parseGlobFilters(fileFilterGlobs)
         val results = ArrayList<ProjectSearchFileResult>()
         val stack = ArrayDeque<String>()
-        stack.addLast("")
+        stack.addLast(targetDirectory.trim('/'))
         var scanned = 0
         var skippedIgnoredFolders = 0
 
@@ -346,6 +349,27 @@ object ProjectSearchEngine {
             }
         }
         Result.success(ProjectReplaceSummary(modifiedCount, totalReplacements, errors))
+    }
+
+    fun findMatchesInContent(
+        content: String,
+        query: String,
+        matchCase: Boolean = false,
+        wholeWord: Boolean = false,
+        isRegex: Boolean = false,
+        maxPerFile: Int = 50
+    ): Result<List<ProjectLineMatch>> {
+        if (query.isEmpty()) return Result.success(emptyList())
+        val compiled = compilePattern(query, matchCase, wholeWord, isRegex)
+        if (compiled.isFailure) {
+            return Result.failure(compiled.exceptionOrNull() ?: IllegalArgumentException("Invalid pattern"))
+        }
+        val regex = compiled.getOrThrow()
+        return try {
+            Result.success(findMatchesByLine(content, regex, maxPerFile = maxPerFile, guardRegex = isRegex))
+        } catch (_: RegexTimeoutException) {
+            Result.failure(IllegalArgumentException("Search timed out (pattern too complex)"))
+        }
     }
 
     private fun findMatchesByLine(

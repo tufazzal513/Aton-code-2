@@ -93,14 +93,51 @@ object IdeColors {
         runChipBg = Color(0xFFEBECF0)
     )
 
+    val Darcula = IdePalette(
+        isDark = true,
+        editorBg = Color(0xFF2B2B2B),
+        panelBg = Color(0xFF3C3F41),
+        border = Color(0xFF515151),
+        text = Color(0xFFA9B7C6),
+        muted = Color(0xFF808080),
+        accent = Color(0xFF3574F0),
+        accentTextLight = Color(0xFF7FA6F5),
+        selection = Color(0xFF214283),
+        currentLine = Color(0xFF323232),
+        matchedBracketBg = Color(0xFF3B514D),
+        error = Color(0xFFBC3F3C),
+        warning = Color(0xFFBE9117),
+        ok = Color(0xFF629755),
+        gitModified = Color(0xFF6897BB),
+        gitAdded = Color(0xFF629755),
+        gitUnversioned = Color(0xFFD1675A),
+        ignored = Color(0xFF787878),
+        popupBg = Color(0xFF3C3F41),
+        keycapBg = Color(0xFF4B4E50),
+        atonBannerBg = Color(0xFF3A301A),
+        atonBannerFg = Color(0xFFFFC66D),
+        folderIcon = Color(0xFF6897BB),
+        runChipBg = Color(0xFF46494B)
+    )
+
     fun forDarkMode(isDark: Boolean): IdePalette = if (isDark) Dark else Light
+
+    fun forScheme(
+        scheme: com.atoncode.app.domain.model.EditorColorScheme,
+        systemIsDark: Boolean
+    ): IdePalette = when (scheme) {
+        com.atoncode.app.domain.model.EditorColorScheme.AUTO -> forDarkMode(systemIsDark)
+        com.atoncode.app.domain.model.EditorColorScheme.ATON_DARK -> Dark
+        com.atoncode.app.domain.model.EditorColorScheme.DARCULA -> Darcula
+        com.atoncode.app.domain.model.EditorColorScheme.INTELLI_LIGHT -> Light
+    }
 
     @Composable
     @ReadOnlyComposable
-    fun current(): IdePalette = forDarkMode(LocalAtonColors.current.isDark)
+    fun current(): IdePalette = LocalIdeColors.current ?: forDarkMode(LocalAtonColors.current.isDark)
 }
 
-val LocalIdeColors = staticCompositionLocalOf { IdeColors.Dark }
+val LocalIdeColors = androidx.compose.runtime.compositionLocalOf<IdePalette?> { null }
 
 object IdeDimensions {
     val ToolbarHeight = 48.dp

@@ -134,6 +134,7 @@ enum class FileSortOrder(val label: String) {
 
 enum class ProjectTreeViewMode(val label: String) {
     PROJECT("Project"),
+    FILES("Files"),
     RECENT_FILES("Recent files"),
     CHANGES("Changes")
 }
@@ -142,6 +143,13 @@ enum class EditorAutosaveMode(val label: String) {
     OFF("Off"),
     ON_PAUSE("On leave / pause"),
     AFTER_2S("After 2s idle")
+}
+
+enum class EditorColorScheme(val label: String) {
+    AUTO("Auto"),
+    ATON_DARK("ATON Dark"),
+    DARCULA("Darcula"),
+    INTELLI_LIGHT("IntelliJ Light")
 }
 
 enum class LineEnding(val label: String, val sequence: String) {

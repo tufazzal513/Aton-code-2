@@ -3145,6 +3145,7 @@ fun GitHubSettingsSectionCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditorAndFilesSectionCard(
     prefs: UserPreferences,
@@ -3155,6 +3156,8 @@ fun EditorAndFilesSectionCard(
     onShowLineNumbersChange: (Boolean) -> Unit,
     onAutoCloseBracketsChange: (Boolean) -> Unit,
     onShowWhitespaceChange: (Boolean) -> Unit,
+    onFoldArrowsChange: (Boolean) -> Unit = {},
+    onColorSchemeChange: (com.atoncode.app.domain.model.EditorColorScheme) -> Unit = {},
     onAutosaveModeChange: (EditorAutosaveMode) -> Unit,
     onShowHiddenFilesChange: (Boolean) -> Unit,
     onShowTreeDetailsChange: (Boolean) -> Unit
@@ -3252,6 +3255,26 @@ fun EditorAndFilesSectionCard(
                 testTagPrefix = "editor_autosave_segment"
             )
 
+            Text(
+                text = "Color scheme",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.atoncode.app.domain.model.EditorColorScheme.entries.forEach { scheme ->
+                    val selected = prefs.editorColorScheme == scheme
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onColorSchemeChange(scheme) },
+                        label = { Text(scheme.label) },
+                        modifier = Modifier.testTag("editor_color_scheme_${scheme.name.lowercase()}")
+                    )
+                }
+            }
+
             HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
             EditorPreferenceToggleRow(
@@ -3269,8 +3292,15 @@ fun EditorAndFilesSectionCard(
                 testTag = "settings_editor_line_numbers_switch"
             )
             EditorPreferenceToggleRow(
+                title = "Code folding arrows",
+                subtitle = "Show fold/unfold indicators in the editor gutter",
+                checked = prefs.editorFoldArrows,
+                onCheckedChange = onFoldArrowsChange,
+                testTag = "settings_editor_fold_arrows_switch"
+            )
+            EditorPreferenceToggleRow(
                 title = "Auto-close brackets & quotes",
-                subtitle = "Automatically insert matching (), {}, [], \"\", '' pairs",
+                subtitle = "Automatically insert matching (), {}, [], \"\", '' pairs, and HTML tags",
                 checked = prefs.editorAutoCloseBrackets,
                 onCheckedChange = onAutoCloseBracketsChange,
                 testTag = "settings_editor_auto_close_switch"

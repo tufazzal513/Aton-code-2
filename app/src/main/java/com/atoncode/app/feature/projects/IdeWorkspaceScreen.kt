@@ -65,11 +65,13 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +81,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +110,8 @@ import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
+import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalIdeColors
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSizeMode
 import com.atoncode.app.domain.model.ProjectTreeViewMode
@@ -128,7 +140,12 @@ fun IdeWorkspaceScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val ide = IdeColors.current()
+    val systemIsDark = LocalAtonColors.current.isDark
+    val resolvedIdePalette = remember(uiState.editorColorScheme, systemIsDark) {
+        IdeColors.forScheme(uiState.editorColorScheme, systemIsDark)
+    }
+    CompositionLocalProvider(LocalIdeColors provides resolvedIdePalette) {
+    val ide = resolvedIdePalette
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -150,10 +167,28 @@ fun IdeWorkspaceScreen(
     var searchEverywhereScope by remember { mutableStateOf<SearchEverywhereScope?>(null) }
     var findInFilesReplaceMode by remember { mutableStateOf<Boolean?>(null) }
     var showTabletTreePane by remember { mutableStateOf(true) }
-    var showTabletStructurePane by remember { mutableStateOf(false) }
+    var showTabletStructurePane by remember { mutableStateOf(true) }
     var activeBottomTab by remember { mutableStateOf<IdeBottomToolTab?>(null) }
-    var bottomPanelHeightDp by remember { mutableFloatStateOf(230f) }
+    var bottomPanelHeightDp by remember { mutableFloatStateOf(260f) }
+    var restoredBottomPanelState by remember { mutableStateOf(false) }
     var showRunConfigDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.project?.id, uiState.ideBottomPanelTab, uiState.ideBottomPanelHeightDp) {
+        if (!restoredBottomPanelState) {
+            bottomPanelHeightDp = uiState.ideBottomPanelHeightDp
+            activeBottomTab = uiState.ideBottomPanelTab.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { IdeBottomToolTab.valueOf(raw) }.getOrNull()
+            }
+            if (uiState.project != null || uiState.ideBottomPanelTab.isNotEmpty() || uiState.ideBottomPanelHeightDp != 260f) {
+                restoredBottomPanelState = true
+            }
+        }
+    }
+
+    fun selectBottomTab(tab: IdeBottomToolTab?) {
+        activeBottomTab = tab
+        viewModel.setIdeBottomPanelState(tab?.name.orEmpty(), bottomPanelHeightDp)
+    }
 
     var editorCommandNonce by remember { mutableIntStateOf(0) }
     var pendingEditorCommand by remember { mutableStateOf<Pair<EditorMenuCommand, Int>?>(null) }
@@ -278,14 +313,14 @@ fun IdeWorkspaceScreen(
     }
 
     fun toggleBottomTab(tab: IdeBottomToolTab) {
-        activeBottomTab = if (activeBottomTab == tab) null else tab
+        selectBottomTab(if (activeBottomTab == tab) null else tab)
     }
 
     fun handleBackPress() {
         when {
             uiState.isMultiSelectMode -> viewModel.exitMultiSelect()
             drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
-            activeBottomTab != null -> activeBottomTab = null
+            activeBottomTab != null -> selectBottomTab(null)
             uiState.activeTab != null -> viewModel.requestCloseTab(uiState.activeTab!!.relativePath)
             !viewModel.navigateUp() -> onBack()
         }
@@ -320,7 +355,7 @@ fun IdeWorkspaceScreen(
 
     val runConfigLabel = uiState.selectedRunConfig?.name ?: "Run"
     fun launchSelectedRunConfig() {
-        activeBottomTab = IdeBottomToolTab.RUN
+        selectBottomTab(IdeBottomToolTab.RUN)
         viewModel.runSelectedConfiguration(
             onOpenHtmlPreview = { node -> openNodeExternally(node, "text/html") },
             onOpenInTermux = { cmd, wd -> onOpenTermuxCommand(cmd, wd) }
@@ -330,6 +365,7 @@ fun IdeWorkspaceScreen(
     @Composable
     fun RenderProjectTree(
         listState: LazyListState = treeListState,
+        onHidePanel: () -> Unit = {},
         onFileOpened: () -> Unit = {}
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -373,7 +409,9 @@ fun IdeWorkspaceScreen(
                 ProjectToolWindowPanel(
                     projectName = uiState.project?.name ?: "Project",
                     treeRows = uiState.treeRows,
+                    allFiles = uiState.allProjectFiles,
                     recentFiles = uiState.recentFiles,
+                    folderChildCounts = uiState.folderChildCounts,
                     viewMode = uiState.treeViewMode,
                     sortOrder = uiState.sortOrder,
                     showHidden = uiState.showHiddenFiles,
@@ -394,6 +432,7 @@ fun IdeWorkspaceScreen(
                     totalSizeBytes = uiState.totalSizeBytes,
                     isRootExpanded = uiState.isTreeRootExpanded,
                     onToggleRootExpanded = viewModel::toggleTreeRootExpanded,
+                    onHideClick = onHidePanel,
                     onNewFile = {
                         viewModel.preloadSiblingNames(uiState.currentPath)
                         createFileDialogState = uiState.currentPath to NewFileTemplate.EMPTY
@@ -431,6 +470,83 @@ fun IdeWorkspaceScreen(
                         viewModel.preloadSiblingNames(node.relativePath.substringBeforeLast('/', ""))
                         contextSheetTarget = node
                     },
+                    nodeMenuActions = TreeNodeMenuActions(
+                        hasClipboard = uiState.clipboardPaths.isNotEmpty(),
+                        clipboardIsCut = uiState.clipboardIsCut,
+                        clipboardCount = uiState.clipboardPaths.size,
+                        onPrepareMenuForNode = { node ->
+                            val targetDir = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
+                            viewModel.preloadSiblingNames(targetDir)
+                            viewModel.preloadSiblingNames(node.relativePath.substringBeforeLast('/', ""))
+                        },
+                        onOpenFile = { node ->
+                            viewModel.openFile(node)
+                            onFileOpened()
+                        },
+                        onNewFile = { node ->
+                            val dir = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
+                            viewModel.preloadSiblingNames(dir)
+                            createFileDialogState = dir to NewFileTemplate.EMPTY
+                        },
+                        onNewFolder = { node ->
+                            val dir = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
+                            viewModel.preloadSiblingNames(dir)
+                            createFolderParentDir = dir
+                        },
+                        onNewFromTemplate = { node, tmpl ->
+                            val dir = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
+                            viewModel.preloadSiblingNames(dir)
+                            createFileDialogState = dir to tmpl
+                        },
+                        onCut = { node -> viewModel.setClipboard(listOf(node.relativePath), isCut = true) },
+                        onCopy = { node -> viewModel.setClipboard(listOf(node.relativePath), isCut = false) },
+                        onPasteHere = { node ->
+                            val dir = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
+                            viewModel.pasteClipboardInto(dir)
+                        },
+                        onDuplicate = { node -> viewModel.duplicateNode(node) },
+                        onRename = { node ->
+                            viewModel.preloadSiblingNames(node.relativePath.substringBeforeLast('/', ""))
+                            renameTarget = node
+                        },
+                        onMoveTo = { node ->
+                            moveSourcePaths = listOf(node.relativePath)
+                            viewModel.loadFoldersForMove()
+                        },
+                        onAskAton = { node ->
+                            viewModel.askAtonAboutPaths(listOf(node.relativePath), onOpenSession = onOpenSession)
+                        },
+                        onViewGitDiff = { node -> viewModel.openGitDiff(node.relativePath) },
+                        onOpenLocalHistory = { node ->
+                            viewModel.openFile(node, asPreview = false)
+                            viewModel.loadLocalHistoryForPath(node.relativePath)
+                            showLocalHistorySheet = true
+                            onFileOpened()
+                        },
+                        onShare = { node ->
+                            viewModel.prepareShareNodes(listOf(node)) { shareIntent ->
+                                context.startActivity(Intent.createChooser(shareIntent, "Share ${node.name}"))
+                            }
+                        },
+                        onExportZip = { node ->
+                            exportBatchZipPaths = listOf(node.relativePath)
+                            exportBatchZipLauncher.launch("${node.name}.zip")
+                        },
+                        onOpenInTermux = { node -> viewModel.openDirectoryInTermux(node, onOpenInTermux) },
+                        onRevealInFilesApp = { node -> viewModel.revealInSystemFiles(node) },
+                        onCopyAbsolutePath = { node ->
+                            copyToClipboard("absolute path", viewModel.resolveAbsolutePath(node.relativePath))
+                        },
+                        onCopyRelativePath = { node ->
+                            copyToClipboard("relative path", node.relativePath)
+                        },
+                        onShowProperties = { node -> viewModel.inspectNodeProperties(node) },
+                        onStartMultiSelect = { node -> viewModel.enterMultiSelect(node) },
+                        onDelete = { node ->
+                            viewModel.prepareDeleteCounts(listOf(node))
+                            deleteTargets = listOf(node)
+                        }
+                    ),
                     onToggleSelectNode = viewModel::toggleSelectNode,
                     onShowMoreInFolder = viewModel::showMoreInFolder
                 )
@@ -438,13 +554,73 @@ fun IdeWorkspaceScreen(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    var lastShiftReleaseMs by remember { mutableLongStateOf(0L) }
+    var otherKeyPressedDuringShift by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { keyEvent ->
+                val isShiftKey = keyEvent.key == Key.ShiftLeft || keyEvent.key == Key.ShiftRight
+                if (keyEvent.type == KeyEventType.KeyDown) {
+                    if (isShiftKey) {
+                        otherKeyPressedDuringShift = false
+                    } else {
+                        otherKeyPressedDuringShift = true
+                    }
+                    when {
+                        keyEvent.isAltPressed && keyEvent.key == Key.One -> {
+                            showTabletTreePane = !showTabletTreePane
+                            coroutineScope.launch {
+                                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                            }
+                            true
+                        }
+                        keyEvent.isShiftPressed && keyEvent.key == Key.F10 -> {
+                            launchSelectedRunConfig()
+                            true
+                        }
+                        keyEvent.isCtrlPressed && keyEvent.isShiftPressed && keyEvent.key == Key.N -> {
+                            viewModel.refreshSearchEverywhere()
+                            searchEverywhereScope = SearchEverywhereScope.FILES
+                            true
+                        }
+                        keyEvent.isCtrlPressed && !keyEvent.isShiftPressed && keyEvent.key == Key.E -> {
+                            viewModel.changeTreeViewMode(ProjectTreeViewMode.RECENT_FILES)
+                            showTabletTreePane = true
+                            coroutineScope.launch { drawerState.open() }
+                            true
+                        }
+                        else -> false
+                    }
+                } else if (keyEvent.type == KeyEventType.KeyUp && isShiftKey) {
+                    if (!otherKeyPressedDuringShift) {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (now - lastShiftReleaseMs in 40L..450L) {
+                            lastShiftReleaseMs = 0L
+                            viewModel.refreshSearchEverywhere()
+                            searchEverywhereScope = SearchEverywhereScope.ALL
+                            true
+                        } else {
+                            lastShiftReleaseMs = now
+                            false
+                        }
+                    } else {
+                        lastShiftReleaseMs = 0L
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+    ) {
         val isWideScreen = maxWidth >= 720.dp
+        val structurePaneWidth = if (maxWidth >= 900.dp) 220.dp else 176.dp
         val density = LocalDensity.current
         val isImeVisible = WindowInsets.ime.getBottom(density) > 0
-        val maxTreeWidthDp = (maxWidth.value * 0.40f).coerceAtLeast(220f)
+        val maxTreeWidthDp = (maxWidth.value * (if (showTabletStructurePane) 0.32f else 0.40f)).coerceAtLeast(180f)
         var treeWidthDp by remember(uiState.treePaneWidthDp, maxTreeWidthDp) {
-            mutableFloatStateOf(uiState.treePaneWidthDp.coerceIn(200f, maxTreeWidthDp))
+            mutableFloatStateOf(uiState.treePaneWidthDp.coerceIn(180f, maxTreeWidthDp))
         }
         val maxBottomPanelDp = (maxHeight.value * IdeDimensions.BottomPanelMaxHeightFraction)
             .coerceAtLeast(IdeDimensions.BottomPanelMinHeight.value)
@@ -539,6 +715,7 @@ fun IdeWorkspaceScreen(
                         onToggleShowWhitespace = viewModel::toggleShowWhitespace,
                         onToggleLineNumbers = viewModel::toggleShowLineNumbers,
                         onFormatJson = { pretty -> viewModel.formatActiveJson(pretty) },
+                        onReformatCode = { viewModel.reformatActiveCode(true) },
                         onToggleMarkdownPreview = {
                             activeTab?.let { viewModel.toggleMarkdownPreview(it.relativePath) }
                         },
@@ -614,7 +791,9 @@ fun IdeWorkspaceScreen(
                                         .width(treeWidthDp.dp)
                                         .fillMaxHeight()
                                 ) {
-                                    RenderProjectTree()
+                                    RenderProjectTree(
+                                        onHidePanel = { showTabletTreePane = false }
+                                    )
                                 }
                                 Box(
                                     modifier = Modifier
@@ -625,7 +804,7 @@ fun IdeWorkspaceScreen(
                                             detectHorizontalDragGestures(
                                                 onHorizontalDrag = { _, dragAmount ->
                                                     val deltaDp = with(density) { dragAmount.toDp().value }
-                                                    treeWidthDp = (treeWidthDp + deltaDp).coerceIn(200f, maxTreeWidthDp)
+                                                    treeWidthDp = (treeWidthDp + deltaDp).coerceIn(180f, maxTreeWidthDp)
                                                 },
                                                 onDragEnd = {
                                                     viewModel.setTreePaneWidthDp(treeWidthDp)
@@ -817,6 +996,7 @@ fun IdeWorkspaceScreen(
                                                 onFontSizeChange = viewModel::setEditorFontSizeSp,
                                                 onToggleMarkdownPreview = { viewModel.toggleMarkdownPreview(activeTab.relativePath) },
                                                 onFormatJson = viewModel::formatActiveJson,
+                                                onReformatCode = { viewModel.reformatActiveCode(true) },
                                                 onOpenHtmlInBrowser = if (extLower == "html" || extLower == "htm") {
                                                     { openNodeExternally(activeTab.fileNode, "text/html") }
                                                 } else null,
@@ -845,6 +1025,14 @@ fun IdeWorkspaceScreen(
                                                 showInlineTopToolbar = false,
                                                 showBottomStatusBar = false,
                                                 applyWindowInsets = false,
+                                                showFoldArrows = uiState.editorFoldArrows,
+                                                editorColorScheme = uiState.editorColorScheme,
+                                                extraCompletionSources = remember(uiState.openTabs, activeTab.relativePath) {
+                                                    uiState.openTabs
+                                                        .filter { it.relativePath != activeTab.relativePath && !it.readResult.isBinary }
+                                                        .take(6)
+                                                        .map { it.content }
+                                                },
                                                 onCursorMetricsChange = { line, col, selLen ->
                                                     statusLineNumber = line
                                                     statusColumnNumber = col
@@ -911,9 +1099,12 @@ fun IdeWorkspaceScreen(
                                         panelHeightDp = bottomPanelHeightDp,
                                         minHeightDp = IdeDimensions.BottomPanelMinHeight.value,
                                         maxHeightDp = maxBottomPanelDp,
-                                        onHeightChange = { bottomPanelHeightDp = it },
-                                        onSelectTab = { activeBottomTab = it },
-                                        onClose = { activeBottomTab = null },
+                                        onHeightChange = { newHeight ->
+                                            bottomPanelHeightDp = newHeight
+                                            viewModel.setIdeBottomPanelState(activeBottomTab?.name.orEmpty(), newHeight)
+                                        },
+                                        onSelectTab = { selectBottomTab(it) },
+                                        onClose = { selectBottomTab(null) },
                                         projectName = uiState.project?.name ?: "Project",
                                         projectPath = uiState.project?.displayPath.orEmpty(),
                                         gitBranch = uiState.gitBranch,
@@ -949,10 +1140,16 @@ fun IdeWorkspaceScreen(
                                         selectedRunConfig = uiState.selectedRunConfig,
                                         runOutputLines = uiState.runOutputLines,
                                         isRunActive = uiState.isRunActive,
+                                        runStartedAtMs = uiState.runStartedAtMs,
                                         runExitCode = uiState.runExitCode,
                                         runDurationMs = uiState.runDurationMs,
+                                        termuxConnected = uiState.termuxConnected,
                                         onOpenRunConfigDialog = { showRunConfigDialog = true },
                                         onRunSelectedConfig = { launchSelectedRunConfig() },
+                                        onRerunSelectedConfig = {
+                                            if (uiState.isRunActive) viewModel.stopActiveRun()
+                                            launchSelectedRunConfig()
+                                        },
                                         onStopActiveRun = viewModel::stopActiveRun,
                                         onClearRunOutput = viewModel::clearRunOutput,
                                         onCopyRunOutput = { txt -> copyToClipboard("run log", txt) },
@@ -971,8 +1168,11 @@ fun IdeWorkspaceScreen(
                                         onGitCommitMessageChange = viewModel::updateGitCommitMessageDraft,
                                         onRefreshGit = viewModel::refreshGitAndSyncStatus,
                                         onViewGitDiff = viewModel::openGitDiff,
+                                        onLoadInlineGitDiff = { path -> viewModel.loadGitUnifiedDiff(path) },
                                         onStageAndCommitLocalGit = viewModel::stageAndCommitLocalGit,
+                                        onStageAndCommitSelectedGit = viewModel::stageAndCommitSelectedGit,
                                         onPushGitHubSync = viewModel::pushGitHubSyncChanges,
+                                        onCommitAndPushGit = viewModel::commitAndPushGit,
                                         onOpenGitHub = onOpenGitHub
                                     )
                                 }
@@ -994,7 +1194,7 @@ fun IdeWorkspaceScreen(
                                 onJumpToLine = viewModel::jumpActiveEditorToLine,
                                 onClosePane = { showTabletStructurePane = false },
                                 modifier = Modifier
-                                    .width(220.dp)
+                                    .width(structurePaneWidth)
                                     .fillMaxHeight()
                             )
                         }
@@ -1027,16 +1227,21 @@ fun IdeWorkspaceScreen(
                         selectionLength = statusSelectionLength,
                         lineEndingLabel = activeTab?.lineEnding?.label ?: "LF",
                         encodingLabel = if (activeTab?.hasBom == true) "UTF-8 BOM" else "UTF-8",
-                        indentLabel = if (uiState.editorInsertSpaces) "${uiState.editorTabSize} spaces" else "Tabs",
+                        indentLabel = if (uiState.editorInsertSpaces) "${uiState.editorTabSize} spaces" else "Tabs (${uiState.editorTabSize})",
                         isReadOnly = activeTab?.isReadOnlyLocked == true,
                         isModified = activeTab?.isModified == true,
                         errorCount = activeErrorsCount,
+                        insertSpaces = uiState.editorInsertSpaces,
+                        tabSize = uiState.editorTabSize,
                         onLineColumnClick = {
                             if (activeTab != null) dispatchEditorCommand(EditorMenuCommand.GO_TO_LINE)
                         },
                         onLineEndingClick = viewModel::toggleActiveTabLineEnding,
                         onEncodingClick = viewModel::toggleActiveTabBom,
                         onIndentClick = viewModel::toggleIndentStyle,
+                        onSelectLineEnding = viewModel::setActiveTabLineEnding,
+                        onSelectEncodingBom = viewModel::setActiveTabBom,
+                        onSelectIndent = viewModel::setEditorIndent,
                         onErrorsClick = { toggleBottomTab(IdeBottomToolTab.PROBLEMS) }
                     )
                 }
@@ -1052,14 +1257,17 @@ fun IdeWorkspaceScreen(
                 drawerContent = {
                     ModalDrawerSheet(
                         drawerShape = RoundedCornerShape(
-                            topEnd = IdeDimensions.SheetCorner,
-                            bottomEnd = IdeDimensions.SheetCorner
+                            topEnd = 18.dp,
+                            bottomEnd = 18.dp
                         ),
                         drawerContainerColor = ide.panelBg,
                         modifier = Modifier.width(304.dp)
                     ) {
                         RenderProjectTree(
                             listState = drawerTreeListState,
+                            onHidePanel = {
+                                coroutineScope.launch { drawerState.close() }
+                            },
                             onFileOpened = {
                                 coroutineScope.launch { drawerState.close() }
                             }
@@ -1350,6 +1558,8 @@ fun IdeWorkspaceScreen(
             actions = quickActions,
             textResults = uiState.searchEverywhereTextResults,
             isSearchingText = uiState.searchEverywhereSearchingText,
+            includeIgnored = uiState.searchEverywhereIncludeIgnored,
+            onToggleIncludeIgnored = viewModel::toggleSearchEverywhereIncludeIgnored,
             onQueryChange = viewModel::refreshSearchEverywhere,
             onSearchText = viewModel::runSearchEverywhereText,
             onSelectFile = { node -> viewModel.openFile(node, asPreview = false) },
@@ -1365,6 +1575,8 @@ fun IdeWorkspaceScreen(
             query = uiState.findInFilesQuery,
             replaceText = uiState.findInFilesReplaceText,
             fileFilterGlobs = uiState.findInFilesFilter,
+            scope = uiState.findInFilesScope,
+            directoryScopePath = uiState.findInFilesDirectory,
             matchCase = uiState.findInFilesMatchCase,
             wholeWord = uiState.findInFilesWholeWord,
             isRegex = uiState.findInFilesRegex,
@@ -1376,11 +1588,14 @@ fun IdeWorkspaceScreen(
             onQueryChange = viewModel::updateFindInFilesQuery,
             onReplaceTextChange = viewModel::updateFindInFilesReplaceText,
             onFileFilterChange = viewModel::updateFindInFilesFilter,
+            onScopeChange = viewModel::updateFindInFilesScope,
+            onDirectoryScopeChange = viewModel::updateFindInFilesDirectory,
             onToggleMatchCase = viewModel::toggleFindInFilesMatchCase,
             onToggleWholeWord = viewModel::toggleFindInFilesWholeWord,
             onToggleRegex = viewModel::toggleFindInFilesRegex,
             onRunSearch = viewModel::runFindInFiles,
             onReplaceInFiles = viewModel::replaceAllInFoundFiles,
+            onLoadContextLines = { relPath, ln -> viewModel.loadFileContextPreview(relPath, ln, radius = 2) },
             onOpenMatch = viewModel::openFileAtLine,
             onDismiss = { findInFilesReplaceMode = null }
         )
@@ -1433,6 +1648,7 @@ fun IdeWorkspaceScreen(
             request = req,
             onDecision = viewModel::resolveTerminalApproval
         )
+    }
     }
 }
 
@@ -1675,6 +1891,13 @@ private fun IdeTabletStructurePane(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(symbols, key = { "${it.lineNumber}_${it.name}_${it.kind}" }) { sym ->
+                    val kindBadgeColor = when (sym.kind.lowercase()) {
+                        "class", "interface", "object", "type", "tag" -> ide.warning
+                        "fun", "fn", "function", "def", "method", "call" -> ide.accentTextLight
+                        "val", "var", "const", "let", "key", "prop", "field" -> Color(0xFFC77DBB)
+                        else -> ide.ok
+                    }
+                    val badgeChar = sym.kind.trim().firstOrNull()?.uppercase() ?: "S"
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1686,14 +1909,24 @@ private fun IdeTabletStructurePane(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(
-                                text = sym.kind,
-                                style = AtonMonoTypography.small,
-                                color = ide.accentTextLight
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(kindBadgeColor.copy(alpha = 0.22f))
+                            ) {
+                                Text(
+                                    text = badgeChar,
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = kindBadgeColor
+                                )
+                            }
                             Text(
                                 text = sym.name,
                                 style = AtonMonoTypography.small,
@@ -1702,10 +1935,10 @@ private fun IdeTabletStructurePane(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${sym.lineNumber}",
-                            style = AtonMonoTypography.small,
+                            text = sym.kind,
+                            style = IdeTypography.statusBar,
                             color = ide.muted
                         )
                     }

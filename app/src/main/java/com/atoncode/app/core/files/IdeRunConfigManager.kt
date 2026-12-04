@@ -25,7 +25,8 @@ data class IdeRunConfig(
     val command: String,
     val workingDirRelPath: String = "",
     val targetType: IdeRunTargetType = IdeRunTargetType.SHELL_COMMAND,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val env: Map<String, String> = emptyMap()
 )
 
 data class IdeRunLogLine(
@@ -42,7 +43,8 @@ private data class SavedRunConfigDto(
     val name: String = "",
     val command: String = "",
     val workingDir: String = "",
-    val target: String = "shell"
+    val target: String = "shell",
+    val env: Map<String, String> = emptyMap()
 )
 
 @Serializable
@@ -153,13 +155,19 @@ object IdeRunConfigManager {
                 val workDir = (obj["workingDir"] as? JsonPrimitive)?.contentOrNull?.trim()
                     ?: (obj["workingDirRelPath"] as? JsonPrimitive)?.contentOrNull?.trim()
                     ?: ""
+                val envMap = (obj["env"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
+                    val key = k.trim()
+                    val valStr = (v as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                    if (key.isEmpty()) null else key to valStr
+                }?.toMap().orEmpty()
                 IdeRunConfig(
                     id = id,
                     name = name,
                     command = cmd,
                     workingDirRelPath = workDir,
                     targetType = target,
-                    isCustom = true
+                    isCustom = true,
+                    env = envMap
                 )
             }
         }.getOrDefault(emptyList())
@@ -177,7 +185,8 @@ object IdeRunConfigManager {
                         IdeRunTargetType.SHELL_COMMAND -> "shell"
                         IdeRunTargetType.TERMUX_COMMAND -> "termux"
                         IdeRunTargetType.HTML_PREVIEW -> "html_preview"
-                    }
+                    },
+                    env = cfg.env
                 )
             }
         )
@@ -247,11 +256,17 @@ object IdeRunConfigManager {
 
         // 4. Gradle project
         if ("gradlew" in byLowerPath || "build.gradle.kts" in byLowerPath || "build.gradle" in byLowerPath) {
-            val gradleCmd = if ("gradlew" in byLowerPath) "./gradlew test" else "gradle test"
+            val gradleBin = if ("gradlew" in byLowerPath) "./gradlew" else "gradle"
+            out += IdeRunConfig(
+                id = "auto_gradle_assemble",
+                name = "Gradle assembleDebug",
+                command = "$gradleBin assembleDebug",
+                targetType = IdeRunTargetType.SHELL_COMMAND
+            )
             out += IdeRunConfig(
                 id = "auto_gradle_test",
                 name = "Gradle test",
-                command = gradleCmd,
+                command = "$gradleBin test",
                 targetType = IdeRunTargetType.SHELL_COMMAND
             )
         }
@@ -353,6 +368,18 @@ object IdeRunConfigManager {
             "html", "html_preview", "browser" -> IdeRunTargetType.HTML_PREVIEW
             else -> IdeRunTargetType.SHELL_COMMAND
         }
+    }
+
+    private val validEnvKeyRegex = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
+
+    fun buildCommandWithEnv(command: String, env: Map<String, String>): String {
+        if (env.isEmpty() || command.isBlank()) return command
+        val assignments = env.entries.mapNotNull { (rawKey, rawVal) ->
+            val key = rawKey.trim()
+            if (!validEnvKeyRegex.matches(key)) null
+            else "$key=${shellQuoteArg(rawVal)}"
+        }
+        return if (assignments.isEmpty()) command else "${assignments.joinToString(" ")} $command"
     }
 
     fun shellQuoteArg(raw: String): String {

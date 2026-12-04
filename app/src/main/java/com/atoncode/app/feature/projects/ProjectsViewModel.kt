@@ -433,6 +433,8 @@ data class ProjectBrowserUiState(
     val selectedTab: Int = 0,
     // Stage 1: Project tool window (tree view)
     val treeRows: List<TreeNodeRow> = emptyList(),
+    val allProjectFiles: List<FileNode> = emptyList(),
+    val folderChildCounts: Map<String, Int> = emptyMap(),
     val expandedFolders: Set<String> = emptySet(),
     val loadingFolders: Set<String> = emptySet(),
     val treeViewMode: ProjectTreeViewMode = ProjectTreeViewMode.PROJECT,
@@ -469,15 +471,22 @@ data class ProjectBrowserUiState(
     val editorAutosaveMode: EditorAutosaveMode = EditorAutosaveMode.OFF,
     val editorAutoCloseBrackets: Boolean = true,
     val editorShowWhitespace: Boolean = false,
+    val editorFoldArrows: Boolean = true,
+    val editorColorScheme: com.atoncode.app.domain.model.EditorColorScheme = com.atoncode.app.domain.model.EditorColorScheme.AUTO,
+    val ideBottomPanelTab: String = "",
+    val ideBottomPanelHeightDp: Float = 260f,
     // Stage 4: Toolbox, Search Everywhere, Find/Replace in files, Outline, Local History
     val requestedLineJump: Pair<Int, Int>? = null,
     val searchEverywhereQuery: String = "",
     val searchEverywhereResults: List<FileNode> = emptyList(),
     val searchEverywhereTextResults: List<ProjectSearchFileResult> = emptyList(),
     val searchEverywhereSearchingText: Boolean = false,
+    val searchEverywhereIncludeIgnored: Boolean = false,
     val findInFilesQuery: String = "",
     val findInFilesReplaceText: String = "",
     val findInFilesFilter: String = "",
+    val findInFilesScope: FindInFilesScope = FindInFilesScope.PROJECT,
+    val findInFilesDirectory: String = "",
     val findInFilesMatchCase: Boolean = false,
     val findInFilesWholeWord: Boolean = false,
     val findInFilesRegex: Boolean = false,
@@ -492,8 +501,11 @@ data class ProjectBrowserUiState(
     val selectedRunConfigId: String? = null,
     val runOutputLines: List<IdeRunLogLine> = emptyList(),
     val isRunActive: Boolean = false,
+    val runStartedAtMs: Long? = null,
     val runExitCode: Int? = null,
     val runDurationMs: Long? = null,
+    val termuxConnected: Boolean = false,
+    val termuxInstalled: Boolean = false,
     val ideTerminalSessionId: String? = null,
     val ideTerminalSnapshot: TerminalSessionSnapshot? = null,
     val ideTerminalCommandInput: String = "",
@@ -588,6 +600,8 @@ class ProjectBrowserViewModel(
                         editorAutosaveMode = prefs.editorAutosaveMode,
                         editorAutoCloseBrackets = prefs.editorAutoCloseBrackets,
                         editorShowWhitespace = prefs.editorShowWhitespace,
+                        editorFoldArrows = prefs.editorFoldArrows,
+                        editorColorScheme = prefs.editorColorScheme,
                         treePaneWidthDp = prefs.projectTreePaneWidthDp
                     )
                 }
@@ -602,7 +616,9 @@ class ProjectBrowserViewModel(
                         showHiddenFiles = prefs.projectTreeShowHidden,
                         showTreeDetails = prefs.projectTreeShowDetails,
                         treePaneWidthDp = prefs.projectTreePaneWidthDp,
-                        expandedFolders = savedExpanded
+                        expandedFolders = savedExpanded,
+                        ideBottomPanelTab = prefs.ideBottomPanelTab,
+                        ideBottomPanelHeightDp = prefs.ideBottomPanelHeightDp
                     )
                 }
             }
@@ -619,6 +635,17 @@ class ProjectBrowserViewModel(
                 if (evt.projectId == null || evt.projectId == curId) {
                     refreshTreeOnly(showSpinner = false)
                     checkOpenTabsForExternalChanges(triggeredByAtonTool = evt.toolName)
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.termuxRuntimeState.collect { rt ->
+                val st = rt.status?.status
+                _uiState.update {
+                    it.copy(
+                        termuxConnected = st == com.atoncode.app.core.termux.TermuxStatus.READY,
+                        termuxInstalled = st != null && st != com.atoncode.app.core.termux.TermuxStatus.NOT_INSTALLED
+                    )
                 }
             }
         }
@@ -737,6 +764,8 @@ class ProjectBrowserViewModel(
                         gitHubSyncStatus = syncStatus,
                         hasMoreFiles = summary.hasMore,
                         indexLimit = limit,
+                        allProjectFiles = buildFlatFilesList(it.showHiddenFiles, it.sortOrder),
+                        folderChildCounts = buildFolderChildCounts(it.showHiddenFiles),
                         recentFiles = buildRecentFiles(it.showHiddenFiles),
                         changedFiles = buildChangedFiles(statuses),
                         runConfigs = loadedRunConfigs,
@@ -820,6 +849,8 @@ class ProjectBrowserViewModel(
                         entries = treeChildrenCache[currentState.currentPath].orEmpty(),
                         expandedFolders = validExpanded,
                         treeRows = rows,
+                        allProjectFiles = buildFlatFilesList(currentState.showHiddenFiles, sort),
+                        folderChildCounts = buildFolderChildCounts(currentState.showHiddenFiles),
                         recentFiles = buildRecentFiles(currentState.showHiddenFiles),
                         isLoading = false,
                         isRefreshingTree = false,
@@ -949,6 +980,8 @@ class ProjectBrowserViewModel(
                 }
                 it.copy(
                     treeRows = rows,
+                    allProjectFiles = buildFlatFilesList(latest.showHiddenFiles, latest.sortOrder),
+                    folderChildCounts = buildFolderChildCounts(latest.showHiddenFiles),
                     entries = treeChildrenCache[latest.currentPath].orEmpty(),
                     recentFiles = buildRecentFiles(latest.showHiddenFiles),
                     changedFiles = buildChangedFiles(gitSnapshot.fileStatuses),
@@ -977,6 +1010,44 @@ class ProjectBrowserViewModel(
             showHidden = showHidden,
             folderCaps = folderCaps
         )
+    }
+
+    private fun buildFlatFilesList(showHidden: Boolean, sortOrder: FileSortOrder): List<FileNode> {
+        val byPath = LinkedHashMap<String, FileNode>()
+        treeChildrenCache.values.flatten().forEach { node ->
+            if (!node.isDirectory) byPath[node.relativePath] = node
+        }
+        indexedFilesCache.forEach { node ->
+            if (!node.isDirectory) byPath.putIfAbsent(node.relativePath, node)
+        }
+        val filtered = byPath.values.filter { node ->
+            showHidden || !ProjectTreeEngine.isHiddenOrIgnoredPath(node.relativePath)
+        }
+        return com.atoncode.app.core.files.ProjectStorageOperations.sortNodes(filtered, sortOrder)
+    }
+
+    private fun buildFolderChildCounts(showHidden: Boolean): Map<String, Int> {
+        val counts = HashMap<String, Int>()
+        val indexedByParent = HashMap<String, MutableSet<String>>()
+        (indexedFilesCache + treeChildrenCache.values.flatten()).forEach { node ->
+            val rel = node.relativePath.trim('/')
+            if (rel.isEmpty()) return@forEach
+            if (!showHidden && (ProjectTreeEngine.isHiddenOrIgnored(node) || ProjectTreeEngine.isHiddenOrIgnoredPath(rel))) {
+                return@forEach
+            }
+            val parent = rel.substringBeforeLast('/', "")
+            if (parent.isNotEmpty()) {
+                indexedByParent.getOrPut(parent) { HashSet() }.add(rel)
+            }
+        }
+        indexedByParent.forEach { (parent, set) -> counts[parent] = set.size }
+        treeChildrenCache.forEach { (dirPath, children) ->
+            if (dirPath.isNotEmpty()) {
+                val visible = if (showHidden) children else children.filterNot(ProjectTreeEngine::isHiddenOrIgnored)
+                counts[dirPath] = visible.size
+            }
+        }
+        return counts
     }
 
     private fun buildRecentFiles(showHidden: Boolean): List<FileNode> =
@@ -1058,6 +1129,8 @@ class ProjectBrowserViewModel(
                     it.copy(
                         loadingFolders = finalLoading,
                         treeRows = finalRows,
+                        allProjectFiles = buildFlatFilesList(latest.showHiddenFiles, latest.sortOrder),
+                        folderChildCounts = buildFolderChildCounts(latest.showHiddenFiles),
                         recentFiles = buildRecentFiles(latest.showHiddenFiles)
                     )
                 }
@@ -1178,6 +1251,7 @@ class ProjectBrowserViewModel(
         _uiState.update {
             it.copy(
                 treeViewMode = mode,
+                allProjectFiles = buildFlatFilesList(it.showHiddenFiles, it.sortOrder),
                 recentFiles = buildRecentFiles(it.showHiddenFiles),
                 changedFiles = buildChangedFiles(it.gitStatuses)
             )
@@ -1191,6 +1265,8 @@ class ProjectBrowserViewModel(
             it.copy(
                 showHiddenFiles = next,
                 treeRows = rows,
+                allProjectFiles = buildFlatFilesList(next, it.sortOrder),
+                folderChildCounts = buildFolderChildCounts(next),
                 recentFiles = buildRecentFiles(next)
             )
         }
@@ -1228,7 +1304,8 @@ class ProjectBrowserViewModel(
         _uiState.update {
             it.copy(
                 sortOrder = sortOrder,
-                treeRows = rebuildTreeRows(sortOrder = sortOrder)
+                treeRows = rebuildTreeRows(sortOrder = sortOrder),
+                allProjectFiles = buildFlatFilesList(it.showHiddenFiles, sortOrder)
             )
         }
     }
@@ -1922,17 +1999,30 @@ class ProjectBrowserViewModel(
         }
     }
 
-    fun formatActiveJson(pretty: Boolean) {
+    fun formatActiveJson(pretty: Boolean) = reformatActiveCode(pretty = pretty)
+
+    fun reformatActiveCode(pretty: Boolean = true) {
         val active = _uiState.value.activeTab ?: return
         if (active.isReadOnlyLocked) return
-        EditorTabManager.formatJsonContent(active.content, pretty = pretty).fold(
+        val indentSize = _uiState.value.editorTabSize.coerceIn(2, 8)
+        com.atoncode.app.feature.editor.CodeFormatter.format(
+            content = active.content,
+            extension = active.fileNode.extension,
+            indentSize = indentSize,
+            pretty = pretty
+        ).fold(
             onSuccess = { formatted ->
                 historyManagerFor(active.relativePath).recordEdit(formatted, androidx.compose.ui.text.TextRange.Zero)
                 updateEditorContent(formatted)
-                _uiState.update { it.copy(statusMessage = if (pretty) "Formatted JSON" else "Compacted JSON") }
+                val msg = if (!pretty && active.fileNode.extension.equals("json", ignoreCase = true)) {
+                    "Compacted JSON"
+                } else {
+                    "Formatted ${active.fileNode.name}"
+                }
+                _uiState.update { it.copy(statusMessage = msg) }
             },
             onFailure = { err ->
-                _uiState.update { it.copy(statusMessage = "Invalid JSON: ${err.message}") }
+                _uiState.update { it.copy(statusMessage = err.message ?: "Unable to format file") }
             }
         )
     }
@@ -2012,9 +2102,13 @@ class ProjectBrowserViewModel(
 
     fun loadLocalHistoryForActiveTab() {
         val active = _uiState.value.activeTab ?: return
+        loadLocalHistoryForPath(active.relativePath)
+    }
+
+    fun loadLocalHistoryForPath(relativePath: String) {
         val projectId = _uiState.value.activeProjectId
         viewModelScope.launch {
-            val list = localHistoryManager.listSnapshots(projectId, active.relativePath)
+            val list = localHistoryManager.listSnapshots(projectId, relativePath)
             _uiState.update { it.copy(localHistorySnapshots = list) }
         }
     }
@@ -2032,18 +2126,22 @@ class ProjectBrowserViewModel(
 
     fun toggleActiveTabBom() {
         val active = _uiState.value.activeTab ?: return
-        if (active.isReadOnlyLocked) return
+        setActiveTabBom(!active.hasBom)
+    }
+
+    fun setActiveTabBom(hasBom: Boolean) {
+        val active = _uiState.value.activeTab ?: return
+        if (active.isReadOnlyLocked || active.hasBom == hasBom) return
         _uiState.update { state ->
             val nextTabs = state.openTabs.map { t ->
                 if (t.relativePath == active.relativePath) {
-                    val nextBom = !t.hasBom
                     t.copy(
-                        hasBom = nextBom,
+                        hasBom = hasBom,
                         isModified = true,
                         isPreview = false,
                         readResult = t.readResult.copy(
-                            hasBom = nextBom,
-                            encodingName = if (nextBom) "UTF-8 BOM" else "UTF-8"
+                            hasBom = hasBom,
+                            encodingName = if (hasBom) "UTF-8 BOM" else "UTF-8"
                         )
                     )
                 } else t
@@ -2054,16 +2152,21 @@ class ProjectBrowserViewModel(
 
     fun toggleActiveTabLineEnding() {
         val active = _uiState.value.activeTab ?: return
-        if (active.isReadOnlyLocked) return
+        val nextEnding = if (active.lineEnding == LineEnding.LF) LineEnding.CRLF else LineEnding.LF
+        setActiveTabLineEnding(nextEnding)
+    }
+
+    fun setActiveTabLineEnding(lineEnding: LineEnding) {
+        val active = _uiState.value.activeTab ?: return
+        if (active.isReadOnlyLocked || active.lineEnding == lineEnding) return
         _uiState.update { state ->
             val nextTabs = state.openTabs.map { t ->
                 if (t.relativePath == active.relativePath) {
-                    val nextEnding = if (t.lineEnding == LineEnding.LF) LineEnding.CRLF else LineEnding.LF
                     t.copy(
-                        lineEnding = nextEnding,
+                        lineEnding = lineEnding,
                         isModified = true,
                         isPreview = false,
-                        readResult = t.readResult.copy(usesCrLf = nextEnding == LineEnding.CRLF)
+                        readResult = t.readResult.copy(usesCrLf = lineEnding == LineEnding.CRLF)
                     )
                 } else t
             }
@@ -2073,12 +2176,43 @@ class ProjectBrowserViewModel(
 
     fun toggleIndentStyle() {
         val nextSpaces = !_uiState.value.editorInsertSpaces
-        _uiState.update { it.copy(editorInsertSpaces = nextSpaces) }
-        viewModelScope.launch { preferencesRepository?.setEditorInsertSpaces(nextSpaces) }
+        setEditorIndent(insertSpaces = nextSpaces, tabSize = _uiState.value.editorTabSize)
+    }
+
+    fun setEditorIndent(insertSpaces: Boolean, tabSize: Int) {
+        val clampedTabSize = tabSize.coerceIn(2, 8)
+        _uiState.update {
+            it.copy(
+                editorInsertSpaces = insertSpaces,
+                editorTabSize = clampedTabSize
+            )
+        }
+        viewModelScope.launch {
+            preferencesRepository?.setEditorInsertSpaces(insertSpaces)
+            preferencesRepository?.setEditorTabSize(clampedTabSize)
+        }
+    }
+
+    fun toggleSearchEverywhereIncludeIgnored() {
+        val next = !_uiState.value.searchEverywhereIncludeIgnored
+        _uiState.update { it.copy(searchEverywhereIncludeIgnored = next) }
+        refreshSearchEverywhere(_uiState.value.searchEverywhereQuery)
+        if (_uiState.value.searchEverywhereQuery.trim().length >= 2) {
+            runSearchEverywhereText(_uiState.value.searchEverywhereQuery)
+        }
     }
 
     fun refreshSearchEverywhere(query: String = _uiState.value.searchEverywhereQuery) {
-        val allKnown = (indexedFilesCache + treeChildrenCache.values.flatten()).filter { !it.isDirectory }
+        val includeIgnored = _uiState.value.searchEverywhereIncludeIgnored
+        val rawNodes = indexedFilesCache + treeChildrenCache.values.flatten() + _uiState.value.allProjectFiles
+        val allKnown = rawNodes
+            .asSequence()
+            .filter { !it.isDirectory }
+            .filter { node ->
+                includeIgnored || (!ProjectTreeEngine.isHiddenOrIgnored(node) && !ProjectTreeEngine.isHiddenOrIgnoredPath(node.relativePath))
+            }
+            .distinctBy { it.relativePath }
+            .toList()
         val ranked = ProjectSearchEngine.rankFilesForSearchEverywhere(
             allNodes = allKnown,
             recentPaths = recentlyOpenedPaths.toList(),
@@ -2107,7 +2241,7 @@ class ProjectBrowserViewModel(
                 matchCase = false,
                 wholeWord = false,
                 isRegex = false,
-                includeIgnored = state.showHiddenFiles,
+                includeIgnored = state.searchEverywhereIncludeIgnored || state.showHiddenFiles,
                 maxFileResults = 25
             ).fold(
                 onSuccess = { list ->
@@ -2136,6 +2270,14 @@ class ProjectBrowserViewModel(
         _uiState.update { it.copy(findInFilesFilter = filter) }
     }
 
+    fun updateFindInFilesScope(scope: FindInFilesScope) {
+        _uiState.update { it.copy(findInFilesScope = scope, findInFilesError = null) }
+    }
+
+    fun updateFindInFilesDirectory(directory: String) {
+        _uiState.update { it.copy(findInFilesDirectory = directory, findInFilesError = null) }
+    }
+
     fun toggleFindInFilesMatchCase() {
         _uiState.update { it.copy(findInFilesMatchCase = !it.findInFilesMatchCase) }
     }
@@ -2148,11 +2290,87 @@ class ProjectBrowserViewModel(
         _uiState.update { it.copy(findInFilesRegex = !it.findInFilesRegex) }
     }
 
+    suspend fun loadFileContextPreview(
+        relativePath: String,
+        centerLine: Int,
+        radius: Int = 2
+    ): List<Pair<Int, String>> {
+        val openContent = _uiState.value.openTabs.firstOrNull { it.relativePath == relativePath }?.content
+        val rawContent = if (openContent != null) {
+            openContent
+        } else {
+            val storage = repository.resolveProjectStorage(_uiState.value.activeProjectId) ?: return emptyList()
+            withContext(Dispatchers.IO) {
+                storage.readFile(relativePath, ProjectStorageOperations.DEFAULT_MAX_EDITOR_BYTES)
+                    .getOrNull()
+                    ?.takeIf { !it.isBinary && !it.isTooLarge }
+                    ?.content
+            } ?: return emptyList()
+        }
+        val lines = rawContent.split('\n')
+        if (lines.isEmpty()) return emptyList()
+        val startLine = (centerLine - radius).coerceAtLeast(1)
+        val endLine = (centerLine + radius).coerceAtMost(lines.size)
+        return (startLine..endLine).map { ln ->
+            ln to lines[ln - 1].trimEnd('\r')
+        }
+    }
+
     fun runFindInFiles() {
         val state = _uiState.value
         if (state.findInFilesQuery.isEmpty()) return
         findInFilesJob?.cancel()
         findInFilesJob = viewModelScope.launch {
+            if (state.findInFilesScope == FindInFilesScope.OPEN_FILES) {
+                val tabs = state.openTabs.filter { !it.readResult.isBinary }
+                val globRegexes = ProjectSearchEngine.parseGlobFilters(state.findInFilesFilter)
+                _uiState.update {
+                    it.copy(
+                        findInFilesScanning = true,
+                        findInFilesScannedCount = tabs.size,
+                        findInFilesError = null,
+                        findInFilesResults = emptyList(),
+                        findInFilesSkippedIgnoredCount = 0
+                    )
+                }
+                val results = mutableListOf<ProjectSearchFileResult>()
+                var errMsg: String? = null
+                withContext(Dispatchers.Default) {
+                    for (tab in tabs) {
+                        if (!ProjectSearchEngine.matchesFileFilter(tab.fileNode, globRegexes)) continue
+                        val res = ProjectSearchEngine.findMatchesInContent(
+                            content = tab.content,
+                            query = state.findInFilesQuery,
+                            matchCase = state.findInFilesMatchCase,
+                            wholeWord = state.findInFilesWholeWord,
+                            isRegex = state.findInFilesRegex
+                        )
+                        if (res.isFailure) {
+                            errMsg = res.exceptionOrNull()?.message ?: "Search failed"
+                            break
+                        }
+                        val matches = res.getOrNull().orEmpty()
+                        if (matches.isNotEmpty()) {
+                            results.add(
+                                ProjectSearchFileResult(
+                                    relativePath = tab.relativePath,
+                                    fileName = tab.fileNode.name,
+                                    matches = matches
+                                )
+                            )
+                        }
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        findInFilesScanning = false,
+                        findInFilesResults = if (errMsg == null) results else emptyList(),
+                        findInFilesError = errMsg
+                    )
+                }
+                return@launch
+            }
+
             val storage = repository.resolveProjectStorage(state.activeProjectId) ?: return@launch
             _uiState.update {
                 it.copy(
@@ -2163,6 +2381,11 @@ class ProjectBrowserViewModel(
                     findInFilesSkippedIgnoredCount = 0
                 )
             }
+            val startDir = if (state.findInFilesScope == FindInFilesScope.DIRECTORY) {
+                state.findInFilesDirectory.trim().trim('/')
+            } else {
+                ""
+            }
             ProjectSearchEngine.searchInProjectFilesWithStats(
                 storage = storage,
                 query = state.findInFilesQuery,
@@ -2171,6 +2394,7 @@ class ProjectBrowserViewModel(
                 isRegex = state.findInFilesRegex,
                 fileFilterGlobs = state.findInFilesFilter,
                 includeIgnored = state.showHiddenFiles,
+                targetDirectory = startDir,
                 onProgress = { scanned ->
                     _uiState.update { it.copy(findInFilesScannedCount = scanned) }
                 }
@@ -2683,6 +2907,7 @@ class ProjectBrowserViewModel(
         val state = _uiState.value
         val visiblePaths = when (state.treeViewMode) {
             ProjectTreeViewMode.PROJECT -> state.treeRows.mapNotNull { it.node?.relativePath }.toSet()
+            ProjectTreeViewMode.FILES -> state.allProjectFiles.map { it.relativePath }.toSet()
             ProjectTreeViewMode.RECENT_FILES -> state.recentFiles.map { it.relativePath }.toSet()
             ProjectTreeViewMode.CHANGES -> state.changedFiles.map { it.relativePath }.toSet()
         }
@@ -3032,13 +3257,14 @@ class ProjectBrowserViewModel(
             return
         }
 
+        val effectiveCommand = IdeRunConfigManager.buildCommandWithEnv(config.command, config.env)
         if (config.targetType == IdeRunTargetType.TERMUX_COMMAND) {
             val workDir = resolvePosixRunWorkingDir(project, config.workingDirRelPath)
-            appendRunLogLine("Launching in Termux: ${config.command}", isSystem = true)
+            appendRunLogLine("Launching in Termux: $effectiveCommand", isSystem = true)
             if (workDir != null) {
                 appendRunLogLine("cwd: $workDir", isSystem = true)
             }
-            onOpenInTermux(config.command, workDir ?: project?.displayPath)
+            onOpenInTermux(effectiveCommand, workDir ?: project?.displayPath)
             return
         }
 
@@ -3059,7 +3285,7 @@ class ProjectBrowserViewModel(
             val startLogs = listOf(
                 IdeRunLogLine(
                     id = java.util.UUID.randomUUID().toString(),
-                    text = "▶ [${config.name}] $ ${config.command}",
+                    text = "▶ [${config.name}] $ $effectiveCommand",
                     isSystem = true
                 )
             )
@@ -3077,13 +3303,14 @@ class ProjectBrowserViewModel(
                 it.copy(
                     runOutputLines = (it.runOutputLines + startLogs + safNote).takeLast(600),
                     isRunActive = true,
+                    runStartedAtMs = System.currentTimeMillis(),
                     runExitCode = null,
                     runDurationMs = null
                 )
             }
 
             val result = engine.executeCommand(
-                rawCommand = config.command,
+                rawCommand = effectiveCommand,
                 terminalSessionId = runSession.id,
                 workingDirectoryOverride = workDirOverride,
                 projectId = projectId,
@@ -3131,6 +3358,7 @@ class ProjectBrowserViewModel(
             _uiState.update {
                 it.copy(
                     isRunActive = false,
+                    runStartedAtMs = null,
                     runExitCode = result.exitCode,
                     runDurationMs = result.durationMs
                 )
@@ -3164,7 +3392,7 @@ class ProjectBrowserViewModel(
     }
 
     fun clearRunOutput() {
-        _uiState.update { it.copy(runOutputLines = emptyList(), runExitCode = null, runDurationMs = null) }
+        _uiState.update { it.copy(runOutputLines = emptyList(), runStartedAtMs = null, runExitCode = null, runDurationMs = null) }
     }
 
     // Embedded Terminal Engine Integration
@@ -3389,7 +3617,43 @@ class ProjectBrowserViewModel(
         }
     }
 
+    suspend fun loadGitUnifiedDiff(relativePath: String): String {
+        val state = _uiState.value
+        val openTab = state.openTabs.firstOrNull { it.relativePath == relativePath }
+        val storage = repository.resolveProjectStorage(state.activeProjectId)
+        val workingContent = openTab?.content ?: run {
+            if (storage == null) return ""
+            val read = withContext(Dispatchers.IO) {
+                storage.readFile(relativePath, ProjectStorageOperations.DEFAULT_MAX_EDITOR_BYTES).getOrNull()
+            }
+            if (read == null || read.isBinary || read.isTooLarge) {
+                return "Binary or oversized file ($relativePath)"
+            }
+            read.content
+        }
+        val localRoot = resolveLocalProjectRootDir(state.project)
+        val baseContent = if (openTab?.gitBaseContent != null) {
+            openTab.gitBaseContent
+        } else {
+            GitLightInspector.readIndexBaseContent(localRoot, relativePath)
+        }
+        val opType = if (baseContent == null) "CREATE" else "EDIT"
+        return withContext(Dispatchers.Default) {
+            DiffEngine.generateDiff(
+                filePath = relativePath,
+                beforeContent = baseContent,
+                afterContent = workingContent,
+                operationType = opType,
+                contextLines = 2
+            ).unifiedDiff
+        }
+    }
+
     fun stageAndCommitLocalGit(commitMessage: String) {
+        stageAndCommitSelectedGit(commitMessage, emptySet())
+    }
+
+    fun stageAndCommitSelectedGit(commitMessage: String, selectedPaths: Set<String>) {
         val msg = commitMessage.trim()
         if (msg.isEmpty()) {
             reportStatus("Enter a commit message")
@@ -3401,12 +3665,18 @@ class ProjectBrowserViewModel(
             return
         }
         if (!state.hasPosixGitBinary) {
-            reportStatus("No git binary in app sandbox; use Termux or GitHub Sync")
+            reportStatus("Install git in Termux: pkg install git (or use GitHub Sync)")
             return
+        }
+        val targets = selectedPaths.filter { it in state.gitStatuses.keys }
+        val stagePart = if (targets.isEmpty() || targets.size == state.gitStatuses.size) {
+            "git add -A"
+        } else {
+            "git add -- ${targets.joinToString(" ") { IdeRunConfigManager.shellQuoteArg(it) }}"
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isGitActionBusy = true) }
-            val cmd = "git add -A && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)}"
+            val cmd = "$stagePart && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)}"
             val res = repository.terminalEngine.executeCommand(
                 rawCommand = cmd,
                 terminalSessionId = state.ideTerminalSessionId,
@@ -3425,6 +3695,91 @@ class ProjectBrowserViewModel(
                         res.errorMessage ?: res.stderr.lines().firstOrNull() ?: "git commit failed"
                     }
                 )
+            }
+        }
+    }
+
+    fun commitAndPushGit(commitMessage: String, selectedPaths: Set<String>) {
+        val msg = commitMessage.trim()
+        if (msg.isEmpty()) {
+            reportStatus("Enter a commit message")
+            return
+        }
+        val state = _uiState.value
+        val canLocalCommit = state.isGitRepo && state.project?.treeUri?.isNullOrBlank() != false && state.hasPosixGitBinary
+        val canGitHubPush = state.gitHubSyncStatus?.isSynced == true
+        if (!canLocalCommit && !canGitHubPush) {
+            reportStatus("Install git in Termux: pkg install git or link GitHub Sync")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isGitActionBusy = true) }
+            if (canLocalCommit && state.gitStatuses.isNotEmpty()) {
+                val targets = selectedPaths.filter { it in state.gitStatuses.keys }
+                val stagePart = if (targets.isEmpty() || targets.size == state.gitStatuses.size) {
+                    "git add -A"
+                } else {
+                    "git add -- ${targets.joinToString(" ") { IdeRunConfigManager.shellQuoteArg(it) }}"
+                }
+                val cmd = if (canGitHubPush) {
+                    "$stagePart && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)}"
+                } else {
+                    "$stagePart && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)} && git push"
+                }
+                val localRes = repository.terminalEngine.executeCommand(
+                    rawCommand = cmd,
+                    terminalSessionId = state.ideTerminalSessionId,
+                    projectId = state.activeProjectId,
+                    initiatedByAgent = false,
+                    approvalRequester = { req -> requestTerminalApprovalFromUser(req) }
+                )
+                refreshGitStatusesOnly()
+                if (!canGitHubPush) {
+                    _uiState.update {
+                        it.copy(
+                            isGitActionBusy = false,
+                            gitCommitMessageDraft = if (localRes.exitCode == 0) "" else it.gitCommitMessageDraft,
+                            statusMessage = if (localRes.exitCode == 0) {
+                                "Committed and pushed on ${it.gitBranch ?: "repo"}"
+                            } else {
+                                localRes.errorMessage ?: localRes.stderr.lines().firstOrNull() ?: "git commit/push failed"
+                            }
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            if (canGitHubPush) {
+                val storage = repository.resolveProjectStorage(state.activeProjectId)
+                if (storage == null) {
+                    _uiState.update { it.copy(isGitActionBusy = false, statusMessage = "Storage unavailable") }
+                    return@launch
+                }
+                val res = withContext(Dispatchers.IO) {
+                    repository.gitHubRepository.commitManager.pushWorkspaceChangesToGitHub(storage, msg)
+                }
+                val nextSync = repository.gitHubRepository.commitManager.inspectWorkspaceSyncStatus(storage).getOrNull()
+                    ?.takeIf { it.isSynced }
+                _uiState.update { st ->
+                    res.fold(
+                        onSuccess = { summary ->
+                            st.copy(
+                                isGitActionBusy = false,
+                                gitCommitMessageDraft = "",
+                                gitHubSyncStatus = nextSync,
+                                statusMessage = "Committed & pushed ${summary.shortSha} to GitHub"
+                            )
+                        },
+                        onFailure = { err ->
+                            st.copy(
+                                isGitActionBusy = false,
+                                gitHubSyncStatus = nextSync,
+                                statusMessage = err.message ?: "GitHub push failed"
+                            )
+                        }
+                    )
+                }
             }
         }
     }
@@ -3463,6 +3818,18 @@ class ProjectBrowserViewModel(
                     }
                 )
             }
+        }
+    }
+
+    fun setIdeBottomPanelState(tabName: String, heightDp: Float) {
+        _uiState.update {
+            it.copy(
+                ideBottomPanelTab = tabName,
+                ideBottomPanelHeightDp = heightDp.coerceIn(120f, 900f)
+            )
+        }
+        viewModelScope.launch {
+            preferencesRepository?.setIdeBottomPanelState(tabName, heightDp)
         }
     }
 

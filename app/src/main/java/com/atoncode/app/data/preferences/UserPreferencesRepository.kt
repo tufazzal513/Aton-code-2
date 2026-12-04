@@ -13,6 +13,7 @@ import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.EditorAutosaveMode
+import com.atoncode.app.domain.model.EditorColorScheme
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.TerminalApprovalMode
@@ -123,11 +124,15 @@ data class UserPreferences(
     val editorAutosaveMode: EditorAutosaveMode = EditorAutosaveMode.OFF,
     val editorAutoCloseBrackets: Boolean = true,
     val editorShowWhitespace: Boolean = false,
+    val editorFoldArrows: Boolean = true,
+    val editorColorScheme: EditorColorScheme = EditorColorScheme.AUTO,
     val projectTreeShowHidden: Boolean = false,
     val projectTreeShowDetails: Boolean = true,
     val projectTreePaneWidthDp: Float = 280f,
     val projectTreeExpandedByProject: Map<String, List<String>> = emptyMap(),
-    val projectEditorTabsByProject: Map<String, PersistedProjectTabsState> = emptyMap()
+    val projectEditorTabsByProject: Map<String, PersistedProjectTabsState> = emptyMap(),
+    val ideBottomPanelTab: String = "",
+    val ideBottomPanelHeightDp: Float = 260f
 )
 
 class UserPreferencesRepository internal constructor(
@@ -200,11 +205,15 @@ class UserPreferencesRepository internal constructor(
         val EDITOR_AUTOSAVE_MODE = stringPreferencesKey("editor_autosave_mode")
         val EDITOR_AUTO_CLOSE_BRACKETS = booleanPreferencesKey("editor_auto_close_brackets")
         val EDITOR_SHOW_WHITESPACE = booleanPreferencesKey("editor_show_whitespace")
+        val EDITOR_FOLD_ARROWS = booleanPreferencesKey("editor_fold_arrows")
+        val EDITOR_COLOR_SCHEME = stringPreferencesKey("editor_color_scheme")
         val PROJECT_TREE_SHOW_HIDDEN = booleanPreferencesKey("project_tree_show_hidden")
         val PROJECT_TREE_SHOW_DETAILS = booleanPreferencesKey("project_tree_show_details")
         val PROJECT_TREE_PANE_WIDTH_DP = floatPreferencesKey("project_tree_pane_width_dp")
         val PROJECT_TREE_EXPANDED_JSON = stringPreferencesKey("project_tree_expanded_json")
         val PROJECT_EDITOR_TABS_JSON = stringPreferencesKey("project_editor_tabs_json")
+        val IDE_BOTTOM_PANEL_TAB = stringPreferencesKey("ide_bottom_panel_tab")
+        val IDE_BOTTOM_PANEL_HEIGHT_DP = floatPreferencesKey("ide_bottom_panel_height_dp")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -272,11 +281,17 @@ class UserPreferencesRepository internal constructor(
                 ?: EditorAutosaveMode.OFF,
             editorAutoCloseBrackets = prefs[Keys.EDITOR_AUTO_CLOSE_BRACKETS] ?: true,
             editorShowWhitespace = prefs[Keys.EDITOR_SHOW_WHITESPACE] ?: false,
+            editorFoldArrows = prefs[Keys.EDITOR_FOLD_ARROWS] ?: true,
+            editorColorScheme = prefs[Keys.EDITOR_COLOR_SCHEME]
+                ?.let { runCatching { EditorColorScheme.valueOf(it) }.getOrNull() }
+                ?: EditorColorScheme.AUTO,
             projectTreeShowHidden = prefs[Keys.PROJECT_TREE_SHOW_HIDDEN] ?: false,
             projectTreeShowDetails = prefs[Keys.PROJECT_TREE_SHOW_DETAILS] ?: true,
             projectTreePaneWidthDp = (prefs[Keys.PROJECT_TREE_PANE_WIDTH_DP] ?: 280f).coerceIn(200f, 520f),
             projectTreeExpandedByProject = decodeExpandedPathsMap(prefs[Keys.PROJECT_TREE_EXPANDED_JSON]),
-            projectEditorTabsByProject = decodeProjectTabsMap(prefs[Keys.PROJECT_EDITOR_TABS_JSON])
+            projectEditorTabsByProject = decodeProjectTabsMap(prefs[Keys.PROJECT_EDITOR_TABS_JSON]),
+            ideBottomPanelTab = prefs[Keys.IDE_BOTTOM_PANEL_TAB] ?: "",
+            ideBottomPanelHeightDp = (prefs[Keys.IDE_BOTTOM_PANEL_HEIGHT_DP] ?: 260f).coerceIn(120f, 900f)
         )
     }
 
@@ -582,6 +597,21 @@ class UserPreferencesRepository internal constructor(
 
     suspend fun setEditorShowWhitespace(enabled: Boolean) {
         dataStore.edit { it[Keys.EDITOR_SHOW_WHITESPACE] = enabled }
+    }
+
+    suspend fun setEditorFoldArrows(enabled: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_FOLD_ARROWS] = enabled }
+    }
+
+    suspend fun setEditorColorScheme(scheme: EditorColorScheme) {
+        dataStore.edit { it[Keys.EDITOR_COLOR_SCHEME] = scheme.name }
+    }
+
+    suspend fun setIdeBottomPanelState(tabName: String, heightDp: Float) {
+        dataStore.edit {
+            it[Keys.IDE_BOTTOM_PANEL_TAB] = tabName
+            it[Keys.IDE_BOTTOM_PANEL_HEIGHT_DP] = heightDp.coerceIn(120f, 900f)
+        }
     }
 
     suspend fun setProjectTreeShowHidden(showHidden: Boolean) {

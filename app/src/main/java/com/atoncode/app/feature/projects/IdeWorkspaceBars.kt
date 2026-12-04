@@ -113,6 +113,7 @@ import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.domain.model.FileSortOrder
+import com.atoncode.app.domain.model.LineEnding
 import com.atoncode.app.feature.editor.CodeDiagnostic
 import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorTabState
@@ -166,6 +167,7 @@ fun IdeTopToolbar(
     onToggleShowWhitespace: () -> Unit,
     onToggleLineNumbers: () -> Unit,
     onFormatJson: (Boolean) -> Unit,
+    onReformatCode: () -> Unit = { onFormatJson(true) },
     onToggleMarkdownPreview: () -> Unit,
     onOpenStructure: () -> Unit,
     onOpenLocalHistory: () -> Unit,
@@ -207,7 +209,7 @@ fun IdeTopToolbar(
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f, fill = false)) {
+                Box(modifier = Modifier.weight(1f)) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -215,7 +217,7 @@ fun IdeTopToolbar(
                                 onClick = { showProjectSwitcher = true },
                                 onLongClick = { showProjectLongPressMenu = true }
                             )
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
                             .testTag("ide_project_switcher_button"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -236,7 +238,7 @@ fun IdeTopToolbar(
                                 color = Color.White
                             )
                         }
-                        Column(modifier = Modifier.widthIn(max = 150.dp)) {
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = projectName,
@@ -350,8 +352,6 @@ fun IdeTopToolbar(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
 
                 if (activeTab != null && activeTab.isModified && !activeTab.isReadOnlyLocked) {
                     IconButton(
@@ -503,15 +503,19 @@ fun IdeTopToolbar(
                                     onOpenLocalHistory()
                                 }
                             )
-                            if (isJson && !activeTab.isReadOnlyLocked) {
+                            if (!activeTab.isReadOnlyLocked &&
+                                com.atoncode.app.feature.editor.CodeFormatter.supportsExtension(extLower)
+                            ) {
                                 DropdownMenuItem(
-                                    text = { Text("Reformat JSON", color = ide.text) },
+                                    text = { Text("Reformat code", color = ide.text) },
                                     leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = ide.muted) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        onFormatJson(true)
+                                        onReformatCode()
                                     }
                                 )
+                            }
+                            if (isJson && !activeTab.isReadOnlyLocked) {
                                 DropdownMenuItem(
                                     text = { Text("Compact JSON", color = ide.text) },
                                     leadingIcon = { Icon(Icons.Rounded.Compress, contentDescription = null, tint = ide.muted) },
@@ -940,14 +944,23 @@ fun IdeStatusBar(
     isReadOnly: Boolean,
     isModified: Boolean,
     errorCount: Int,
+    insertSpaces: Boolean = true,
+    tabSize: Int = 4,
     onLineColumnClick: () -> Unit,
     onLineEndingClick: () -> Unit,
     onEncodingClick: () -> Unit,
     onIndentClick: () -> Unit,
+    onSelectLineEnding: ((LineEnding) -> Unit)? = null,
+    onSelectEncodingBom: ((Boolean) -> Unit)? = null,
+    onSelectIndent: ((insertSpaces: Boolean, tabSize: Int) -> Unit)? = null,
     onErrorsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ide = IdeColors.current()
+    var showLineEndingMenu by remember { mutableStateOf(false) }
+    var showEncodingMenu by remember { mutableStateOf(false) }
+    var showIndentMenu by remember { mutableStateOf(false) }
+
     Surface(
         color = ide.panelBg,
         modifier = modifier
@@ -977,7 +990,7 @@ fun IdeStatusBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AccountTree,
-                            contentDescription = null,
+                            contentDescription = "Git branch",
                             tint = ide.muted,
                             modifier = Modifier.size(11.dp)
                         )
@@ -1002,39 +1015,137 @@ fun IdeStatusBar(
                                 .padding(horizontal = 3.dp, vertical = 2.dp)
                                 .testTag("status_bar_ln_col")
                         )
+                    }
+
+                    Box {
                         Text(
                             text = lineEndingLabel,
                             style = IdeTypography.statusBar,
                             color = ide.muted,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .clickable(enabled = !isReadOnly, onClick = onLineEndingClick)
+                                .clickable(enabled = hasActiveTab && !isReadOnly) {
+                                    if (onSelectLineEnding != null) showLineEndingMenu = true
+                                    else onLineEndingClick()
+                                }
                                 .padding(horizontal = 3.dp, vertical = 2.dp)
+                                .testTag("status_bar_line_ending")
                         )
+                        DropdownMenu(
+                            expanded = showLineEndingMenu,
+                            onDismissRequest = { showLineEndingMenu = false },
+                            shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+                            containerColor = ide.popupBg
+                        ) {
+                            LineEnding.entries.forEach { ending ->
+                                val selected = ending.label == lineEndingLabel
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (ending == LineEnding.LF) "LF (Unix / macOS)" else "CRLF (Windows)",
+                                            color = if (selected) ide.accentTextLight else ide.text,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = ide.accent, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        showLineEndingMenu = false
+                                        onSelectLineEnding?.invoke(ending)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
                         Text(
                             text = encodingLabel,
                             style = IdeTypography.statusBar,
                             color = ide.muted,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .clickable(enabled = !isReadOnly, onClick = onEncodingClick)
+                                .clickable(enabled = hasActiveTab && !isReadOnly) {
+                                    if (onSelectEncodingBom != null) showEncodingMenu = true
+                                    else onEncodingClick()
+                                }
                                 .padding(horizontal = 3.dp, vertical = 2.dp)
+                                .testTag("status_bar_encoding")
                         )
+                        DropdownMenu(
+                            expanded = showEncodingMenu,
+                            onDismissRequest = { showEncodingMenu = false },
+                            shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+                            containerColor = ide.popupBg
+                        ) {
+                            listOf(false to "UTF-8", true to "UTF-8 BOM").forEach { (useBom, label) ->
+                                val selected = encodingLabel == label
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) ide.accentTextLight else ide.text,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = ide.accent, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        showEncodingMenu = false
+                                        onSelectEncodingBom?.invoke(useBom)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
                         Text(
                             text = indentLabel,
                             style = IdeTypography.statusBar,
                             color = ide.muted,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .clickable(onClick = onIndentClick)
+                                .clickable {
+                                    if (onSelectIndent != null) showIndentMenu = true
+                                    else onIndentClick()
+                                }
                                 .padding(horizontal = 3.dp, vertical = 2.dp)
+                                .testTag("status_bar_indent")
                         )
-                    } else {
-                        Text(
-                            text = "No file open",
-                            style = IdeTypography.statusBar,
-                            color = ide.muted
-                        )
+                        DropdownMenu(
+                            expanded = showIndentMenu,
+                            onDismissRequest = { showIndentMenu = false },
+                            shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+                            containerColor = ide.popupBg
+                        ) {
+                            listOf(
+                                Triple(true, 2, "2 spaces"),
+                                Triple(true, 4, "4 spaces"),
+                                Triple(false, 2, "Tabs (width 2)"),
+                                Triple(false, 4, "Tabs (width 4)")
+                            ).forEach { (spaces, size, label) ->
+                                val selected = insertSpaces == spaces && tabSize == size
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) ide.accentTextLight else ide.text,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = ide.accent, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        showIndentMenu = false
+                                        onSelectIndent?.invoke(spaces, size)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1056,15 +1167,24 @@ fun IdeStatusBar(
                             color = ide.error
                         )
                     }
-                    Text(
-                        text = if (errorCount == 1) "1 error" else "$errorCount errors",
-                        style = IdeTypography.statusBar,
-                        color = if (errorCount > 0) ide.error else ide.muted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable(onClick = onErrorsClick)
-                            .padding(horizontal = 3.dp, vertical = 2.dp)
-                    )
+                    if (!hasActiveTab && errorCount == 0) {
+                        Text(
+                            text = "No file open",
+                            style = IdeTypography.statusBar,
+                            color = ide.muted,
+                            modifier = Modifier.testTag("status_bar_no_file_open")
+                        )
+                    } else {
+                        Text(
+                            text = if (errorCount == 1) "1 error" else "$errorCount errors",
+                            style = IdeTypography.statusBar,
+                            color = if (errorCount > 0) ide.error else ide.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable(onClick = onErrorsClick)
+                                .padding(horizontal = 3.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1107,10 +1227,13 @@ fun IdeBottomToolPanel(
     selectedRunConfig: IdeRunConfig? = null,
     runOutputLines: List<IdeRunLogLine> = emptyList(),
     isRunActive: Boolean = false,
+    runStartedAtMs: Long? = null,
     runExitCode: Int? = null,
     runDurationMs: Long? = null,
+    termuxConnected: Boolean = true,
     onOpenRunConfigDialog: () -> Unit = {},
     onRunSelectedConfig: () -> Unit = {},
+    onRerunSelectedConfig: () -> Unit = { onRunSelectedConfig() },
     onStopActiveRun: () -> Unit = {},
     onClearRunOutput: () -> Unit = {},
     onCopyRunOutput: (String) -> Unit = {},
@@ -1129,8 +1252,11 @@ fun IdeBottomToolPanel(
     onGitCommitMessageChange: (String) -> Unit = {},
     onRefreshGit: () -> Unit = {},
     onViewGitDiff: (String) -> Unit = {},
+    onLoadInlineGitDiff: (suspend (String) -> String)? = null,
     onStageAndCommitLocalGit: (String) -> Unit = {},
+    onStageAndCommitSelectedGit: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocalGit(msg) },
     onPushGitHubSync: (String) -> Unit = {},
+    onCommitAndPushGit: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) },
     onOpenGitHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -1292,7 +1418,10 @@ fun IdeBottomToolPanel(
                             onStageAndCommitLocal = onStageAndCommitLocalGit,
                             onPushGitHubSync = onPushGitHubSync,
                             onOpenGitHub = onOpenGitHub,
-                            onOpenInTermux = onOpenInTermux
+                            onOpenInTermux = onOpenInTermux,
+                            onLoadInlineDiff = onLoadInlineGitDiff,
+                            onStageAndCommitSelected = onStageAndCommitSelectedGit,
+                            onCommitAndPush = onCommitAndPushGit
                         )
                     }
                     IdeBottomToolTab.TERMINAL -> {
@@ -1326,7 +1455,11 @@ fun IdeBottomToolPanel(
                             onRunSelected = onRunSelectedConfig,
                             onStopRun = onStopActiveRun,
                             onClearOutput = onClearRunOutput,
-                            onCopyOutput = onCopyRunOutput
+                            onCopyOutput = onCopyRunOutput,
+                            runStartedAtMs = runStartedAtMs,
+                            termuxConnected = termuxConnected,
+                            onRerunSelected = onRerunSelectedConfig,
+                            onOpenInTermux = onOpenInTermux
                         )
                     }
                     IdeBottomToolTab.PROBLEMS -> {
