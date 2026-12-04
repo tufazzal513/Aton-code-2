@@ -107,7 +107,8 @@ class SyntaxVisualTransformation(
     private val activeMatchIndex: Int = -1,
     private val showWhitespace: Boolean = false,
     private val searchMatchesOverride: List<IntRange>? = null,
-    private val matchedBrackets: Pair<Int, Int>? = null
+    private val matchedBrackets: Pair<Int, Int>? = null,
+    private val collapsedFolds: List<CollapsedFoldSpan> = emptyList()
 ) : VisualTransformation {
     private var cachedRawText: String? = null
     private var cachedBaseHighlighted: AnnotatedString? = null
@@ -140,7 +141,47 @@ class SyntaxVisualTransformation(
             searchMatchesOverride = searchMatchesOverride,
             matchedBrackets = matchedBrackets
         )
-        return TransformedText(highlighted, OffsetMapping.Identity)
+        if (collapsedFolds.isEmpty()) {
+            return TransformedText(highlighted, OffsetMapping.Identity)
+        }
+        val validFolds = collapsedFolds.filter {
+            it.startOffset in 0..raw.length && it.endOffset in (it.startOffset + 1)..raw.length
+        }
+        if (validFolds.isEmpty()) {
+            return TransformedText(highlighted, OffsetMapping.Identity)
+        }
+        val placeholder = CodeFoldingEngine.FOLD_PLACEHOLDER
+        val folded = buildAnnotatedString {
+            var cursor = 0
+            for (span in validFolds) {
+                if (span.startOffset < cursor) continue
+                if (span.startOffset > cursor) {
+                    append(highlighted.subSequence(cursor, span.startOffset))
+                }
+                val phStart = length
+                append(placeholder)
+                addStyle(
+                    SpanStyle(
+                        color = palette.comment,
+                        background = palette.bracketMatchBg,
+                        fontStyle = FontStyle.Italic
+                    ),
+                    phStart,
+                    phStart + placeholder.length
+                )
+                cursor = span.endOffset
+            }
+            if (cursor < highlighted.length) {
+                append(highlighted.subSequence(cursor, highlighted.length))
+            }
+        }
+        val mapping = FoldOffsetMapping(
+            rawLength = raw.length,
+            transLength = folded.length,
+            spans = validFolds,
+            placeholderLength = placeholder.length
+        )
+        return TransformedText(folded, mapping)
     }
 }
 

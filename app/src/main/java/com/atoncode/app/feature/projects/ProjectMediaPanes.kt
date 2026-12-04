@@ -3,6 +3,7 @@ package com.atoncode.app.feature.projects
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,10 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,10 +58,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.files.ProjectFileManager
-import com.atoncode.app.core.ui.components.AtonTileTint
-import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.domain.model.FileNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -131,7 +134,7 @@ fun ImageViewerPane(
     onShare: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val ide = IdeColors.current()
     val context = LocalContext.current
     var decodedBitmap by remember(node.uriString) { mutableStateOf<Bitmap?>(null) }
     var decodeError by remember(node.uriString) { mutableStateOf<String?>(null) }
@@ -163,14 +166,15 @@ fun ImageViewerPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(atonColors.codeSurface)
+            .background(ide.editorBg)
             .padding(16.dp)
             .testTag("image_viewer_pane"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(14.dp),
+            color = ide.panelBg,
+            border = BorderStroke(1.dp, ide.border),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -265,8 +269,9 @@ fun ImageViewerPane(
         }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+            color = ide.panelBg,
+            border = BorderStroke(1.dp, ide.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -275,7 +280,8 @@ fun ImageViewerPane(
             ) {
                 Text(
                     text = node.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = IdeTypography.toolbarTitle,
+                    color = ide.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -283,7 +289,7 @@ fun ImageViewerPane(
                 Text(
                     text = "${node.extension.uppercase().ifBlank { "IMAGE" }} · ${ProjectFileManager.formatFileSize(node.sizeBytes)}$dimensionsText",
                     style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ide.muted
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -291,7 +297,11 @@ fun ImageViewerPane(
                 ) {
                     Button(
                         onClick = onOpenWithOtherApp,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ide.accent,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -300,7 +310,11 @@ fun ImageViewerPane(
                     }
                     FilledTonalButton(
                         onClick = onShare,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = ide.selection,
+                            contentColor = ide.text
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -320,15 +334,18 @@ fun BinaryFileInfoPane(
     onShare: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ide = IdeColors.current()
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(ide.editorBg)
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+            color = ide.panelBg,
+            border = BorderStroke(1.dp, ide.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -336,27 +353,32 @@ fun BinaryFileInfoPane(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TintedIconTile(
-                    icon = Icons.Rounded.Description,
-                    tint = AtonTileTint.AMBER,
-                    size = 48.dp,
-                    iconSize = 24.dp
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ide.editorBg,
+                    border = BorderStroke(1.dp, ide.border),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        FileTypeIcon(fileNode = node, size = 30.dp)
+                    }
+                }
                 Text(
                     text = node.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = IdeTypography.toolbarTitle,
+                    color = ide.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Binary file (${node.extension.uppercase().ifBlank { "BIN" }} · ${ProjectFileManager.formatFileSize(node.sizeBytes)})",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ide.muted
                 )
                 Text(
                     text = node.relativePath,
                     style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ide.muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -367,7 +389,11 @@ fun BinaryFileInfoPane(
                 ) {
                     Button(
                         onClick = onOpenWithOtherApp,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ide.accent,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -376,7 +402,11 @@ fun BinaryFileInfoPane(
                     }
                     FilledTonalButton(
                         onClick = onShare,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = ide.selection,
+                            contentColor = ide.text
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))

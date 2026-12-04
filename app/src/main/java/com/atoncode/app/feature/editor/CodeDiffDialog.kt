@@ -18,6 +18,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.agent.DiffEngine
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.feature.chat.UnifiedDiffBox
 
 @Composable
@@ -28,6 +31,7 @@ fun CodeDiffDialog(
     afterContent: String?,
     onDismiss: () -> Unit
 ) {
+    val ide = IdeColors.current()
     val diff = remember(filePath, beforeContent, afterContent) {
         DiffEngine.generateDiff(
             filePath = filePath,
@@ -43,20 +47,21 @@ fun CodeDiffDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = IdeTypography.toolbarTitle,
+                    color = ide.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = filePath,
                     style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ide.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -74,7 +79,7 @@ fun CodeDiffDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text("Close", color = ide.accentTextLight)
             }
         }
     )

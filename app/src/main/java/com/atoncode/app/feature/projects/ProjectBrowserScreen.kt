@@ -10,6 +10,7 @@ fun ProjectBrowserScreen(
     onOpenProjectInfo: (String) -> Unit,
     onOpenSession: (String) -> Unit = {},
     onOpenInTermux: (workDir: String?) -> Unit = {},
+    onOpenTermuxCommand: (command: String?, workDir: String?) -> Unit = { _, wd -> onOpenInTermux(wd) },
     onOpenGitHub: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -20,6 +21,7 @@ fun ProjectBrowserScreen(
         onOpenProjectInfo = onOpenProjectInfo,
         onOpenSession = onOpenSession,
         onOpenInTermux = onOpenInTermux,
+        onOpenTermuxCommand = onOpenTermuxCommand,
         onOpenGitHub = onOpenGitHub,
         onOpenSettings = onOpenSettings,
         modifier = modifier

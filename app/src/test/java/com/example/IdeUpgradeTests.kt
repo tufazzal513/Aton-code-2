@@ -4,6 +4,9 @@ import com.atoncode.app.core.agent.DiffEngine
 import com.atoncode.app.core.files.ConflictResolution
 import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.files.GitLightInspector
+import com.atoncode.app.core.files.IdeRunConfig
+import com.atoncode.app.core.files.IdeRunConfigManager
+import com.atoncode.app.core.files.IdeRunTargetType
 import com.atoncode.app.core.files.LocalDirectoryFileStore
 import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.PathSanitizer
@@ -18,14 +21,21 @@ import com.atoncode.app.domain.model.FileSizeMode
 import com.atoncode.app.domain.model.FileSortOrder
 import com.atoncode.app.domain.model.LineEnding
 import com.atoncode.app.feature.editor.CaseTransformMode
+import com.atoncode.app.feature.editor.CodeCompletionEngine
+import com.atoncode.app.feature.editor.CodeDiagnosticsAnalyzer
+import com.atoncode.app.feature.editor.CodeFoldingEngine
+import com.atoncode.app.feature.editor.CodeLanguage
 import com.atoncode.app.feature.editor.CodeOutlineParser
+import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorInputProcessor
 import com.atoncode.app.feature.editor.EditorRecoveryStore
 import com.atoncode.app.feature.editor.EditorTabManager
 import com.atoncode.app.feature.editor.EditorTabState
 import com.atoncode.app.feature.editor.EditorTextTransforms
+import com.atoncode.app.feature.editor.FoldOffsetMapping
 import com.atoncode.app.feature.editor.LocalHistoryManager
 import com.atoncode.app.feature.projects.EditorChatBridge
+import com.atoncode.app.feature.projects.ProjectProblemsScanner
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -678,5 +688,183 @@ class IdeUpgradeTests {
         ).getOrThrow()
         assertEquals(listOf("src/App.kt"), outcome.files.map { it.relativePath })
         assertEquals(1, outcome.skippedIgnoredFolders)
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 3: Code folding, FoldOffsetMapping, diagnostics, autocomplete
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `code folding detects brace html python blocks and maintains monotonic offset mapping`() {
+        val ktSource = """
+            fun greet() {
+                val a = 1
+                val b = 2
+                println(a + b)
+            }
+            fun next() = Unit
+        """.trimIndent()
+
+        val regions = CodeFoldingEngine.detectFoldRegions(ktSource, CodeLanguage.KOTLIN)
+        assertEquals(1, regions.size)
+        assertEquals(0, regions.first().startLine)
+        assertEquals(4, regions.first().endLine)
+
+        val spans = CodeFoldingEngine.resolveCollapsedSpans(regions, setOf(0))
+        assertEquals(1, spans.size)
+        val hidden = CodeFoldingEngine.hiddenLineIndices(spans)
+        assertEquals(setOf(1, 2, 3, 4), hidden)
+
+        val span = spans.first()
+        val transLen = ktSource.length - (span.endOffset - span.startOffset) + CodeFoldingEngine.FOLD_PLACEHOLDER.length
+        val mapping = FoldOffsetMapping(
+            rawLength = ktSource.length,
+            transLength = transLen,
+            spans = spans,
+            placeholderLength = CodeFoldingEngine.FOLD_PLACEHOLDER.length
+        )
+        assertEquals(0, mapping.originalToTransformed(0))
+        assertEquals(transLen, mapping.originalToTransformed(ktSource.length))
+        assertEquals(0, mapping.transformedToOriginal(0))
+        assertEquals(ktSource.length, mapping.transformedToOriginal(transLen))
+
+        var prevTrans = 0
+        for (o in 0..ktSource.length) {
+            val t = mapping.originalToTransformed(o)
+            assertTrue("originalToTransformed must be monotonic at $o", t >= prevTrans)
+            prevTrans = t
+        }
+        var prevOrig = 0
+        for (t in 0..transLen) {
+            val o = mapping.transformedToOriginal(t)
+            assertTrue("transformedToOriginal must be monotonic at $t", o >= prevOrig)
+            prevOrig = o
+        }
+
+        val pySource = """
+            def compute():
+                x = 1
+                y = 2
+                return x + y
+        """.trimIndent()
+        val pyRegions = CodeFoldingEngine.detectFoldRegions(pySource, CodeLanguage.PYTHON)
+        assertEquals(1, pyRegions.size)
+    }
+
+    @Test
+    fun `diagnostics analyzer detects unclosed brackets strings json trailing commas and todo fixme`() {
+        val ktBad = """
+            // TODO: clean up
+            // FIXME: handle null
+            fun test() {
+                val s = "unterminated
+                println(1)
+        """.trimIndent()
+        val diags = CodeDiagnosticsAnalyzer.analyze(ktBad, CodeLanguage.KOTLIN)
+        assertTrue(diags.any { it.code == "TODO" && it.severity == DiagnosticSeverity.INFO })
+        assertTrue(diags.any { it.code == "FIXME" && it.severity == DiagnosticSeverity.WARNING })
+        assertTrue(diags.any { it.code == "UNCLOSED_STRING" && it.severity == DiagnosticSeverity.ERROR })
+        assertTrue(diags.any { it.code == "UNCLOSED_BRACKET" && it.severity == DiagnosticSeverity.ERROR })
+
+        val jsonBad = """{"a": 1,}"""
+        val jsonDiags = CodeDiagnosticsAnalyzer.analyze(jsonBad, CodeLanguage.JSON)
+        assertTrue(jsonDiags.any { it.code == "JSON_TRAILING_COMMA" && it.severity == DiagnosticSeverity.ERROR })
+    }
+
+    @Test
+    fun `code completion suggests keywords file identifiers html tags and dot members`() {
+        val ktCode = "fun calculateTotal() = 10\nval result = calc"
+        val ktComp = CodeCompletionEngine.suggest(ktCode, ktCode.length, CodeLanguage.KOTLIN)
+        assertNotNull(ktComp)
+        assertEquals("calc", ktComp!!.prefix)
+        assertTrue(ktComp.items.any { it.label == "calculateTotal" })
+
+        val htmlCode = "<se"
+        val htmlComp = CodeCompletionEngine.suggest(htmlCode, htmlCode.length, CodeLanguage.HTML)
+        assertNotNull(htmlComp)
+        assertTrue(htmlComp!!.items.any { it.insertText == "section" })
+
+        val dotCode = "items.forE"
+        val dotComp = CodeCompletionEngine.suggest(dotCode, dotCode.length, CodeLanguage.KOTLIN)
+        assertNotNull(dotComp)
+        assertTrue(dotComp!!.items.any { it.label == "forEach" })
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 4: Run configurations, Project-wide Problems scanner
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `run config manager loads saves merges auto-detected targets and quotes paths safely`() = runTest {
+        val projDir = tempFolder.newFolder("run_cfg_proj")
+        val store = LocalDirectoryFileStore(projDir)
+        store.createFile("index.html", "<!DOCTYPE html><h1>Hi</h1>").getOrThrow()
+        store.createFile("package.json", """{"name":"demo","scripts":{"dev":"vite","test":"vitest"}}""").getOrThrow()
+        store.createFile("main.py", "print('hello')").getOrThrow()
+        store.createFile("helper.sh", "echo ok").getOrThrow()
+        store.createDirectory(".aton").getOrThrow()
+
+        val customList = listOf(
+            IdeRunConfig(
+                id = "custom_serve",
+                name = "Termux Dev",
+                command = "npm run dev",
+                workingDirRelPath = "web",
+                targetType = IdeRunTargetType.TERMUX_COMMAND,
+                isCustom = true
+            )
+        )
+        IdeRunConfigManager.saveCustomRunConfigs(store, customList).getOrThrow()
+        val encoded = store.readFile(IdeRunConfigManager.RUN_CONFIG_PATH).getOrThrow().content
+        val parsed = IdeRunConfigManager.parseRunConfigsJson(encoded)
+        assertEquals(1, parsed.size)
+        assertEquals(IdeRunTargetType.TERMUX_COMMAND, parsed.first().targetType)
+        assertEquals("web", parsed.first().workingDirRelPath)
+
+        val known = listOf(
+            fakeNode("index.html"),
+            fakeNode("package.json"),
+            fakeNode("main.py"),
+            fakeNode("helper.sh")
+        )
+        val merged = IdeRunConfigManager.loadProjectRunConfigs(
+            storage = store,
+            knownFiles = known,
+            activeFilePath = "src/extra.py"
+        )
+        assertEquals("custom_serve", merged.first().id)
+        assertTrue(merged.any { it.targetType == IdeRunTargetType.HTML_PREVIEW && it.command == "index.html" })
+        assertTrue(merged.any { it.command == "npm run dev" })
+        assertTrue(merged.any { it.command == "python3 'main.py'" })
+        assertTrue(merged.any { it.command == "python3 'src/extra.py'" })
+        assertEquals("'dir with/quote'\"'\"'s.py'", IdeRunConfigManager.shellQuoteArg("dir with/quote's.py"))
+    }
+
+    @Test
+    fun `project problems scanner aggregates diagnostics across project ignores vendor and honors live buffers`() = runTest {
+        val projDir = tempFolder.newFolder("problems_proj")
+        val store = LocalDirectoryFileStore(projDir)
+        store.createDirectory("src").getOrThrow()
+        store.createDirectory("node_modules/pkg").getOrThrow()
+        store.createFile("src/Broken.kt", "fun broken() {\n    println(1)\n").getOrThrow()
+        store.createFile("src/Live.json", """{"ok": true}""").getOrThrow()
+        store.createFile("node_modules/pkg/bad.json", """{"bad": 1,}""").getOrThrow()
+
+        val known = listOf(
+            fakeNode("src/Broken.kt", size = 32L),
+            fakeNode("src/Live.json", size = 12L),
+            fakeNode("node_modules/pkg/bad.json", size = 12L)
+        )
+        val res = ProjectProblemsScanner.scanProject(
+            storage = store,
+            knownFiles = known,
+            openTabOverrides = mapOf("src/Live.json" to """{"live": [1, 2,]}"""),
+            includeIgnored = false
+        )
+
+        assertEquals(2, res.scannedFileCount)
+        assertTrue(res.items.any { it.relativePath == "src/Broken.kt" && it.diagnostic.code == "UNCLOSED_BRACKET" })
+        assertTrue(res.items.any { it.relativePath == "src/Live.json" && it.diagnostic.code == "JSON_TRAILING_COMMA" })
+        assertFalse(res.items.any { it.relativePath.startsWith("node_modules/") })
     }
 }

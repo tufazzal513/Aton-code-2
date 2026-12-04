@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
@@ -93,6 +95,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.ProjectStorageOperations
+import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
@@ -100,9 +103,11 @@ import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSizeMode
 import com.atoncode.app.domain.model.ProjectTreeViewMode
+import com.atoncode.app.feature.editor.CodeDiagnostic
 import com.atoncode.app.feature.editor.CodeDiffDialog
 import com.atoncode.app.feature.editor.CodeEditorPane
 import com.atoncode.app.feature.editor.CodeOutlineParser
+import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorMenuCommand
 import com.atoncode.app.feature.editor.EditorTextTransforms
 import com.atoncode.app.feature.editor.OutlineSymbol
@@ -117,6 +122,7 @@ fun IdeWorkspaceScreen(
     onOpenProjectInfo: (String) -> Unit,
     onOpenSession: (String) -> Unit = {},
     onOpenInTermux: (workDir: String?) -> Unit = {},
+    onOpenTermuxCommand: (command: String?, workDir: String?) -> Unit = { _, wd -> onOpenInTermux(wd) },
     onOpenGitHub: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -155,6 +161,7 @@ fun IdeWorkspaceScreen(
     var statusLineNumber by remember { mutableIntStateOf(1) }
     var statusColumnNumber by remember { mutableIntStateOf(1) }
     var statusSelectionLength by remember { mutableIntStateOf(0) }
+    var activeFileDiagnostics by remember { mutableStateOf<List<CodeDiagnostic>>(emptyList()) }
 
     fun dispatchEditorCommand(cmd: EditorMenuCommand) {
         editorCommandNonce++
@@ -302,6 +309,7 @@ fun IdeWorkspaceScreen(
             statusLineNumber = 1
             statusColumnNumber = 1
             statusSelectionLength = 0
+            activeFileDiagnostics = emptyList()
         } else {
             val (ln, col) = EditorTextTransforms.computeLineAndColumn(activeTab.content, activeTab.cursorIndex)
             statusLineNumber = ln
@@ -310,17 +318,13 @@ fun IdeWorkspaceScreen(
         }
     }
 
-    val runConfigLabel = remember(uiState.treeRows, uiState.recentFiles) {
-        val names = (uiState.treeRows.mapNotNull { it.node?.name } + uiState.recentFiles.map { it.name })
-            .map { it.lowercase() }
-            .toSet()
-        when {
-            "index.html" in names -> "Serve :8080"
-            "package.json" in names -> "npm start"
-            "main.py" in names || "app.py" in names -> "Python"
-            "build.gradle.kts" in names -> "Gradle"
-            else -> "Run"
-        }
+    val runConfigLabel = uiState.selectedRunConfig?.name ?: "Run"
+    fun launchSelectedRunConfig() {
+        activeBottomTab = IdeBottomToolTab.RUN
+        viewModel.runSelectedConfiguration(
+            onOpenHtmlPreview = { node -> openNodeExternally(node, "text/html") },
+            onOpenInTermux = { cmd, wd -> onOpenTermuxCommand(cmd, wd) }
+        )
     }
 
     @Composable
@@ -474,6 +478,7 @@ fun IdeWorkspaceScreen(
                         showWhitespace = uiState.editorShowWhitespace,
                         showLineNumbers = uiState.editorShowLineNumbers,
                         runConfigLabel = runConfigLabel,
+                        isRunActive = uiState.isRunActive,
                         onMenuClick = {
                             if (isWideScreen) {
                                 showTabletTreePane = !showTabletTreePane
@@ -491,9 +496,8 @@ fun IdeWorkspaceScreen(
                         onOpenProjectSessions = {
                             activeBottomTab = IdeBottomToolTab.ATON
                         },
-                        onRunClick = {
-                            activeBottomTab = IdeBottomToolTab.RUN
-                        },
+                        onRunClick = { launchSelectedRunConfig() },
+                        onStopRunClick = viewModel::stopActiveRun,
                         onRunConfigChipClick = { showRunConfigDialog = true },
                         onSearchEverywhere = {
                             viewModel.refreshSearchEverywhere()
@@ -564,6 +568,24 @@ fun IdeWorkspaceScreen(
                         }
                     )
 
+                    val combinedProblemsList = remember(activeTab?.relativePath, activeFileDiagnostics, uiState.projectDiagnostics) {
+                        val activePath = activeTab?.relativePath
+                        if (activePath == null) {
+                            uiState.projectDiagnostics.map { it.diagnostic }
+                        } else {
+                            uiState.projectDiagnostics.filterNot { it.relativePath == activePath }.map { it.diagnostic } +
+                                activeFileDiagnostics
+                        }
+                    }
+                    val activeErrorsCount = remember(combinedProblemsList) {
+                        combinedProblemsList.count { it.severity == DiagnosticSeverity.ERROR }
+                    }
+                    val activeProblemsBadgeCount = remember(combinedProblemsList) {
+                        combinedProblemsList.count {
+                            it.severity == DiagnosticSeverity.ERROR || it.severity == DiagnosticSeverity.WARNING
+                        }
+                    }
+
                     // 2. Main Middle Area (Phone: Editor/Start + Optional Bottom Panel; Tablet: Rail + Tree + Center + Structure)
                     Row(
                         modifier = Modifier
@@ -576,7 +598,9 @@ fun IdeWorkspaceScreen(
                                 isFindOpen = findInFilesReplaceMode != null,
                                 isStructureOpen = showTabletStructurePane,
                                 activeBottomTab = activeBottomTab,
+                                problemsCount = activeProblemsBadgeCount,
                                 gitChangesCount = uiState.gitStatuses.size,
+                                isRunActive = uiState.isRunActive,
                                 onToggleProject = { showTabletTreePane = !showTabletTreePane },
                                 onOpenFind = { findInFilesReplaceMode = false },
                                 onToggleStructure = { showTabletStructurePane = !showTabletStructurePane },
@@ -825,6 +849,12 @@ fun IdeWorkspaceScreen(
                                                     statusLineNumber = line
                                                     statusColumnNumber = col
                                                     statusSelectionLength = selLen
+                                                },
+                                                onDiagnosticsChange = { diags ->
+                                                    activeFileDiagnostics = diags
+                                                },
+                                                onOpenProblems = {
+                                                    activeBottomTab = IdeBottomToolTab.PROBLEMS
                                                 }
                                             )
                                         }
@@ -887,7 +917,12 @@ fun IdeWorkspaceScreen(
                                         projectName = uiState.project?.name ?: "Project",
                                         projectPath = uiState.project?.displayPath.orEmpty(),
                                         gitBranch = uiState.gitBranch,
+                                        isGitRepo = uiState.isGitRepo,
+                                        hasPosixGitBinary = uiState.hasPosixGitBinary,
                                         gitStatuses = uiState.gitStatuses,
+                                        gitHubSyncStatus = uiState.gitHubSyncStatus,
+                                        gitCommitMessageDraft = uiState.gitCommitMessageDraft,
+                                        isGitActionBusy = uiState.isGitActionBusy,
                                         sessions = uiState.projectSessions,
                                         activeTabPath = activeTab?.relativePath,
                                         onStartNewSession = { viewModel.startNewSession(onOpenSession) },
@@ -899,8 +934,46 @@ fun IdeWorkspaceScreen(
                                                 viewModel.startNewSession(onOpenSession)
                                             }
                                         },
+                                        onAskAtonAboutPath = { relPath ->
+                                            viewModel.askAtonAboutPaths(listOf(relPath), onOpenSession = onOpenSession)
+                                        },
                                         onOpenFile = { relPath -> viewModel.openFileAtLine(relPath, 1) },
-                                        onOpenInTermux = { onOpenInTermux(uiState.project?.displayPath) }
+                                        onOpenInTermux = { onOpenInTermux(uiState.project?.displayPath) },
+                                        activeDiagnostics = activeFileDiagnostics,
+                                        projectDiagnostics = uiState.projectDiagnostics,
+                                        projectDiagnosticsScannedFiles = uiState.projectDiagnosticsScannedFiles,
+                                        projectDiagnosticsScanning = uiState.projectDiagnosticsScanning,
+                                        onRefreshProblems = viewModel::scanProjectProblems,
+                                        onOpenProblemLocation = { relPath, ln -> viewModel.openFileAtLine(relPath, ln) },
+                                        runConfigs = uiState.runConfigs,
+                                        selectedRunConfig = uiState.selectedRunConfig,
+                                        runOutputLines = uiState.runOutputLines,
+                                        isRunActive = uiState.isRunActive,
+                                        runExitCode = uiState.runExitCode,
+                                        runDurationMs = uiState.runDurationMs,
+                                        onOpenRunConfigDialog = { showRunConfigDialog = true },
+                                        onRunSelectedConfig = { launchSelectedRunConfig() },
+                                        onStopActiveRun = viewModel::stopActiveRun,
+                                        onClearRunOutput = viewModel::clearRunOutput,
+                                        onCopyRunOutput = { txt -> copyToClipboard("run log", txt) },
+                                        terminalSnapshot = uiState.ideTerminalSnapshot,
+                                        terminalCommandInput = uiState.ideTerminalCommandInput,
+                                        terminalStdinInput = uiState.ideTerminalStdinInput,
+                                        onTerminalCommandInputChange = viewModel::updateIdeTerminalCommandInput,
+                                        onTerminalStdinInputChange = viewModel::updateIdeTerminalStdinInput,
+                                        onRunTerminalCommand = viewModel::runIdeTerminalCommand,
+                                        onSendTerminalStdin = viewModel::sendIdeTerminalStdin,
+                                        onStopTerminalCommand = viewModel::stopIdeTerminalCommand,
+                                        onSendTerminalCtrlC = viewModel::sendIdeTerminalCtrlC,
+                                        onTerminalHistoryUp = { viewModel.navigateIdeTerminalHistory(up = true) },
+                                        onTerminalHistoryDown = { viewModel.navigateIdeTerminalHistory(up = false) },
+                                        onClearTerminalOutput = viewModel::clearIdeTerminalOutput,
+                                        onGitCommitMessageChange = viewModel::updateGitCommitMessageDraft,
+                                        onRefreshGit = viewModel::refreshGitAndSyncStatus,
+                                        onViewGitDiff = viewModel::openGitDiff,
+                                        onStageAndCommitLocalGit = viewModel::stageAndCommitLocalGit,
+                                        onPushGitHubSync = viewModel::pushGitHubSyncChanges,
+                                        onOpenGitHub = onOpenGitHub
                                     )
                                 }
                             }
@@ -933,7 +1006,7 @@ fun IdeWorkspaceScreen(
                             isProjectOpen = drawerState.isOpen,
                             isFindOpen = findInFilesReplaceMode != null,
                             activeBottomTab = activeBottomTab,
-                            problemsCount = 0,
+                            problemsCount = activeProblemsBadgeCount,
                             gitChangesCount = uiState.gitStatuses.size,
                             onProjectClick = {
                                 coroutineScope.launch {
@@ -957,7 +1030,7 @@ fun IdeWorkspaceScreen(
                         indentLabel = if (uiState.editorInsertSpaces) "${uiState.editorTabSize} spaces" else "Tabs",
                         isReadOnly = activeTab?.isReadOnlyLocked == true,
                         isModified = activeTab?.isModified == true,
-                        errorCount = 0,
+                        errorCount = activeErrorsCount,
                         onLineColumnClick = {
                             if (activeTab != null) dispatchEditorCommand(EditorMenuCommand.GO_TO_LINE)
                         },
@@ -1207,15 +1280,38 @@ fun IdeWorkspaceScreen(
 
     searchEverywhereScope?.let { initialScope ->
         val openSymbols = remember(uiState.openTabs) { viewModel.openTabsOutlineSymbols() }
-        val quickActions = remember(activeTab, uiState.showHiddenFiles, uiState.editorWordWrap) {
+        val quickActions = remember(activeTab, uiState.showHiddenFiles, uiState.editorWordWrap, runConfigLabel, uiState.isRunActive) {
             buildList {
+                add(SearchEverywhereAction("run_selected", "Run '$runConfigLabel'", "Execute active run configuration") {
+                    launchSelectedRunConfig()
+                })
+                add(SearchEverywhereAction("run_configs", "Edit Run Configurations", "Select or configure run targets") {
+                    showRunConfigDialog = true
+                })
                 add(SearchEverywhereAction("find_files", "Find in files", "Search text across the project") {
                     findInFilesReplaceMode = false
                 })
                 add(SearchEverywhereAction("replace_files", "Replace in files", "Bulk find and replace across project") {
                     findInFilesReplaceMode = true
                 })
+                add(SearchEverywhereAction("open_terminal", "Open Terminal", "Toggle built-in IDE terminal") {
+                    toggleBottomTab(IdeBottomToolTab.TERMINAL)
+                })
+                add(SearchEverywhereAction("open_problems", "Show Problems", "Inspect errors and warnings across project") {
+                    toggleBottomTab(IdeBottomToolTab.PROBLEMS)
+                })
+                add(SearchEverywhereAction("open_git", "Open Git Panel", "Inspect modified files and sync with GitHub") {
+                    toggleBottomTab(IdeBottomToolTab.GIT)
+                })
                 if (activeTab != null) {
+                    if (activeTab.isModified && !activeTab.isReadOnlyLocked) {
+                        add(SearchEverywhereAction("save_file", "Save ${activeTab.fileNode.name}", "Write unsaved edits to disk") {
+                            viewModel.saveOpenFile(closeAfterSave = false)
+                        })
+                    }
+                    add(SearchEverywhereAction("goto_line", "Go to line", "Jump to a line in ${activeTab.fileNode.name}") {
+                        dispatchEditorCommand(EditorMenuCommand.GO_TO_LINE)
+                    })
                     add(SearchEverywhereAction("structure", "Code structure", "Jump to symbols in ${activeTab.fileNode.name}") {
                         showOutlineSheet = true
                     })
@@ -1314,41 +1410,28 @@ fun IdeWorkspaceScreen(
     }
 
     if (showRunConfigDialog) {
-        AlertDialog(
-            onDismissRequest = { showRunConfigDialog = false },
-            shape = RoundedCornerShape(IdeDimensions.SheetCorner),
-            containerColor = ide.popupBg,
-            title = { Text("Run configuration", color = ide.text) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Detected profile: $runConfigLabel",
-                        style = IdeTypography.tabs.copy(fontWeight = FontWeight.SemiBold),
-                        color = ide.text
-                    )
-                    Text(
-                        text = "Full run configurations (.aton/aton.json), live console logs, and Termux bridge execution are wired in Phase 4.",
-                        style = IdeTypography.tabs.copy(fontSize = 12.sp),
-                        color = ide.muted
-                    )
-                }
+        RunConfigurationsDialog(
+            configs = uiState.runConfigs,
+            selectedConfigId = uiState.selectedRunConfig?.id,
+            onSelectConfig = viewModel::selectRunConfig,
+            onRunSelected = { launchSelectedRunConfig() },
+            onAddCustomConfig = { name, cmd, workDir, target ->
+                viewModel.addCustomRunConfig(
+                    name = name,
+                    command = cmd,
+                    workingDirRelPath = workDir,
+                    targetType = target
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { showRunConfigDialog = false }) {
-                    Text("Close", color = ide.muted)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showRunConfigDialog = false
-                        activeBottomTab = IdeBottomToolTab.RUN
-                    },
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Open Run panel")
-                }
-            }
+            onDeleteCustomConfig = viewModel::deleteCustomRunConfig,
+            onDismiss = { showRunConfigDialog = false }
+        )
+    }
+
+    uiState.pendingTerminalApproval?.let { req ->
+        IdeTerminalApprovalDialog(
+            request = req,
+            onDecision = viewModel::resolveTerminalApproval
         )
     }
 }
@@ -1359,7 +1442,9 @@ private fun IdeTabletToolRail(
     isFindOpen: Boolean,
     isStructureOpen: Boolean,
     activeBottomTab: IdeBottomToolTab?,
+    problemsCount: Int,
     gitChangesCount: Int,
+    isRunActive: Boolean,
     onToggleProject: () -> Unit,
     onOpenFind: () -> Unit,
     onToggleStructure: () -> Unit,
@@ -1401,6 +1486,8 @@ private fun IdeTabletToolRail(
             icon = Icons.Rounded.AccountTree,
             label = if (gitChangesCount > 0) "Git ($gitChangesCount)" else "Git",
             selected = activeBottomTab == IdeBottomToolTab.GIT,
+            badgeCount = gitChangesCount,
+            badgeColor = ide.gitModified,
             onClick = { onToggleBottomTab(IdeBottomToolTab.GIT) },
             testTag = "rail_git_button"
         )
@@ -1416,13 +1503,17 @@ private fun IdeTabletToolRail(
             icon = Icons.Rounded.PlayArrow,
             label = "Run",
             selected = activeBottomTab == IdeBottomToolTab.RUN,
+            showActiveDot = isRunActive,
+            activeDotColor = ide.ok,
             onClick = { onToggleBottomTab(IdeBottomToolTab.RUN) },
             testTag = "rail_run_button"
         )
         IdeRailButton(
             icon = Icons.Rounded.ErrorOutline,
-            label = "Problems",
+            label = if (problemsCount > 0) "Problems ($problemsCount)" else "Problems",
             selected = activeBottomTab == IdeBottomToolTab.PROBLEMS,
+            badgeCount = problemsCount,
+            badgeColor = ide.error,
             onClick = { onToggleBottomTab(IdeBottomToolTab.PROBLEMS) },
             testTag = "rail_problems_button"
         )
@@ -1447,6 +1538,10 @@ private fun IdeRailButton(
     icon: ImageVector,
     label: String,
     selected: Boolean,
+    badgeCount: Int = 0,
+    badgeColor: Color = Color.Unspecified,
+    showActiveDot: Boolean = false,
+    activeDotColor: Color = Color.Unspecified,
     onClick: () -> Unit,
     testTag: String
 ) {
@@ -1467,6 +1562,34 @@ private fun IdeRailButton(
                 tint = if (selected) ide.accentTextLight else ide.muted,
                 modifier = Modifier.size(19.dp)
             )
+            if (badgeCount > 0) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-5).dp, y = 5.dp)
+                        .clip(CircleShape)
+                        .background(badgeColor)
+                        .padding(horizontal = 4.dp, vertical = 0.5.dp)
+                ) {
+                    Text(
+                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                        fontSize = 8.sp,
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            } else if (showActiveDot) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-7).dp, y = 7.dp)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(activeDotColor)
+                )
+            }
         }
     }
 }
@@ -1490,12 +1613,22 @@ private fun IdeTabletStructurePane(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "Structure",
-                style = IdeTypography.toolbarTitle.copy(fontSize = 13.sp),
-                color = ide.text,
-                maxLines = 1
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (fileName != null) {
+                    FileTypeIcon(name = fileName, size = 15.dp)
+                }
+                Text(
+                    text = "Structure",
+                    style = IdeTypography.toolbarTitle.copy(fontSize = 13.sp),
+                    color = ide.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             IconButton(
                 onClick = onClosePane,
                 modifier = Modifier.minimumInteractiveComponentSize()

@@ -477,6 +477,9 @@ fun AtonNavHost(
                             onOpenInTermux = { workDir ->
                                 openInTermux(command = null, workingDirectory = workDir)
                             },
+                            onOpenTermuxCommand = { cmd, workDir ->
+                                openInTermux(command = cmd, workingDirectory = workDir)
+                            },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
                             },

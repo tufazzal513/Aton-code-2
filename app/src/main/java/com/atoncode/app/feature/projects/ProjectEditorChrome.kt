@@ -1,5 +1,6 @@
 package com.atoncode.app.feature.projects
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +109,7 @@ fun EditorTabRow(
                     Box {
                         Column(
                             modifier = Modifier
+                                .width(IntrinsicSize.Max)
                                 .height(IdeDimensions.EditorTabRowHeight)
                                 .background(if (isActive) ide.editorBg else ide.panelBg)
                                 .combinedClickable(
@@ -172,11 +177,9 @@ fun EditorTabRow(
                             }
                             Box(
                                 modifier = Modifier
-                                    .width(110.dp)
+                                    .fillMaxWidth()
                                     .height(2.dp)
-                                    .background(
-                                        if (isActive) ide.accent else androidx.compose.ui.graphics.Color.Transparent
-                                    )
+                                    .background(if (isActive) ide.accent else Color.Transparent)
                             )
                         }
 
@@ -253,39 +256,49 @@ fun ExternalChangeBanner(
 ) {
     when {
         tab.hasExternalConflict -> {
+            val ide = IdeColors.current()
             Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
+                color = ide.error.copy(alpha = 0.14f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column {
                     Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "File modified on disk while you have unsaved edits.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = ide.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "File modified on disk while you have unsaved edits.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ide.text
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TextButton(onClick = onShowDiff) {
+                                Text("Diff", color = ide.accentTextLight)
+                            }
+                            TextButton(onClick = onReloadFromDisk) {
+                                Text("Reload", color = ide.error)
+                            }
+                            TextButton(onClick = onKeepMine) {
+                                Text("Keep mine", color = ide.text)
+                            }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TextButton(onClick = onShowDiff) { Text("Diff") }
-                        TextButton(onClick = onReloadFromDisk) { Text("Reload") }
-                        TextButton(onClick = onKeepMine) { Text("Keep mine") }
-                    }
+                    HorizontalDivider(color = ide.border)
                 }
             }
         }
@@ -366,39 +379,53 @@ fun LargeFileChunkBanner(
     val canPrev = start > 1
     val canNext = if (rr.totalLineCount > 0) end < rr.totalLineCount else (end - start + 1) >= 500
 
+    val ide = IdeColors.current()
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        color = ide.panelBg,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Read-only (${ProjectFileManager.formatFileSize(tab.fileNode.sizeBytes)}) · Lines $start–$end $totalLabel",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f)
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { onLoadChunkStartLine((start - 500).coerceAtLeast(1)) },
-                    enabled = canPrev,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous 500 lines")
-                }
-                IconButton(
-                    onClick = { onLoadChunkStartLine(end + 1) },
-                    enabled = canNext,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next 500 lines")
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Read-only (${ProjectFileManager.formatFileSize(tab.fileNode.sizeBytes)}) · Lines $start–$end $totalLabel",
+                    style = IdeTypography.tabs.copy(fontSize = androidx.compose.ui.unit.TextUnit.Unspecified).let {
+                        MaterialTheme.typography.labelSmall
+                    },
+                    color = ide.text,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onLoadChunkStartLine((start - 500).coerceAtLeast(1)) },
+                        enabled = canPrev,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            contentDescription = "Previous 500 lines",
+                            tint = if (canPrev) ide.text else ide.muted.copy(alpha = 0.45f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onLoadChunkStartLine(end + 1) },
+                        enabled = canNext,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = "Next 500 lines",
+                            tint = if (canNext) ide.text else ide.muted.copy(alpha = 0.45f)
+                        )
+                    }
                 }
             }
+            HorizontalDivider(color = ide.border)
         }
     }
 }
@@ -411,54 +438,69 @@ fun LargeFileDecisionCard(
     onOpenWithOtherApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ide = IdeColors.current()
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(ide.editorBg)
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Surface(
+            shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+            color = ide.panelBg,
+            border = BorderStroke(1.dp, ide.border),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(
-                Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp)
-            )
-            Text(
-                text = if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) {
-                    "File exceeds 10 MB"
-                } else {
-                    "Large file (${ProjectFileManager.formatFileSize(node.sizeBytes)})"
-                },
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-            )
-            Text(
-                text = if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) {
-                    "${node.name} is ${ProjectFileManager.formatFileSize(node.sizeBytes)}. Open the first 500 lines in read-only mode to inspect it safely."
-                } else {
-                    "${node.name} is over 1 MB and opens in chunked read-only mode (500 lines per page)."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onLoadFirst500Lines,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) "Open first 500 lines (read-only)"
-                        else "Load 500-line chunk"
-                    )
-                }
-                TextButton(onClick = onOpenWithOtherApp) {
-                    Text("Open external")
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = ide.warning,
+                    modifier = Modifier.size(40.dp)
+                )
+                Text(
+                    text = if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) {
+                        "File exceeds 10 MB"
+                    } else {
+                        "Large file (${ProjectFileManager.formatFileSize(node.sizeBytes)})"
+                    },
+                    style = IdeTypography.toolbarTitle,
+                    color = ide.text
+                )
+                Text(
+                    text = if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) {
+                        "${node.name} is ${ProjectFileManager.formatFileSize(node.sizeBytes)}. Open the first 500 lines in read-only mode to inspect it safely."
+                    } else {
+                        "${node.name} is over 1 MB and opens in chunked read-only mode (500 lines per page)."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ide.muted
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onLoadFirst500Lines,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ide.accent,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) "Open first 500 lines (read-only)"
+                            else "Load 500-line chunk"
+                        )
+                    }
+                    TextButton(onClick = onOpenWithOtherApp) {
+                        Text("Open external", color = ide.accentTextLight)
+                    }
                 }
             }
         }

@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.SpaceBar
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -102,12 +103,18 @@ import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.files.GitFileStatus
+import com.atoncode.app.core.files.IdeRunConfig
+import com.atoncode.app.core.files.IdeRunLogLine
+import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
+import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.domain.model.FileSortOrder
+import com.atoncode.app.feature.editor.CodeDiagnostic
+import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorTabState
 
 enum class IdeBottomToolTab(val label: String) {
@@ -131,12 +138,14 @@ fun IdeTopToolbar(
     showWhitespace: Boolean,
     showLineNumbers: Boolean,
     runConfigLabel: String,
+    isRunActive: Boolean = false,
     onMenuClick: () -> Unit,
     onSwitchProject: (String) -> Unit,
     onBackToProjects: () -> Unit,
     onOpenProjectInfo: () -> Unit,
     onOpenProjectSessions: () -> Unit,
     onRunClick: () -> Unit,
+    onStopRunClick: () -> Unit = {},
     onRunConfigChipClick: () -> Unit,
     onSearchEverywhere: () -> Unit,
     onSaveActiveTab: () -> Unit,
@@ -374,14 +383,14 @@ fun IdeTopToolbar(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onRunClick)
+                                .clickable(onClick = if (isRunActive) onStopRunClick else onRunClick)
                                 .padding(2.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Run configuration",
-                                tint = ide.ok,
+                                imageVector = if (isRunActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isRunActive) "Stop active run" else "Run configuration",
+                                tint = if (isRunActive) ide.error else ide.ok,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1074,19 +1083,64 @@ fun IdeBottomToolPanel(
     projectName: String,
     projectPath: String,
     gitBranch: String?,
+    isGitRepo: Boolean,
+    hasPosixGitBinary: Boolean,
     gitStatuses: Map<String, GitFileStatus>,
+    gitHubSyncStatus: GitHubWorkspaceSyncStatus?,
+    gitCommitMessageDraft: String,
+    isGitActionBusy: Boolean,
     sessions: List<SessionEntity>,
     activeTabPath: String?,
     onStartNewSession: () -> Unit,
     onOpenSession: (String) -> Unit,
     onAskAtonAboutProjectOrFile: () -> Unit,
+    onAskAtonAboutPath: (String) -> Unit,
     onOpenFile: (String) -> Unit,
     onOpenInTermux: () -> Unit,
+    activeDiagnostics: List<CodeDiagnostic> = emptyList(),
+    projectDiagnostics: List<ProjectDiagnosticItem> = emptyList(),
+    projectDiagnosticsScannedFiles: Int = 0,
+    projectDiagnosticsScanning: Boolean = false,
+    onRefreshProblems: () -> Unit = {},
+    onOpenProblemLocation: (String, Int) -> Unit = { path, _ -> onOpenFile(path) },
+    runConfigs: List<IdeRunConfig> = emptyList(),
+    selectedRunConfig: IdeRunConfig? = null,
+    runOutputLines: List<IdeRunLogLine> = emptyList(),
+    isRunActive: Boolean = false,
+    runExitCode: Int? = null,
+    runDurationMs: Long? = null,
+    onOpenRunConfigDialog: () -> Unit = {},
+    onRunSelectedConfig: () -> Unit = {},
+    onStopActiveRun: () -> Unit = {},
+    onClearRunOutput: () -> Unit = {},
+    onCopyRunOutput: (String) -> Unit = {},
+    terminalSnapshot: TerminalSessionSnapshot? = null,
+    terminalCommandInput: String = "",
+    terminalStdinInput: String = "",
+    onTerminalCommandInputChange: (String) -> Unit = {},
+    onTerminalStdinInputChange: (String) -> Unit = {},
+    onRunTerminalCommand: (String?) -> Unit = {},
+    onSendTerminalStdin: () -> Unit = {},
+    onStopTerminalCommand: () -> Unit = {},
+    onSendTerminalCtrlC: () -> Unit = {},
+    onTerminalHistoryUp: () -> Unit = {},
+    onTerminalHistoryDown: () -> Unit = {},
+    onClearTerminalOutput: () -> Unit = {},
+    onGitCommitMessageChange: (String) -> Unit = {},
+    onRefreshGit: () -> Unit = {},
+    onViewGitDiff: (String) -> Unit = {},
+    onStageAndCommitLocalGit: (String) -> Unit = {},
+    onPushGitHubSync: (String) -> Unit = {},
+    onOpenGitHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ide = IdeColors.current()
     val density = LocalDensity.current
     val clampedHeight = panelHeightDp.coerceIn(minHeightDp, maxHeightDp.coerceAtLeast(minHeightDp))
+    val combinedProblemsCount = remember(activeTabPath, activeDiagnostics, projectDiagnostics) {
+        if (activeTabPath == null) projectDiagnostics.size
+        else projectDiagnostics.count { it.relativePath != activeTabPath } + activeDiagnostics.size
+    }
 
     Surface(
         color = ide.panelBg,
@@ -1150,6 +1204,8 @@ fun IdeBottomToolPanel(
                         ) {
                             Text(
                                 text = when (tab) {
+                                    IdeBottomToolTab.RUN -> if (isRunActive) "Run •" else "Run"
+                                    IdeBottomToolTab.PROBLEMS -> if (combinedProblemsCount > 0) "Problems ($combinedProblemsCount)" else "Problems"
                                     IdeBottomToolTab.GIT -> if (gitStatuses.isNotEmpty()) "Git (${gitStatuses.size})" else "Git"
                                     IdeBottomToolTab.ATON -> if (sessions.isNotEmpty()) "ATON (${sessions.size})" else "ATON"
                                     else -> tab.label
@@ -1222,86 +1278,67 @@ fun IdeBottomToolPanel(
                     IdeBottomToolTab.GIT -> {
                         GitToolWindowContent(
                             gitBranch = gitBranch,
+                            isGitRepo = isGitRepo,
+                            hasPosixGitBinary = hasPosixGitBinary,
                             gitStatuses = gitStatuses,
-                            onOpenFile = onOpenFile
+                            gitHubSyncStatus = gitHubSyncStatus,
+                            commitMessageDraft = gitCommitMessageDraft,
+                            isBusy = isGitActionBusy,
+                            onCommitMessageChange = onGitCommitMessageChange,
+                            onRefreshGit = onRefreshGit,
+                            onOpenFile = onOpenFile,
+                            onViewDiff = onViewGitDiff,
+                            onAskAtonAboutFile = onAskAtonAboutPath,
+                            onStageAndCommitLocal = onStageAndCommitLocalGit,
+                            onPushGitHubSync = onPushGitHubSync,
+                            onOpenGitHub = onOpenGitHub,
+                            onOpenInTermux = onOpenInTermux
                         )
                     }
                     IdeBottomToolTab.TERMINAL -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Working directory: $projectPath",
-                                style = AtonMonoTypography.small,
-                                color = ide.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Button(
-                                onClick = onOpenInTermux,
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ide.accent,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier.testTag("terminal_open_termux_button")
-                            ) {
-                                Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Open in Termux here")
-                            }
-                            Text(
-                                text = "Live embedded console output and shell bridge commands are wired in Phase 4.",
-                                style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
-                                color = ide.muted
-                            )
-                        }
+                        TerminalToolWindowContent(
+                            projectPath = projectPath,
+                            snapshot = terminalSnapshot,
+                            commandInput = terminalCommandInput,
+                            stdinInput = terminalStdinInput,
+                            onCommandInputChange = onTerminalCommandInputChange,
+                            onStdinInputChange = onTerminalStdinInputChange,
+                            onRunCommand = onRunTerminalCommand,
+                            onSendStdin = onSendTerminalStdin,
+                            onStopCommand = onStopTerminalCommand,
+                            onSendCtrlC = onSendTerminalCtrlC,
+                            onHistoryUp = onTerminalHistoryUp,
+                            onHistoryDown = onTerminalHistoryDown,
+                            onClearOutput = onClearTerminalOutput,
+                            onOpenInTermux = onOpenInTermux
+                        )
                     }
                     IdeBottomToolTab.RUN -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Run Configuration · $projectName",
-                                style = IdeTypography.tabs.copy(fontWeight = FontWeight.SemiBold),
-                                color = ide.text
-                            )
-                            Text(
-                                text = "Automatic project runner and streaming console logs are wired in Phase 4. Use Termux to run commands right now.",
-                                style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
-                                color = ide.muted
-                            )
-                            TextButton(onClick = onOpenInTermux) {
-                                Icon(Icons.Rounded.Terminal, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Launch in Termux", color = ide.accentTextLight)
-                            }
-                        }
+                        RunToolWindowContent(
+                            projectName = projectName,
+                            runConfigs = runConfigs,
+                            selectedRunConfig = selectedRunConfig,
+                            runOutputLines = runOutputLines,
+                            isRunActive = isRunActive,
+                            runExitCode = runExitCode,
+                            runDurationMs = runDurationMs,
+                            onOpenConfigDialog = onOpenRunConfigDialog,
+                            onRunSelected = onRunSelectedConfig,
+                            onStopRun = onStopActiveRun,
+                            onClearOutput = onClearRunOutput,
+                            onCopyOutput = onCopyRunOutput
+                        )
                     }
                     IdeBottomToolTab.PROBLEMS -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "0 problems found",
-                                style = IdeTypography.tabs.copy(fontWeight = FontWeight.SemiBold),
-                                color = ide.ok
-                            )
-                            Text(
-                                text = "Live syntax diagnostics, bracket balance checks, and TODO indexing appear here in Phase 4.",
-                                style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
-                                color = ide.muted
-                            )
-                        }
+                        ProblemsToolWindowContent(
+                            activeTabPath = activeTabPath,
+                            activeDiagnostics = activeDiagnostics,
+                            projectDiagnostics = projectDiagnostics,
+                            scannedFileCount = projectDiagnosticsScannedFiles,
+                            isScanning = projectDiagnosticsScanning,
+                            onRefreshScan = onRefreshProblems,
+                            onOpenProblemLocation = onOpenProblemLocation
+                        )
                     }
                 }
             }
@@ -1424,77 +1461,6 @@ private fun AtonToolWindowContent(
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GitToolWindowContent(
-    gitBranch: String?,
-    gitStatuses: Map<String, GitFileStatus>,
-    onOpenFile: (String) -> Unit
-) {
-    val ide = IdeColors.current()
-    val entries = remember(gitStatuses) { gitStatuses.entries.sortedBy { it.key } }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(14.dp))
-            Text(
-                text = if (!gitBranch.isNullOrBlank()) "Branch: $gitBranch · ${entries.size} change(s)" else "No local .git repository",
-                style = IdeTypography.tabs.copy(fontWeight = FontWeight.Medium),
-                color = ide.text
-            )
-        }
-        if (entries.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Working tree clean.",
-                    style = IdeTypography.tabs.copy(fontSize = 12.sp),
-                    color = ide.muted
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(entries, key = { it.key }) { (path, status) ->
-                    val statusLetter = if (status == GitFileStatus.NEW) "A" else "M"
-                    val statusColor = if (status == GitFileStatus.NEW) ide.gitAdded else ide.gitModified
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onOpenFile(path) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FileTypeIcon(name = path.substringAfterLast('/'), size = 16.dp)
-                        Text(
-                            text = path,
-                            style = AtonMonoTypography.small,
-                            color = ide.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = statusLetter,
-                            style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Bold),
-                            color = statusColor
-                        )
                     }
                 }
             }

@@ -1,6 +1,7 @@
 package com.atoncode.app.feature.editor
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -8,14 +9,17 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,12 +35,10 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.WrapText
 import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FindReplace
@@ -59,13 +61,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,14 +92,17 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.files.GitFileStatus
@@ -108,6 +112,8 @@ import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileReadResult
@@ -318,11 +324,14 @@ fun CodeEditorPane(
     showBottomStatusBar: Boolean = true,
     applyWindowInsets: Boolean = true,
     onCursorMetricsChange: (line: Int, col: Int, selectionLength: Int) -> Unit = { _, _, _ -> },
+    onDiagnosticsChange: (List<CodeDiagnostic>) -> Unit = {},
+    onOpenProblems: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val atonColors = LocalAtonColors.current
     val ideColors = IdeColors.forDarkMode(atonColors.isDark)
     val clipboard = LocalClipboardManager.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val language = remember(extension) { CodeLanguage.fromExtension(extension) }
     val palette = remember(atonColors.isDark) { SyntaxThemePalette.forDarkMode(atonColors.isDark) }
@@ -355,6 +364,70 @@ fun CodeEditorPane(
     var showGoToLineDialog by remember { mutableStateOf(false) }
     var showTextOpsMenu by remember { mutableStateOf(false) }
 
+    var collapsedStartLines by remember(fileKey) { mutableStateOf<Set<Int>>(emptySet()) }
+    var autocompleteDismissed by remember(fileKey) { mutableStateOf(false) }
+    var autocompleteSelectedIdx by remember(fileKey) { mutableIntStateOf(0) }
+    var lastEditedCursorForAutocomplete by remember(fileKey) { mutableIntStateOf(-1) }
+
+    val lineStarts = remember(textFieldValue.text) {
+        val text = textFieldValue.text
+        val starts = ArrayList<Int>(64)
+        starts.add(0)
+        for (i in text.indices) {
+            if (text[i] == '\n') starts.add(i + 1)
+        }
+        starts
+    }
+
+    val foldRegions = remember(textFieldValue.text, language) {
+        CodeFoldingEngine.detectFoldRegions(textFieldValue.text, language)
+    }
+    val foldRegionsByStartLine = remember(foldRegions) {
+        foldRegions.associateBy { it.startLine }
+    }
+    val collapsedFolds = remember(foldRegions, collapsedStartLines) {
+        CodeFoldingEngine.resolveCollapsedSpans(foldRegions, collapsedStartLines)
+    }
+    val validCollapsedFolds = remember(textFieldValue.text, collapsedFolds) {
+        val len = textFieldValue.text.length
+        collapsedFolds.filter { it.startOffset in 0..len && it.endOffset in (it.startOffset + 1)..len }
+    }
+    val hiddenLines = remember(validCollapsedFolds) {
+        CodeFoldingEngine.hiddenLineIndices(validCollapsedFolds)
+    }
+    val foldOffsetMapping = remember(textFieldValue.text.length, validCollapsedFolds) {
+        if (validCollapsedFolds.isEmpty()) {
+            OffsetMapping.Identity
+        } else {
+            val removed = validCollapsedFolds.sumOf { it.endOffset - it.startOffset }
+            val added = validCollapsedFolds.size * CodeFoldingEngine.FOLD_PLACEHOLDER.length
+            val transLen = (textFieldValue.text.length - removed + added).coerceAtLeast(0)
+            FoldOffsetMapping(
+                rawLength = textFieldValue.text.length,
+                transLength = transLen,
+                spans = validCollapsedFolds,
+                placeholderLength = CodeFoldingEngine.FOLD_PLACEHOLDER.length
+            )
+        }
+    }
+
+    val diagnostics = remember(textFieldValue.text, language) {
+        CodeDiagnosticsAnalyzer.analyze(textFieldValue.text, language)
+    }
+    LaunchedEffect(fileKey, diagnostics) {
+        onDiagnosticsChange(diagnostics)
+    }
+    val diagnosticsByLine = remember(diagnostics) {
+        val map = HashMap<Int, DiagnosticSeverity>()
+        for (diag in diagnostics) {
+            val prev = map[diag.lineNumber]
+            if (prev == null || diag.severity.ordinal < prev.ordinal) {
+                map[diag.lineNumber] = diag.severity
+            }
+        }
+        map
+    }
+
     val findResult = remember(
         textFieldValue.text,
         searchQuery,
@@ -376,6 +449,13 @@ fun CodeEditorPane(
     }
     val matches = findResult.matches
     val safeMatchIdx = if (matches.isEmpty()) -1 else activeMatchIdx.coerceIn(0, matches.lastIndex)
+    val searchMatchLines = remember(matches, lineStarts) {
+        if (matches.isEmpty() || lineStarts.isEmpty()) emptyList()
+        else {
+            val lineArr = lineStarts.toIntArray()
+            matches.take(120).map { CodeFoldingEngine.lineOfOffset(lineArr, it.first) + 1 }.distinct()
+        }
+    }
 
     val matchedBrackets = remember(textFieldValue.text, textFieldValue.selection.start) {
         EditorTextTransforms.findMatchingBracketIndices(textFieldValue.text, textFieldValue.selection.start)
@@ -388,7 +468,8 @@ fun CodeEditorPane(
         safeMatchIdx,
         showWhitespace,
         matches,
-        matchedBrackets
+        matchedBrackets,
+        validCollapsedFolds
     ) {
         SyntaxVisualTransformation(
             language = language,
@@ -397,37 +478,104 @@ fun CodeEditorPane(
             activeMatchIndex = safeMatchIdx,
             showWhitespace = showWhitespace,
             searchMatchesOverride = if (searchQuery.isNotEmpty()) matches else null,
-            matchedBrackets = matchedBrackets
+            matchedBrackets = matchedBrackets,
+            collapsedFolds = validCollapsedFolds
         )
     }
 
     val vScroll = rememberScrollState(initial = initialScrollOffset.coerceAtLeast(0))
     val hScroll = rememberScrollState()
 
+    fun unfoldLineIfHidden(line1Based: Int) {
+        val targetLine0 = line1Based - 1
+        if (targetLine0 in hiddenLines) {
+            val containing = validCollapsedFolds.filter { targetLine0 in (it.startLine + 1)..it.endLine }
+            if (containing.isNotEmpty()) {
+                collapsedStartLines = collapsedStartLines - containing.map { it.startLine }.toSet()
+            }
+        }
+    }
+
     fun scrollToOffset(offset: Int) {
         val layout = textLayoutResult ?: return
-        val clamped = offset.coerceIn(0, layout.layoutInput.text.length)
-        val visLine = layout.getLineForOffset(clamped)
+        val maxTrans = layout.layoutInput.text.length
+        val transOffset = foldOffsetMapping.originalToTransformed(offset).coerceIn(0, maxTrans)
+        val visLine = layout.getLineForOffset(transOffset)
         val topPx = layout.getLineTop(visLine).toInt().coerceAtLeast(0)
         scope.launch {
             vScroll.animateScrollTo((topPx - 80).coerceAtLeast(0))
         }
     }
 
-    fun applyTransformedEdit(updated: String, nextRange: TextRange) {
+    fun jumpToLine(line1Based: Int) {
+        unfoldLineIfHidden(line1Based)
+        val offset = EditorTextTransforms.offsetForLine(textFieldValue.text, line1Based)
+        textFieldValue = textFieldValue.copy(selection = TextRange(offset))
+        scrollToOffset(offset)
+    }
+
+    fun applyTransformedEdit(updated: String, nextRange: TextRange, triggerAutocomplete: Boolean = false) {
         val finalVal = TextFieldValue(updated, nextRange)
         historyManager.recordEdit(finalVal.text, finalVal.selection)
         textFieldValue = finalVal
+        if (triggerAutocomplete && finalVal.selection.collapsed) {
+            autocompleteDismissed = false
+            autocompleteSelectedIdx = 0
+            lastEditedCursorForAutocomplete = finalVal.selection.start
+        } else {
+            lastEditedCursorForAutocomplete = -1
+        }
         onContentChange(finalVal.text)
+    }
+
+    val completionContext = remember(
+        textFieldValue.text,
+        textFieldValue.selection,
+        lastEditedCursorForAutocomplete,
+        autocompleteDismissed,
+        isReadOnly,
+        isMarkdownPreview,
+        language
+    ) {
+        if (autocompleteDismissed || isReadOnly || isMarkdownPreview ||
+            !textFieldValue.selection.collapsed ||
+            textFieldValue.selection.start != lastEditedCursorForAutocomplete
+        ) {
+            null
+        } else {
+            CodeCompletionEngine.suggest(
+                text = textFieldValue.text,
+                cursorIndex = textFieldValue.selection.start,
+                language = language
+            )
+        }
+    }
+
+    fun applyCompletion(item: CompletionItem) {
+        val ctx = completionContext ?: return
+        val before = textFieldValue.text.substring(0, ctx.replaceStart)
+        val after = textFieldValue.text.substring(ctx.replaceEnd)
+        val backOffset = when {
+            item.cursorBackOffset > 0 -> item.cursorBackOffset
+            item.insertText.endsWith("\"\"") -> 1
+            else -> 0
+        }
+        val updated = before + item.insertText + after
+        val nextCursor = (ctx.replaceStart + item.insertText.length - backOffset).coerceIn(0, updated.length)
+        autocompleteDismissed = true
+        applyTransformedEdit(updated, TextRange(nextCursor), triggerAutocomplete = false)
     }
 
     LaunchedEffect(requestedLineJump, textLayoutResult) {
         val req = requestedLineJump ?: return@LaunchedEffect
+        unfoldLineIfHidden(req.first)
         val targetOffset = EditorTextTransforms.offsetForLine(textFieldValue.text, req.first)
         textFieldValue = textFieldValue.copy(selection = TextRange(targetOffset))
         val layout = textLayoutResult
-        if (layout != null && layout.layoutInput.text.length == textFieldValue.text.length) {
-            val visLine = layout.getLineForOffset(targetOffset.coerceIn(0, layout.layoutInput.text.length))
+        val maxTrans = layout?.layoutInput?.text?.length ?: -1
+        if (layout != null && maxTrans >= 0) {
+            val transOffset = foldOffsetMapping.originalToTransformed(targetOffset).coerceIn(0, maxTrans)
+            val visLine = layout.getLineForOffset(transOffset)
             val topPx = layout.getLineTop(visLine).toInt().coerceAtLeast(0)
             vScroll.animateScrollTo((topPx - 80).coerceAtLeast(0))
             onLineJumpConsumed()
@@ -472,15 +620,6 @@ fun CodeEditorPane(
         onExternalCommandConsumed()
     }
 
-    val lineStarts = remember(textFieldValue.text) {
-        val text = textFieldValue.text
-        val starts = ArrayList<Int>(64)
-        starts.add(0)
-        for (i in text.indices) {
-            if (text[i] == '\n') starts.add(i + 1)
-        }
-        starts
-    }
     val (cursorLine, cursorCol) = remember(textFieldValue.text, textFieldValue.selection.start) {
         EditorTextTransforms.computeLineAndColumn(textFieldValue.text, textFieldValue.selection.start)
     }
@@ -696,98 +835,70 @@ fun CodeEditorPane(
         }
         }
 
-        // Selection Action Pill (Cut / Copy / Paste / Ask ATON / Explain / Fix / Refactor / More)
+        // IDE-styled Selection Action Bar
         if (!textFieldValue.selection.collapsed && !isMarkdownPreview) {
             val sel = textFieldValue.selection
             val selCode = textFieldValue.text.substring(sel.min, sel.max)
             val startLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, sel.min).first
             val endLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, sel.max).first
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (!isReadOnly) {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                clipboard.setText(AnnotatedString(selCode))
-                                val updated = textFieldValue.text.removeRange(sel.min, sel.max)
-                                applyTransformedEdit(updated, TextRange(sel.min))
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.ContentCut, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                            label = { Text("Cut", style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = { clipboard.setText(AnnotatedString(selCode)) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        label = { Text("Copy", style = MaterialTheme.typography.labelSmall) }
+            IdeEditorSelectionActionBar(
+                isReadOnly = isReadOnly,
+                startLine = startLn,
+                endLine = endLn,
+                hasAskAton = onAskAtonSelection != null,
+                onCut = {
+                    clipboard.setText(AnnotatedString(selCode))
+                    val updated = textFieldValue.text.removeRange(sel.min, sel.max)
+                    applyTransformedEdit(updated, TextRange(sel.min))
+                },
+                onCopy = { clipboard.setText(AnnotatedString(selCode)) },
+                onPaste = {
+                    val pasted = clipboard.getText()?.text ?: return@IdeEditorSelectionActionBar
+                    val updated = textFieldValue.text.substring(0, sel.min) +
+                        pasted + textFieldValue.text.substring(sel.max)
+                    applyTransformedEdit(updated, TextRange(sel.min + pasted.length))
+                },
+                onToggleComment = {
+                    val (u, r) = EditorTextTransforms.toggleLineComment(
+                        textFieldValue.text,
+                        sel.start,
+                        sel.end,
+                        extension
                     )
-                    if (!isReadOnly) {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                val pasted = clipboard.getText()?.text ?: return@FilterChip
-                                val updated = textFieldValue.text.substring(0, sel.min) +
-                                    pasted + textFieldValue.text.substring(sel.max)
-                                applyTransformedEdit(updated, TextRange(sel.min + pasted.length))
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                            label = { Text("Paste", style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                    if (onAskAtonSelection != null) {
-                        Icon(
-                            Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "L$startLn–$endLn:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        listOf(null to "Ask ATON", "Explain" to "Explain", "Fix" to "Fix", "Refactor" to "Refactor").forEach { (action, label) ->
-                            FilterChip(
-                                selected = false,
-                                onClick = { onAskAtonSelection(action, selCode, startLn, endLn) },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { showTextOpsMenu = true },
-                        modifier = Modifier.testTag("selection_more_actions")
-                    ) {
-                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "More editor actions")
-                    }
-                }
-            }
+                    applyTransformedEdit(u, r)
+                },
+                onDuplicateLine = {
+                    val (u, r) = EditorTextTransforms.duplicateLine(textFieldValue.text, sel.start, sel.end)
+                    applyTransformedEdit(u, r)
+                },
+                onAskAton = { action ->
+                    onAskAtonSelection?.invoke(action, selCode, startLn, endLn)
+                },
+                onMoreActions = { showTextOpsMenu = true }
+            )
         }
 
-        // Upgraded Find & Replace Panel
+        // IDE-styled Find & Replace Panel
         AnimatedVisibility(visible = showFindReplace) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = ideColors.panelBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val fieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = ideColors.text,
+                        unfocusedTextColor = ideColors.text,
+                        focusedContainerColor = ideColors.editorBg,
+                        unfocusedContainerColor = ideColors.editorBg,
+                        focusedBorderColor = ideColors.accent,
+                        unfocusedBorderColor = ideColors.border,
+                        cursorColor = ideColors.accent,
+                        focusedPlaceholderColor = ideColors.muted,
+                        unfocusedPlaceholderColor = ideColors.muted
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -798,18 +909,20 @@ fun CodeEditorPane(
                                 searchQuery = it
                                 activeMatchIdx = 0
                             },
-                            placeholder = { Text("Find in $fileName…") },
+                            placeholder = { Text("Find in $fileName…", style = IdeTypography.tabs) },
                             singleLine = true,
                             isError = findResult.error != null,
-                            shape = RoundedCornerShape(12.dp),
+                            textStyle = IdeTypography.tabs,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("editor_find_input")
                         )
                         Text(
                             text = if (matches.isEmpty()) "0" else "${safeMatchIdx + 1}/${matches.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = IdeTypography.statusBar,
+                            color = ideColors.muted,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                         IconButton(
@@ -818,6 +931,8 @@ fun CodeEditorPane(
                                     val nextIdx = (safeMatchIdx - 1 + matches.size) % matches.size
                                     activeMatchIdx = nextIdx
                                     val range = matches[nextIdx]
+                                    val ln = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, range.first).first
+                                    unfoldLineIfHidden(ln)
                                     textFieldValue = textFieldValue.copy(
                                         selection = TextRange(range.first, range.last + 1)
                                     )
@@ -826,7 +941,7 @@ fun CodeEditorPane(
                             },
                             enabled = matches.isNotEmpty()
                         ) {
-                            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous match")
+                            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous match", tint = ideColors.text)
                         }
                         IconButton(
                             onClick = {
@@ -834,6 +949,8 @@ fun CodeEditorPane(
                                     val nextIdx = (safeMatchIdx + 1) % matches.size
                                     activeMatchIdx = nextIdx
                                     val range = matches[nextIdx]
+                                    val ln = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, range.first).first
+                                    unfoldLineIfHidden(ln)
                                     textFieldValue = textFieldValue.copy(
                                         selection = TextRange(range.first, range.last + 1)
                                     )
@@ -842,7 +959,7 @@ fun CodeEditorPane(
                             },
                             enabled = matches.isNotEmpty()
                         ) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match")
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match", tint = ideColors.text)
                         }
                         if (!isReadOnly) {
                             IconButton(
@@ -852,7 +969,7 @@ fun CodeEditorPane(
                                 Icon(
                                     Icons.Rounded.FindReplace,
                                     contentDescription = if (showReplaceField) "Hide replace" else "Show replace",
-                                    tint = if (showReplaceField) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = if (showReplaceField) ideColors.accentTextLight else ideColors.muted
                                 )
                             }
                         }
@@ -860,7 +977,7 @@ fun CodeEditorPane(
                             onClick = { showFindReplace = false },
                             modifier = Modifier.testTag("editor_find_close_button")
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close find and replace")
+                            Icon(Icons.Rounded.Close, contentDescription = "Close find and replace", tint = ideColors.muted)
                         }
                     }
 
@@ -871,45 +988,47 @@ fun CodeEditorPane(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilterChip(
-                            selected = matchCase,
-                            onClick = { matchCase = !matchCase; activeMatchIdx = 0 },
-                            label = { Text("Aa", style = AtonMonoTypography.small) }
-                        )
-                        FilterChip(
-                            selected = wholeWord,
-                            onClick = { wholeWord = !wholeWord; activeMatchIdx = 0 },
-                            label = { Text("\\b", style = AtonMonoTypography.small) }
-                        )
-                        FilterChip(
-                            selected = isRegex,
-                            onClick = { isRegex = !isRegex; activeMatchIdx = 0 },
-                            label = { Text(".*", style = AtonMonoTypography.small) }
-                        )
+                        @Composable
+                        fun FindFlagPill(label: String, selected: Boolean, onClick: () -> Unit) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (selected) ideColors.selection else ideColors.keycapBg,
+                                border = BorderStroke(1.dp, if (selected) ideColors.accent else ideColors.border),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onClick)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = AtonMonoTypography.small,
+                                    color = if (selected) ideColors.accentTextLight else ideColors.text,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        FindFlagPill("Aa", matchCase) { matchCase = !matchCase; activeMatchIdx = 0 }
+                        FindFlagPill("\\b", wholeWord) { wholeWord = !wholeWord; activeMatchIdx = 0 }
+                        FindFlagPill(".*", isRegex) { isRegex = !isRegex; activeMatchIdx = 0 }
                         if (!textFieldValue.selection.collapsed || searchInSelection) {
-                            FilterChip(
-                                selected = searchInSelection,
-                                onClick = {
-                                    if (!searchInSelection) {
-                                        val sel = textFieldValue.selection
-                                        selectionScopeRange = if (!sel.collapsed) sel.min until sel.max else null
-                                        searchInSelection = selectionScopeRange != null
-                                    } else {
-                                        searchInSelection = false
-                                        selectionScopeRange = null
-                                    }
-                                    activeMatchIdx = 0
-                                },
-                                label = { Text("In selection") }
-                            )
+                            FindFlagPill("In selection", searchInSelection) {
+                                if (!searchInSelection) {
+                                    val sel = textFieldValue.selection
+                                    selectionScopeRange = if (!sel.collapsed) sel.min until sel.max else null
+                                    searchInSelection = selectionScopeRange != null
+                                } else {
+                                    searchInSelection = false
+                                    selectionScopeRange = null
+                                }
+                                activeMatchIdx = 0
+                            }
                         }
                     }
 
                     findResult.error?.let { err ->
                         Text(
                             text = err,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
+                            style = IdeTypography.tabs,
+                            color = ideColors.error
                         )
                     }
 
@@ -921,9 +1040,11 @@ fun CodeEditorPane(
                             OutlinedTextField(
                                 value = replaceQuery,
                                 onValueChange = { replaceQuery = it },
-                                placeholder = { Text("Replace with…") },
+                                placeholder = { Text("Replace with…", style = IdeTypography.tabs) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                textStyle = IdeTypography.tabs,
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("editor_replace_input")
@@ -940,7 +1061,7 @@ fun CodeEditorPane(
                                     applyTransformedEdit(updated, TextRange(nextCursor))
                                 }
                             ) {
-                                Text("Replace")
+                                Text("Replace", color = ideColors.accentTextLight)
                             }
                             TextButton(
                                 enabled = matches.isNotEmpty() && searchQuery.isNotEmpty(),
@@ -961,9 +1082,7 @@ fun CodeEditorPane(
                                     }
                                 }
                             ) {
-                                Icon(Icons.Rounded.FindReplace, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("All")
+                                Text("All", color = ideColors.accentTextLight)
                             }
                         }
                     }
@@ -971,7 +1090,7 @@ fun CodeEditorPane(
             }
         }
 
-        HorizontalDivider(color = atonColors.subtleBorder)
+        HorizontalDivider(color = ideColors.border)
 
         if (isMarkdown && isMarkdownPreview) {
             MarkdownPreviewPane(
@@ -1001,225 +1120,344 @@ fun CodeEditorPane(
                 }
             }
 
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .background(ideColors.editorBg)
-                    .then(pinchZoomModifier)
-                    .verticalScroll(vScroll)
-                    .padding(vertical = 8.dp)
             ) {
-                if (showLineNumbers) {
-                    val gutterColor = ideColors.muted
-                    val activeGutterColor = ideColors.text
-                    val addedBarColor = ideColors.gitAdded
-                    val modifiedBarColor = ideColors.gitModified
-                    Column(
+                val viewportWidthPx = with(density) { maxWidth.toPx() }
+                val viewportHeightPx = with(density) { maxHeight.toPx() }
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Row(
                         modifier = Modifier
-                            .widthIn(min = 42.dp)
-                            .padding(start = 6.dp, end = 6.dp),
-                        horizontalAlignment = Alignment.End
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .then(pinchZoomModifier)
+                            .verticalScroll(vScroll)
+                            .padding(vertical = 8.dp)
                     ) {
-                        val layout = textLayoutResult
-                        val textLen = textFieldValue.text.length
-                        lineStarts.indices.forEach { idx ->
-                            val startOffset = lineStarts[idx].coerceIn(0, textLen)
-                            val endOffset = if (idx < lineStarts.lastIndex) {
-                                (lineStarts[idx + 1] - 1).coerceIn(startOffset, textLen)
-                            } else {
-                                textLen
+                        if (showLineNumbers) {
+                            IdeEditorGutter(
+                                lineStarts = lineStarts,
+                                textLength = textFieldValue.text.length,
+                                activeLogicalLine = activeLogicalLine,
+                                wordWrap = wordWrap,
+                                textLayoutResult = textLayoutResult,
+                                offsetMapping = foldOffsetMapping,
+                                foldRegionsByStartLine = foldRegionsByStartLine,
+                                collapsedStartLines = collapsedStartLines,
+                                hiddenLines = hiddenLines,
+                                lineChangeMarkers = lineChangeMarkers,
+                                diagnosticsByLine = diagnosticsByLine,
+                                codeFontSize = codeFontSize,
+                                codeLineHeight = codeLineHeight,
+                                onToggleFold = { startLine ->
+                                    collapsedStartLines = if (startLine in collapsedStartLines) {
+                                        collapsedStartLines - startLine
+                                    } else {
+                                        collapsedStartLines + startLine
+                                    }
+                                },
+                                onGutterLineClick = { line1Based ->
+                                    jumpToLine(line1Based)
+                                }
+                            )
+                        }
+
+                        val hScrollModifier = if (wordWrap) Modifier else Modifier.horizontalScroll(hScroll)
+                        val highlightModifier = Modifier.drawBehind {
+                            val layout = textLayoutResult
+                            val text = textFieldValue.text
+                            val transLen = layout?.layoutInput?.text?.length ?: -1
+                            if (layout != null && transLen >= 0) {
+                                // Current line highlight
+                                val rawLineStart = lineStarts.getOrElse(activeLogicalLine) { 0 }.coerceIn(0, text.length)
+                                val rawLineEnd = if (activeLogicalLine < lineStarts.lastIndex) {
+                                    (lineStarts[activeLogicalLine + 1] - 1).coerceIn(rawLineStart, text.length)
+                                } else {
+                                    text.length
+                                }
+                                val transLineStart = foldOffsetMapping.originalToTransformed(rawLineStart).coerceIn(0, transLen)
+                                val transLineEnd = foldOffsetMapping.originalToTransformed(rawLineEnd).coerceIn(transLineStart, transLen)
+                                val firstVis = layout.getLineForOffset(transLineStart)
+                                val lastVis = layout.getLineForOffset(transLineEnd)
+                                val top = layout.getLineTop(firstVis)
+                                val bottom = layout.getLineBottom(lastVis)
+                                drawRect(
+                                    color = currentLineBg,
+                                    topLeft = Offset(0f, top),
+                                    size = Size(size.width, (bottom - top).coerceAtLeast(1f))
+                                )
+
+                                // Diagnostic underlines (errors & warnings)
+                                diagnostics.forEach { diag ->
+                                    if (diag.severity == DiagnosticSeverity.ERROR || diag.severity == DiagnosticSeverity.WARNING) {
+                                        val diagLineIdx = diag.lineNumber - 1
+                                        if (diagLineIdx in lineStarts.indices && diagLineIdx !in hiddenLines) {
+                                            val ls = lineStarts[diagLineIdx].coerceIn(0, text.length)
+                                            val le = if (diagLineIdx < lineStarts.lastIndex) {
+                                                (lineStarts[diagLineIdx + 1] - 1).coerceIn(ls, text.length)
+                                            } else {
+                                                text.length
+                                            }
+                                            var firstNonWs = ls
+                                            while (firstNonWs < le && (text[firstNonWs] == ' ' || text[firstNonWs] == '\t')) {
+                                                firstNonWs++
+                                            }
+                                            if (firstNonWs < le) {
+                                                val tStart = foldOffsetMapping.originalToTransformed(firstNonWs).coerceIn(0, transLen)
+                                                val tEnd = foldOffsetMapping.originalToTransformed((le - 1).coerceAtLeast(firstNonWs)).coerceIn(tStart, transLen)
+                                                val vis = layout.getLineForOffset(tStart)
+                                                val startBox = layout.getBoundingBox(tStart.coerceAtMost((transLen - 1).coerceAtLeast(0)))
+                                                val endBox = layout.getBoundingBox(tEnd.coerceAtMost((transLen - 1).coerceAtLeast(0)))
+                                                val y = layout.getLineBottom(vis) - 2f
+                                                val underlineColor = if (diag.severity == DiagnosticSeverity.ERROR) ideColors.error else ideColors.warning
+                                                val xStart = startBox.left.coerceAtLeast(0f)
+                                                val xEnd = endBox.right.coerceAtLeast(xStart + 12f)
+                                                drawLine(
+                                                    color = underlineColor,
+                                                    start = Offset(xStart, y),
+                                                    end = Offset(xEnd, y),
+                                                    strokeWidth = 1.6.dp.toPx()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Indent guides (spaces / tabs leading guides)
+                                val safeTabSize = tabSize.coerceIn(2, 8)
+                                val approxCharWidth = if (transLen > 0 && layout.layoutInput.text[0] != '\n') {
+                                    layout.getBoundingBox(0).width.takeIf { it > 0.5f } ?: (codeFontSize.toPx() * 0.6f)
+                                } else {
+                                    codeFontSize.toPx() * 0.6f
+                                }
+                                val basePadX = 6.dp.toPx()
+                                val maxLinesToDraw = minOf(lineStarts.size, 600)
+                                for (idx in 0 until maxLinesToDraw) {
+                                    if (idx in hiddenLines) continue
+                                    val start = lineStarts[idx]
+                                    var spaces = 0
+                                    var pos = start
+                                    while (pos < text.length) {
+                                        when (text[pos]) {
+                                            ' ' -> { spaces++; pos++ }
+                                            '\t' -> { spaces += safeTabSize; pos++ }
+                                            else -> break
+                                        }
+                                    }
+                                    val levels = spaces / safeTabSize
+                                    if (levels > 0 && pos < text.length && text[pos] != '\n') {
+                                        val transStart = foldOffsetMapping.originalToTransformed(start.coerceIn(0, text.length)).coerceIn(0, transLen)
+                                        val vis = layout.getLineForOffset(transStart)
+                                        val yTop = layout.getLineTop(vis)
+                                        val yBottom = layout.getLineBottom(vis)
+                                        for (lvl in 1..levels.coerceAtMost(8)) {
+                                            val x = basePadX + (lvl * safeTabSize) * approxCharWidth
+                                            if (x < size.width) {
+                                                drawLine(
+                                                    color = indentGuideColor,
+                                                    start = Offset(x, yTop),
+                                                    end = Offset(x, yBottom),
+                                                    strokeWidth = 1f
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            val visualRows = if (wordWrap && layout != null && layout.layoutInput.text.length == textLen) {
-                                val firstVis = layout.getLineForOffset(startOffset)
-                                val lastVis = layout.getLineForOffset(endOffset)
-                                (lastVis - firstVis + 1).coerceAtLeast(1)
-                            } else {
-                                1
-                            }
-                            val label = if (visualRows <= 1) {
-                                "${idx + 1}"
-                            } else {
-                                "${idx + 1}" + "\n".repeat(visualRows - 1)
-                            }
-                            val isActiveLine = idx == activeLogicalLine
-                            val marker = lineChangeMarkers[idx]
-                            Text(
-                                text = label,
+                        }
+
+                        BasicTextField(
+                            value = textFieldValue,
+                            readOnly = isReadOnly,
+                            onValueChange = { next ->
+                                if (isReadOnly) return@BasicTextField
+                                val (processedText, processedCursor) = EditorInputProcessor.processTextEdit(
+                                    prevText = textFieldValue.text,
+                                    prevCursor = textFieldValue.selection.start,
+                                    nextText = next.text,
+                                    nextCursor = next.selection.start,
+                                    autoCloseBrackets = autoCloseBrackets,
+                                    tabSize = tabSize,
+                                    insertSpaces = insertSpaces
+                                )
+                                val finalSelection = if (processedText != next.text || processedCursor != next.selection.start) {
+                                    TextRange(processedCursor)
+                                } else {
+                                    next.selection
+                                }
+                                val edited = processedText != textFieldValue.text
+                                val editedLine = EditorTextTransforms.computeLineAndColumn(processedText, finalSelection.start).first
+                                unfoldLineIfHidden(editedLine)
+                                applyTransformedEdit(
+                                    updated = processedText,
+                                    nextRange = finalSelection,
+                                    triggerAutocomplete = edited && finalSelection.collapsed
+                                )
+                            },
+                            onTextLayout = { textLayoutResult = it },
+                            textStyle = TextStyle(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = codeFontSize,
                                 lineHeight = codeLineHeight,
-                                fontWeight = if (isActiveLine) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isActiveLine) activeGutterColor else gutterColor,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .drawBehind {
-                                        if (marker != null) {
-                                            val barColor = if (marker == GitFileStatus.NEW) addedBarColor else modifiedBarColor
-                                            val barWidth = 2.5.dp.toPx()
-                                            drawRect(
-                                                color = barColor,
-                                                topLeft = Offset(size.width + 2.dp.toPx(), 1f),
-                                                size = Size(barWidth, (size.height - 2f).coerceAtLeast(1f))
-                                            )
+                                color = palette.defaultText
+                            ),
+                            visualTransformation = visualTransformation,
+                            cursorBrush = SolidColor(ideColors.accent),
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(hScrollModifier)
+                                .then(highlightModifier)
+                                .onPreviewKeyEvent { evt ->
+                                    if (evt.type == KeyEventType.KeyDown) {
+                                        val activeComp = completionContext
+                                        when {
+                                            activeComp != null && evt.key == Key.Escape -> {
+                                                autocompleteDismissed = true
+                                                true
+                                            }
+                                            activeComp != null && evt.key == Key.DirectionDown -> {
+                                                autocompleteSelectedIdx = (autocompleteSelectedIdx + 1) % activeComp.items.size
+                                                true
+                                            }
+                                            activeComp != null && evt.key == Key.DirectionUp -> {
+                                                autocompleteSelectedIdx = (autocompleteSelectedIdx - 1 + activeComp.items.size) % activeComp.items.size
+                                                true
+                                            }
+                                            activeComp != null && (evt.key == Key.Tab || evt.key == Key.Enter) -> {
+                                                val item = activeComp.items[autocompleteSelectedIdx.coerceIn(0, activeComp.items.lastIndex)]
+                                                applyCompletion(item)
+                                                true
+                                            }
+                                            evt.key == Key.S && evt.isCtrlPressed && !isReadOnly -> {
+                                                onSave()
+                                                true
+                                            }
+                                            evt.key == Key.Tab && !evt.isCtrlPressed && !evt.isAltPressed && !isReadOnly -> {
+                                                val sel = textFieldValue.selection
+                                                if (evt.isShiftPressed) {
+                                                    val (updated, range) = EditorTextTransforms.unindentLines(
+                                                        text = textFieldValue.text,
+                                                        selStart = sel.start,
+                                                        selEnd = sel.end,
+                                                        tabSize = tabSize
+                                                    )
+                                                    applyTransformedEdit(updated, range)
+                                                } else if (!sel.collapsed && textFieldValue.text.substring(sel.min, sel.max).contains('\n')) {
+                                                    val (updated, range) = EditorTextTransforms.indentLines(
+                                                        text = textFieldValue.text,
+                                                        selStart = sel.start,
+                                                        selEnd = sel.end,
+                                                        tabSize = tabSize,
+                                                        insertSpaces = insertSpaces
+                                                    )
+                                                    applyTransformedEdit(updated, range)
+                                                } else {
+                                                    val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
+                                                        text = textFieldValue.text,
+                                                        selStart = sel.start,
+                                                        selEnd = sel.end,
+                                                        tabSize = tabSize,
+                                                        insertSpaces = insertSpaces
+                                                    )
+                                                    applyTransformedEdit(updated, TextRange(cursor))
+                                                }
+                                                true
+                                            }
+                                            else -> false
                                         }
-                                    }
-                            )
-                        }
+                                    } else false
+                                }
+                                .padding(start = 6.dp, end = 24.dp, bottom = 64.dp)
+                                .testTag("code_editor_input")
+                        )
                     }
+
+                    // 8dp Error Stripe along the right edge
+                    IdeErrorStripe(
+                        totalLines = lineStarts.size,
+                        activeLine = cursorLine,
+                        diagnostics = diagnostics,
+                        lineChangeMarkers = lineChangeMarkers,
+                        searchMatchLines = searchMatchLines,
+                        onJumpToLine = { targetLine -> jumpToLine(targetLine) }
+                    )
                 }
 
-                val hScrollModifier = if (wordWrap) Modifier else Modifier.horizontalScroll(hScroll)
-                val highlightModifier = Modifier.drawBehind {
-                    val layout = textLayoutResult
-                    val text = textFieldValue.text
-                    if (layout != null && layout.layoutInput.text.length == text.length) {
-                        // Current line highlight
-                        val lineStart = lineStarts.getOrElse(activeLogicalLine) { 0 }.coerceIn(0, text.length)
-                        val lineEnd = if (activeLogicalLine < lineStarts.lastIndex) {
-                            (lineStarts[activeLogicalLine + 1] - 1).coerceIn(lineStart, text.length)
-                        } else {
-                            text.length
-                        }
-                        val firstVis = layout.getLineForOffset(lineStart)
-                        val lastVis = layout.getLineForOffset(lineEnd)
-                        val top = layout.getLineTop(firstVis)
-                        val bottom = layout.getLineBottom(lastVis)
-                        drawRect(
-                            color = currentLineBg,
-                            topLeft = Offset(0f, top),
-                            size = Size(size.width, (bottom - top).coerceAtLeast(1f))
-                        )
-
-                        // Indent guides (spaces / tabs leading guides)
-                        val safeTabSize = tabSize.coerceIn(2, 8)
-                        val approxCharWidth = if (text.isNotEmpty() && text[0] != '\n') {
-                            layout.getBoundingBox(0).width.takeIf { it > 0.5f } ?: (codeFontSize.toPx() * 0.6f)
-                        } else {
-                            codeFontSize.toPx() * 0.6f
-                        }
-                        val basePadX = if (showLineNumbers) 2.dp.toPx() else 12.dp.toPx()
-                        val maxLinesToDraw = minOf(lineStarts.size, 600)
-                        for (idx in 0 until maxLinesToDraw) {
-                            val start = lineStarts[idx]
-                            var spaces = 0
-                            var pos = start
-                            while (pos < text.length) {
-                                when (text[pos]) {
-                                    ' ' -> { spaces++; pos++ }
-                                    '\t' -> { spaces += safeTabSize; pos++ }
-                                    else -> break
-                                }
-                            }
-                            val levels = spaces / safeTabSize
-                            if (levels > 0 && pos < text.length && text[pos] != '\n') {
-                                val vis = layout.getLineForOffset(start.coerceIn(0, text.length))
-                                val yTop = layout.getLineTop(vis)
-                                val yBottom = layout.getLineBottom(vis)
-                                for (lvl in 1..levels.coerceAtMost(8)) {
-                                    val x = basePadX + (lvl * safeTabSize) * approxCharWidth
-                                    if (x < size.width) {
-                                        drawLine(
-                                            color = indentGuideColor,
-                                            start = Offset(x, yTop),
-                                            end = Offset(x, yBottom),
-                                            strokeWidth = 1f
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                BasicTextField(
-                    value = textFieldValue,
-                    readOnly = isReadOnly,
-                    onValueChange = { next ->
-                        if (isReadOnly) return@BasicTextField
-                        val (processedText, processedCursor) = EditorInputProcessor.processTextEdit(
-                            prevText = textFieldValue.text,
-                            prevCursor = textFieldValue.selection.start,
-                            nextText = next.text,
-                            nextCursor = next.selection.start,
-                            autoCloseBrackets = autoCloseBrackets,
-                            tabSize = tabSize,
-                            insertSpaces = insertSpaces
-                        )
-                        val finalSelection = if (processedText != next.text || processedCursor != next.selection.start) {
-                            TextRange(processedCursor)
-                        } else {
-                            next.selection
-                        }
-                        applyTransformedEdit(processedText, finalSelection)
-                    },
-                    onTextLayout = { textLayoutResult = it },
-                    textStyle = TextStyle(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = codeFontSize,
-                        lineHeight = codeLineHeight,
-                        color = palette.defaultText
-                    ),
-                    visualTransformation = visualTransformation,
-                    cursorBrush = SolidColor(ideColors.accent),
+                // Top-Right Inspection Widget (Errors / Warnings / OK / Folds)
+                IdeInspectionBadge(
+                    diagnostics = diagnostics,
+                    hasFoldRegions = foldRegions.isNotEmpty(),
+                    hasCollapsedFolds = collapsedStartLines.isNotEmpty(),
+                    onJumpToLine = { targetLine -> jumpToLine(targetLine) },
+                    onFoldAll = { collapsedStartLines = foldRegions.map { it.startLine }.toSet() },
+                    onUnfoldAll = { collapsedStartLines = emptySet() },
+                    onOpenProblems = onOpenProblems,
                     modifier = Modifier
-                        .weight(1f)
-                        .then(hScrollModifier)
-                        .then(highlightModifier)
-                        .onPreviewKeyEvent { evt ->
-                            if (evt.type == KeyEventType.KeyDown) {
-                                when {
-                                    evt.key == Key.S && evt.isCtrlPressed && !isReadOnly -> {
-                                        onSave()
-                                        true
-                                    }
-                                    evt.key == Key.Tab && !evt.isCtrlPressed && !evt.isAltPressed && !isReadOnly -> {
-                                        val sel = textFieldValue.selection
-                                        if (evt.isShiftPressed) {
-                                            val (updated, range) = EditorTextTransforms.unindentLines(
-                                                text = textFieldValue.text,
-                                                selStart = sel.start,
-                                                selEnd = sel.end,
-                                                tabSize = tabSize
-                                            )
-                                            applyTransformedEdit(updated, range)
-                                        } else if (!sel.collapsed && textFieldValue.text.substring(sel.min, sel.max).contains('\n')) {
-                                            val (updated, range) = EditorTextTransforms.indentLines(
-                                                text = textFieldValue.text,
-                                                selStart = sel.start,
-                                                selEnd = sel.end,
-                                                tabSize = tabSize,
-                                                insertSpaces = insertSpaces
-                                            )
-                                            applyTransformedEdit(updated, range)
-                                        } else {
-                                            val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
-                                                text = textFieldValue.text,
-                                                selStart = sel.start,
-                                                selEnd = sel.end,
-                                                tabSize = tabSize,
-                                                insertSpaces = insertSpaces
-                                            )
-                                            applyTransformedEdit(updated, TextRange(cursor))
-                                        }
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            } else false
-                        }
-                        .padding(start = if (showLineNumbers) 2.dp else 12.dp, end = 24.dp, bottom = 64.dp)
-                        .testTag("code_editor_input")
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = IdeDimensions.ErrorStripeWidth + 8.dp)
                 )
+
+                // Floating Autocomplete Popup anchored near cursor
+                if (completionContext != null) {
+                    val layout = textLayoutResult
+                    val cursorRect = if (layout != null) {
+                        val transMax = layout.layoutInput.text.length
+                        val transCursor = foldOffsetMapping.originalToTransformed(textFieldValue.selection.start)
+                            .coerceIn(0, transMax)
+                        runCatching { layout.getCursorRect(transCursor) }.getOrNull()
+                    } else null
+                    val gutterPx = if (showLineNumbers) {
+                        with(density) {
+                            (IdeDimensions.GutterLineNumbersWidth + IdeDimensions.GutterFoldColumnWidth + IdeDimensions.GutterGitBarWidth).toPx()
+                        }
+                    } else 0f
+                    val popupWidthPx = with(density) { 260.dp.toPx() }
+                    val popupHeightPx = with(density) { 210.dp.toPx() }
+                    val rawX = if (cursorRect != null) {
+                        (gutterPx + cursorRect.left - hScroll.value + with(density) { 6.dp.toPx() })
+                    } else {
+                        gutterPx + with(density) { 12.dp.toPx() }
+                    }
+                    val rawY = if (cursorRect != null) {
+                        val belowY = cursorRect.bottom - vScroll.value + with(density) { 10.dp.toPx() }
+                        if (belowY + popupHeightPx > viewportHeightPx && cursorRect.top - vScroll.value - popupHeightPx > 0f) {
+                            cursorRect.top - vScroll.value - popupHeightPx
+                        } else {
+                            belowY
+                        }
+                    } else {
+                        with(density) { 32.dp.toPx() }
+                    }
+                    val clampedX = rawX.coerceIn(
+                        with(density) { 8.dp.toPx() },
+                        (viewportWidthPx - popupWidthPx - with(density) { 16.dp.toPx() }).coerceAtLeast(0f)
+                    )
+                    val clampedY = rawY.coerceIn(
+                        with(density) { 8.dp.toPx() },
+                        (viewportHeightPx - popupHeightPx - with(density) { 8.dp.toPx() }).coerceAtLeast(0f)
+                    )
+                    IdeAutocompletePopup(
+                        completionContext = completionContext,
+                        selectedIndex = autocompleteSelectedIdx,
+                        onSelectItem = { item -> applyCompletion(item) },
+                        onDismiss = { autocompleteDismissed = true },
+                        modifier = Modifier.offset {
+                            IntOffset(clampedX.roundToInt(), clampedY.roundToInt())
+                        }
+                    )
+                }
             }
         }
 
         // Extra Keys / Symbols Bar (editable code only)
         if (!isReadOnly && !isMarkdownPreview) {
-            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+            HorizontalDivider(color = ideColors.border)
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = ideColors.panelBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1233,22 +1471,22 @@ fun CodeEditorPane(
                     @Composable
                     fun KeyChip(label: String, enabled: Boolean = true, onClick: () -> Unit) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (enabled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                            tonalElevation = if (enabled) 1.dp else 0.dp,
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (enabled) ideColors.keycapBg else ideColors.keycapBg.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, ideColors.border.copy(alpha = if (enabled) 0.8f else 0.35f)),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable(enabled = enabled, onClick = onClick)
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                                 Text(
                                     text = label,
                                     style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Medium),
-                                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    color = if (enabled) ideColors.text else ideColors.muted.copy(alpha = 0.5f)
                                 )
                             }
                         }
@@ -1267,25 +1505,31 @@ fun CodeEditorPane(
                         }
                     }
                     KeyChip("Tab") {
-                        val sel = textFieldValue.selection
-                        if (!sel.collapsed && textFieldValue.text.substring(sel.min, sel.max).contains('\n')) {
-                            val (updated, range) = EditorTextTransforms.indentLines(
-                                textFieldValue.text,
-                                sel.start,
-                                sel.end,
-                                tabSize,
-                                insertSpaces
-                            )
-                            applyTransformedEdit(updated, range)
+                        val activeComp = completionContext
+                        if (activeComp != null) {
+                            val item = activeComp.items[autocompleteSelectedIdx.coerceIn(0, activeComp.items.lastIndex)]
+                            applyCompletion(item)
                         } else {
-                            val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
-                                textFieldValue.text,
-                                sel.start,
-                                sel.end,
-                                tabSize,
-                                insertSpaces
-                            )
-                            applyTransformedEdit(updated, TextRange(cursor))
+                            val sel = textFieldValue.selection
+                            if (!sel.collapsed && textFieldValue.text.substring(sel.min, sel.max).contains('\n')) {
+                                val (updated, range) = EditorTextTransforms.indentLines(
+                                    textFieldValue.text,
+                                    sel.start,
+                                    sel.end,
+                                    tabSize,
+                                    insertSpaces
+                                )
+                                applyTransformedEdit(updated, range)
+                            } else {
+                                val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
+                                    textFieldValue.text,
+                                    sel.start,
+                                    sel.end,
+                                    tabSize,
+                                    insertSpaces
+                                )
+                                applyTransformedEdit(updated, TextRange(cursor))
+                            }
                         }
                     }
                     KeyChip("<-Tab") {
@@ -1360,19 +1604,25 @@ fun CodeEditorPane(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(6.dp),
+                        color = ideColors.selection,
+                        border = BorderStroke(1.dp, ideColors.accent.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { showTextOpsMenu = true }
                             .testTag("editor_actions_more")
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
                         ) {
-                            Icon(Icons.Rounded.MoreHoriz, contentDescription = "More editor actions", modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Rounded.MoreHoriz,
+                                contentDescription = "More editor actions",
+                                tint = ideColors.accentTextLight,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -1400,310 +1650,112 @@ fun CodeEditorPane(
     }
 
     if (showTextOpsMenu) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showTextOpsMenu = false },
-            sheetState = sheetState
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Editor actions",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+        val foldAtCursor = foldRegionsByStartLine[activeLogicalLine]
+            ?: foldRegions.lastOrNull { activeLogicalLine in it.startLine..it.endLine }
+        IdeEditorContextSheet(
+            hasSelection = !textFieldValue.selection.collapsed,
+            isReadOnly = isReadOnly,
+            hasFoldAtCursor = foldAtCursor != null,
+            isFoldedAtCursor = foldAtCursor != null && foldAtCursor.startLine in collapsedStartLines,
+            hasAnyFolds = foldRegions.isNotEmpty(),
+            hasAskAton = onAskAtonSelection != null,
+            onDismiss = { showTextOpsMenu = false },
+            onCut = {
+                val sel = textFieldValue.selection
+                if (!sel.collapsed) {
+                    clipboard.setText(AnnotatedString(textFieldValue.text.substring(sel.min, sel.max)))
+                    val updated = textFieldValue.text.removeRange(sel.min, sel.max)
+                    applyTransformedEdit(updated, TextRange(sel.min))
+                }
+            },
+            onCopy = {
+                val sel = textFieldValue.selection
+                val slice = if (!sel.collapsed) {
+                    textFieldValue.text.substring(sel.min, sel.max)
+                } else textFieldValue.text
+                clipboard.setText(AnnotatedString(slice))
+            },
+            onPaste = {
+                val pasted = clipboard.getText()?.text ?: return@IdeEditorContextSheet
+                val sel = textFieldValue.selection
+                val updated = textFieldValue.text.substring(0, sel.min) +
+                    pasted + textFieldValue.text.substring(sel.max)
+                applyTransformedEdit(updated, TextRange(sel.min + pasted.length))
+            },
+            onSelectWord = {
+                val r = EditorTextTransforms.selectWordAt(textFieldValue.text, textFieldValue.selection.start)
+                textFieldValue = textFieldValue.copy(selection = r)
+            },
+            onSelectLine = {
+                val r = EditorTextTransforms.selectLineAt(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                textFieldValue = textFieldValue.copy(selection = r)
+            },
+            onExpandSelection = {
+                val nextSel = EditorTextTransforms.expandSelection(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                textFieldValue = textFieldValue.copy(selection = nextSel)
+            },
+            onSelectAll = {
+                textFieldValue = textFieldValue.copy(selection = TextRange(0, textFieldValue.text.length))
+            },
+            onLineAction = { label ->
+                val sel = textFieldValue.selection
+                val (u, r) = when (label) {
+                    "Duplicate line" -> EditorTextTransforms.duplicateLine(textFieldValue.text, sel.start, sel.end)
+                    "Delete line" -> EditorTextTransforms.deleteLine(textFieldValue.text, sel.start, sel.end)
+                    "Move line up" -> EditorTextTransforms.moveLineUp(textFieldValue.text, sel.start, sel.end)
+                    "Move line down" -> EditorTextTransforms.moveLineDown(textFieldValue.text, sel.start, sel.end)
+                    "Join lines" -> EditorTextTransforms.joinLines(textFieldValue.text, sel.start, sel.end)
+                    "Toggle comment" -> EditorTextTransforms.toggleLineComment(textFieldValue.text, sel.start, sel.end, extension)
+                    "Indent" -> EditorTextTransforms.indentLines(textFieldValue.text, sel.start, sel.end, tabSize, insertSpaces)
+                    "Unindent" -> EditorTextTransforms.unindentLines(textFieldValue.text, sel.start, sel.end, tabSize)
+                    else -> EditorTextTransforms.sortLinesAscending(textFieldValue.text, sel.start, sel.end)
+                }
+                applyTransformedEdit(u, r)
+            },
+            onTransformCase = { mode ->
+                val (u, r) = EditorTextTransforms.transformCase(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, mode)
+                applyTransformedEdit(u, r)
+            },
+            onWrapSelection = { open, close ->
+                val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, open, close)
+                applyTransformedEdit(u, r)
+            },
+            onToggleFoldAtCursor = {
+                foldAtCursor?.let { region ->
+                    collapsedStartLines = if (region.startLine in collapsedStartLines) {
+                        collapsedStartLines - region.startLine
+                    } else {
+                        collapsedStartLines + region.startLine
+                    }
+                }
+            },
+            onFoldAll = { collapsedStartLines = foldRegions.map { it.startLine }.toSet() },
+            onUnfoldAll = { collapsedStartLines = emptySet() },
+            onAskAton = { action ->
+                val sel = textFieldValue.selection
+                val targetRange = if (!sel.collapsed) sel else EditorTextTransforms.selectLineAt(
+                    textFieldValue.text,
+                    sel.start,
+                    sel.end
                 )
-
-                Text(
-                    text = "Selection",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!textFieldValue.selection.collapsed && !isReadOnly) {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                showTextOpsMenu = false
-                                val sel = textFieldValue.selection
-                                clipboard.setText(AnnotatedString(textFieldValue.text.substring(sel.min, sel.max)))
-                                val updated = textFieldValue.text.removeRange(sel.min, sel.max)
-                                applyTransformedEdit(updated, TextRange(sel.min))
-                            },
-                            label = { Text("Cut") }
-                        )
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            val r = EditorTextTransforms.selectWordAt(textFieldValue.text, textFieldValue.selection.start)
-                            textFieldValue = textFieldValue.copy(selection = r)
-                        },
-                        label = { Text("Select word") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            val r = EditorTextTransforms.selectLineAt(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            textFieldValue = textFieldValue.copy(selection = r)
-                        },
-                        label = { Text("Select line") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            val nextSel = EditorTextTransforms.expandSelection(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            textFieldValue = textFieldValue.copy(selection = nextSel)
-                        },
-                        label = { Text("Expand selection") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            textFieldValue = textFieldValue.copy(selection = TextRange(0, textFieldValue.text.length))
-                        },
-                        label = { Text("Select all") }
-                    )
-                }
-
-                if (!isReadOnly) {
-                    HorizontalDivider(color = atonColors.subtleBorder)
-                    Text(
-                        text = "Line actions",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val lineActions: List<Pair<String, () -> Unit>> = listOf(
-                        "Duplicate line" to {
-                            val (u, r) = EditorTextTransforms.duplicateLine(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Delete line" to {
-                            val (u, r) = EditorTextTransforms.deleteLine(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Move line up" to {
-                            val (u, r) = EditorTextTransforms.moveLineUp(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Move line down" to {
-                            val (u, r) = EditorTextTransforms.moveLineDown(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Join lines" to {
-                            val (u, r) = EditorTextTransforms.joinLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Toggle comment" to {
-                            val (u, r) = EditorTextTransforms.toggleLineComment(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, extension)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Indent" to {
-                            val (u, r) = EditorTextTransforms.indentLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, tabSize, insertSpaces)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Unindent" to {
-                            val (u, r) = EditorTextTransforms.unindentLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, tabSize)
-                            applyTransformedEdit(u, r)
-                        },
-                        "Sort lines" to {
-                            val (u, r) = EditorTextTransforms.sortLinesAscending(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                            applyTransformedEdit(u, r)
-                        }
-                    )
-                    lineActions.chunked(3).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowItems.forEach { (label, action) ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            showTextOpsMenu = false
-                                            action()
-                                        }
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            repeat(3 - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = atonColors.subtleBorder)
-                    Text(
-                        text = "Case & wrap",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CaseTransformMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.transformCase(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, mode)
-                                    applyTransformedEdit(u, r)
-                                },
-                                label = { Text(mode.label) }
-                            )
-                        }
-                        listOf(
-                            "( )" to ("(" to ")"),
-                            "{ }" to ("{" to "}"),
-                            "[ ]" to ("[" to "]"),
-                            "\" \"" to ("\"" to "\""),
-                            "' '" to ("'" to "'")
-                        ).forEach { (label, pair) ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, pair.first, pair.second)
-                                    applyTransformedEdit(u, r)
-                                },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                }
-
-                if (onAskAtonSelection != null) {
-                    HorizontalDivider(color = atonColors.subtleBorder)
-                    Text(
-                        text = "Ask ATON",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            null to "Ask ATON",
-                            "Explain" to "Explain",
-                            "Fix" to "Fix",
-                            "Refactor" to "Refactor",
-                            "Add comments" to "Add comments"
-                        ).forEach { (action, label) ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val sel = textFieldValue.selection
-                                    val targetRange = if (!sel.collapsed) sel else EditorTextTransforms.selectLineAt(
-                                        textFieldValue.text,
-                                        sel.start,
-                                        sel.end
-                                    )
-                                    val snippet = if (!targetRange.collapsed) {
-                                        textFieldValue.text.substring(targetRange.min, targetRange.max)
-                                    } else ""
-                                    val sLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.min).first
-                                    val eLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.max).first
-                                    onAskAtonSelection(action, snippet, sLn, eLn)
-                                },
-                                leadingIcon = if (action == null) {
-                                    { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                                } else null,
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = atonColors.subtleBorder)
-                Text(
-                    text = "Jump & tools",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            showGoToLineDialog = true
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Go to line…") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            onOpenOutline()
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Structure") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            showTextOpsMenu = false
-                            onOpenLocalHistory()
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Local history") }
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-        }
+                val snippet = if (!targetRange.collapsed) {
+                    textFieldValue.text.substring(targetRange.min, targetRange.max)
+                } else ""
+                val sLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.min).first
+                val eLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.max).first
+                onAskAtonSelection?.invoke(action, snippet, sLn, eLn)
+            },
+            onGoToLine = { showGoToLineDialog = true },
+            onOpenOutline = onOpenOutline,
+            onOpenLocalHistory = onOpenLocalHistory
+        )
     }
 
     if (showGoToLineDialog) {
         GoToLineDialog(
             maxLine = lineStarts.size,
             currentLine = cursorLine,
-            onJumpToLine = { line ->
-                val offset = EditorTextTransforms.offsetForLine(textFieldValue.text, line)
-                textFieldValue = textFieldValue.copy(selection = TextRange(offset))
-                scrollToOffset(offset)
-            },
+            onJumpToLine = { line -> jumpToLine(line) },
             onDismiss = { showGoToLineDialog = false }
         )
     }
