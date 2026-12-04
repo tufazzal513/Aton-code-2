@@ -160,6 +160,15 @@ fun SessionDetailScreen(
     val listState = rememberLazyListState()
 
     var inputText by remember { mutableStateOf("") }
+    val pendingDrafts by viewModel.pendingComposerDrafts.collectAsStateWithLifecycle()
+    val pendingDraft = session?.id?.let { pendingDrafts[it] }
+    LaunchedEffect(pendingDraft) {
+        if (!pendingDraft.isNullOrBlank()) {
+            viewModel.consumePendingComposerDraft()?.let { draft ->
+                inputText = if (inputText.isBlank()) draft else "$inputText\n\n$draft"
+            }
+        }
+    }
     var showModelPicker by remember { mutableStateOf(false) }
     var showAdvancedModelDialog by remember { mutableStateOf(false) }
     var showContextDialog by remember { mutableStateOf(false) }

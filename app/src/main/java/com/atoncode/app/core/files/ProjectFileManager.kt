@@ -318,13 +318,101 @@ class ProjectFileManager(private val context: Context) {
             if (ProjectStorageOperations.isLikelyBinary(node.extension, bytes, bytes.size)) {
                 return@runCatching FileReadResult(node = node, isBinary = true)
             }
-            val rawText = String(bytes, StandardCharsets.UTF_8)
+            val hasBom = bytes.size >= 3 &&
+                bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() &&
+                bytes[2] == 0xBF.toByte()
+            val rawText = if (hasBom) {
+                String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
+            } else {
+                String(bytes, StandardCharsets.UTF_8)
+            }
             val usesCrLf = rawText.contains("\r\n")
             FileReadResult(
                 node = node,
                 content = if (usesCrLf) rawText.replace("\r\n", "\n") else rawText,
-                encodingName = "UTF-8",
-                usesCrLf = usesCrLf
+                encodingName = if (hasBom) "UTF-8 BOM" else "UTF-8",
+                usesCrLf = usesCrLf,
+                hasBom = hasBom
+            )
+        }
+    }
+
+    suspend fun readFileChunk(
+        treeUri: Uri,
+        relativePath: String,
+        startLine: Int = 1,
+        maxLines: Int = 500,
+        maxChunkBytes: Int = ProjectStorageOperations.DEFAULT_MAX_CHUNK_BYTES
+    ): Result<FileReadResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val node = getFileInfo(treeUri, relativePath).getOrThrow()
+            require(!node.isDirectory) { "Cannot read a directory as a file." }
+            if (node.sizeBytes > maxChunkBytes) {
+                return@runCatching FileReadResult(node = node, isTooLarge = true)
+            }
+            if (node.extension.lowercase() in ProjectStorageOperations.BINARY_EXTENSIONS) {
+                return@runCatching FileReadResult(node = node, isBinary = true)
+            }
+            val fileUri = Uri.parse(node.uriString)
+            val linesCollected = mutableListOf<String>()
+            var totalLines = 0
+            var usesCrLf = false
+            var hasBom = false
+            val safeStart = startLine.coerceAtLeast(1)
+            val safeMaxLines = maxLines.coerceIn(50, 2000)
+
+            context.contentResolver.openInputStream(fileUri)?.use { input ->
+                val buffered = input.bufferedInputStream()
+                buffered.mark(4)
+                val probe = ByteArray(4096)
+                val probeRead = buffered.read(probe)
+                if (probeRead > 0 && ProjectStorageOperations.isLikelyBinary(node.extension, probe, probeRead)) {
+                    return@runCatching FileReadResult(node = node, isBinary = true)
+                }
+                hasBom = probeRead >= 3 &&
+                    probe[0] == 0xEF.toByte() &&
+                    probe[1] == 0xBB.toByte() &&
+                    probe[2] == 0xBF.toByte()
+                for (i in 0 until maxOf(0, probeRead - 1)) {
+                    if (probe[i] == '\r'.code.toByte() && probe[i + 1] == '\n'.code.toByte()) {
+                        usesCrLf = true
+                        break
+                    }
+                }
+            } ?: error("Unable to open file stream. Access may have been revoked.")
+
+            context.contentResolver.openInputStream(fileUri)?.use { input ->
+                val reader = input.bufferedReader(StandardCharsets.UTF_8)
+                var lineIdx = 0
+                var firstLine = true
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    lineIdx++
+                    val cleanLine = if (firstLine && hasBom && line.startsWith("\uFEFF")) {
+                        line.removePrefix("\uFEFF")
+                    } else {
+                        line
+                    }
+                    firstLine = false
+                    if (lineIdx >= safeStart && linesCollected.size < safeMaxLines) {
+                        linesCollected.add(cleanLine)
+                    }
+                }
+                totalLines = lineIdx
+            } ?: error("Unable to open file stream. Access may have been revoked.")
+
+            val chunkEnd = if (linesCollected.isEmpty()) safeStart - 1 else safeStart + linesCollected.size - 1
+            FileReadResult(
+                node = node,
+                content = linesCollected.joinToString("\n"),
+                encodingName = if (hasBom) "UTF-8 BOM" else "UTF-8",
+                usesCrLf = usesCrLf,
+                hasBom = hasBom,
+                isChunked = true,
+                totalLineCount = totalLines,
+                chunkStartLine = safeStart,
+                chunkEndLine = chunkEnd
             )
         }
     }

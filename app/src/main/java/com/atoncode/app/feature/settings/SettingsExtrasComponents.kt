@@ -137,6 +137,7 @@ import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.domain.model.ContextStrategy
+import com.atoncode.app.domain.model.EditorAutosaveMode
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
@@ -3143,3 +3144,195 @@ fun GitHubSettingsSectionCard(
         }
     }
 }
+
+@Composable
+fun EditorAndFilesSectionCard(
+    prefs: UserPreferences,
+    onFontSizeChange: (Int) -> Unit,
+    onTabSizeChange: (Int) -> Unit,
+    onInsertSpacesChange: (Boolean) -> Unit,
+    onWordWrapChange: (Boolean) -> Unit,
+    onShowLineNumbersChange: (Boolean) -> Unit,
+    onAutoCloseBracketsChange: (Boolean) -> Unit,
+    onShowWhitespaceChange: (Boolean) -> Unit,
+    onAutosaveModeChange: (EditorAutosaveMode) -> Unit,
+    onShowHiddenFilesChange: (Boolean) -> Unit,
+    onShowTreeDetailsChange: (Boolean) -> Unit
+) {
+    val atonColors = LocalAtonColors.current
+    val fontSizeOptions = remember { listOf(12, 13, 14, 16, 18) }
+    val tabSizeOptions = remember { listOf(2, 4, 8) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TintedIconTile(
+                    icon = Icons.Rounded.Code,
+                    tint = AtonTileTint.BLUE
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Editor & Files",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Code typography, indentation, autosave, and Project tree defaults",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text(
+                text = "Font size",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SegmentedPillSelector(
+                options = fontSizeOptions,
+                selectedOption = fontSizeOptions.minByOrNull { kotlin.math.abs(it - prefs.editorFontSizeSp) } ?: 13,
+                labelFor = { "${it}sp" },
+                onSelect = onFontSizeChange,
+                testTagPrefix = "editor_font_size_segment"
+            )
+
+            Text(
+                text = "Tab width",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SegmentedPillSelector(
+                options = tabSizeOptions,
+                selectedOption = tabSizeOptions.minByOrNull { kotlin.math.abs(it - prefs.editorTabSize) } ?: 4,
+                labelFor = { "$it" },
+                onSelect = onTabSizeChange,
+                testTagPrefix = "editor_tab_size_segment"
+            )
+
+            Text(
+                text = "Indentation",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SegmentedPillSelector(
+                options = listOf(true, false),
+                selectedOption = prefs.editorInsertSpaces,
+                labelFor = { if (it) "Spaces" else "Tabs" },
+                onSelect = onInsertSpacesChange,
+                testTagPrefix = "editor_indent_segment"
+            )
+
+            Text(
+                text = "Autosave",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SegmentedPillSelector(
+                options = EditorAutosaveMode.entries,
+                selectedOption = prefs.editorAutosaveMode,
+                labelFor = { mode ->
+                    when (mode) {
+                        EditorAutosaveMode.OFF -> "Off"
+                        EditorAutosaveMode.ON_PAUSE -> "On pause"
+                        EditorAutosaveMode.AFTER_2S -> "After 2s"
+                    }
+                },
+                onSelect = onAutosaveModeChange,
+                testTagPrefix = "editor_autosave_segment"
+            )
+
+            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+
+            EditorPreferenceToggleRow(
+                title = "Word wrap",
+                subtitle = "Wrap long lines within the viewport width",
+                checked = prefs.editorWordWrap,
+                onCheckedChange = onWordWrapChange,
+                testTag = "settings_editor_word_wrap_switch"
+            )
+            EditorPreferenceToggleRow(
+                title = "Show line numbers",
+                subtitle = "Display the line-number gutter in code files",
+                checked = prefs.editorShowLineNumbers,
+                onCheckedChange = onShowLineNumbersChange,
+                testTag = "settings_editor_line_numbers_switch"
+            )
+            EditorPreferenceToggleRow(
+                title = "Auto-close brackets & quotes",
+                subtitle = "Automatically insert matching (), {}, [], \"\", '' pairs",
+                checked = prefs.editorAutoCloseBrackets,
+                onCheckedChange = onAutoCloseBracketsChange,
+                testTag = "settings_editor_auto_close_switch"
+            )
+            EditorPreferenceToggleRow(
+                title = "Show whitespace markers",
+                subtitle = "Visualize tabs and spaces in code editing views",
+                checked = prefs.editorShowWhitespace,
+                onCheckedChange = onShowWhitespaceChange,
+                testTag = "settings_editor_whitespace_switch"
+            )
+            EditorPreferenceToggleRow(
+                title = "Show hidden & ignored files",
+                subtitle = "Include .git, build, node_modules, and .gradle in the Project tree",
+                checked = prefs.projectTreeShowHidden,
+                onCheckedChange = onShowHiddenFilesChange,
+                testTag = "settings_tree_show_hidden_switch"
+            )
+            EditorPreferenceToggleRow(
+                title = "Show file size & modified time",
+                subtitle = "Display file metadata inline below names in the Project tree",
+                checked = prefs.projectTreeShowDetails,
+                onCheckedChange = onShowTreeDetailsChange,
+                testTag = "settings_tree_show_details_switch"
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorPreferenceToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+

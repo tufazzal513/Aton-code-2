@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
+import com.atoncode.app.domain.model.EditorAutosaveMode
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.TerminalApprovalMode
@@ -22,6 +23,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+@Serializable
+data class PersistedEditorTab(
+    val relativePath: String,
+    val isPreview: Boolean = false,
+    val cursorIndex: Int = 0,
+    val scrollOffset: Int = 0
+)
+
+@Serializable
+data class PersistedProjectTabsState(
+    val tabs: List<PersistedEditorTab> = emptyList(),
+    val activeRelativePath: String? = null
+)
 
 private val Context.atonDataStore: DataStore<Preferences> by preferencesDataStore(name = "aton_preferences")
 
@@ -98,7 +113,20 @@ data class UserPreferences(
     val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap(),
     val storageOnboardingDismissed: Boolean = false,
     val legacyMigrationDismissed: Boolean = false,
-    val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO
+    val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
+    // Project Tree & Code Editor IDE preferences
+    val editorFontSizeSp: Int = 13,
+    val editorTabSize: Int = 4,
+    val editorInsertSpaces: Boolean = true,
+    val editorWordWrap: Boolean = false,
+    val editorShowLineNumbers: Boolean = true,
+    val editorAutosaveMode: EditorAutosaveMode = EditorAutosaveMode.OFF,
+    val editorAutoCloseBrackets: Boolean = true,
+    val editorShowWhitespace: Boolean = false,
+    val projectTreeShowHidden: Boolean = false,
+    val projectTreeShowDetails: Boolean = true,
+    val projectTreeExpandedByProject: Map<String, List<String>> = emptyMap(),
+    val projectEditorTabsByProject: Map<String, PersistedProjectTabsState> = emptyMap()
 )
 
 class UserPreferencesRepository internal constructor(
@@ -162,6 +190,19 @@ class UserPreferencesRepository internal constructor(
         val STORAGE_ONBOARDING_DISMISSED = booleanPreferencesKey("storage_onboarding_dismissed")
         val LEGACY_MIGRATION_DISMISSED = booleanPreferencesKey("legacy_migration_dismissed")
         val AI_RESPONSE_LANGUAGE = stringPreferencesKey("ai_response_language")
+        // Project Tree & Code Editor IDE keys
+        val EDITOR_FONT_SIZE_SP = intPreferencesKey("editor_font_size_sp")
+        val EDITOR_TAB_SIZE = intPreferencesKey("editor_tab_size")
+        val EDITOR_INSERT_SPACES = booleanPreferencesKey("editor_insert_spaces")
+        val EDITOR_WORD_WRAP = booleanPreferencesKey("editor_word_wrap")
+        val EDITOR_SHOW_LINE_NUMBERS = booleanPreferencesKey("editor_show_line_numbers")
+        val EDITOR_AUTOSAVE_MODE = stringPreferencesKey("editor_autosave_mode")
+        val EDITOR_AUTO_CLOSE_BRACKETS = booleanPreferencesKey("editor_auto_close_brackets")
+        val EDITOR_SHOW_WHITESPACE = booleanPreferencesKey("editor_show_whitespace")
+        val PROJECT_TREE_SHOW_HIDDEN = booleanPreferencesKey("project_tree_show_hidden")
+        val PROJECT_TREE_SHOW_DETAILS = booleanPreferencesKey("project_tree_show_details")
+        val PROJECT_TREE_EXPANDED_JSON = stringPreferencesKey("project_tree_expanded_json")
+        val PROJECT_EDITOR_TABS_JSON = stringPreferencesKey("project_editor_tabs_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -218,7 +259,21 @@ class UserPreferencesRepository internal constructor(
             toolCallingModeByModel = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON]),
             storageOnboardingDismissed = prefs[Keys.STORAGE_ONBOARDING_DISMISSED] ?: false,
             legacyMigrationDismissed = prefs[Keys.LEGACY_MIGRATION_DISMISSED] ?: false,
-            aiResponseLanguage = AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE])
+            aiResponseLanguage = AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE]),
+            editorFontSizeSp = (prefs[Keys.EDITOR_FONT_SIZE_SP] ?: 13).coerceIn(10, 24),
+            editorTabSize = (prefs[Keys.EDITOR_TAB_SIZE] ?: 4).let { if (it in setOf(2, 4)) it else 4 },
+            editorInsertSpaces = prefs[Keys.EDITOR_INSERT_SPACES] ?: true,
+            editorWordWrap = prefs[Keys.EDITOR_WORD_WRAP] ?: false,
+            editorShowLineNumbers = prefs[Keys.EDITOR_SHOW_LINE_NUMBERS] ?: true,
+            editorAutosaveMode = prefs[Keys.EDITOR_AUTOSAVE_MODE]
+                ?.let { runCatching { EditorAutosaveMode.valueOf(it) }.getOrNull() }
+                ?: EditorAutosaveMode.OFF,
+            editorAutoCloseBrackets = prefs[Keys.EDITOR_AUTO_CLOSE_BRACKETS] ?: true,
+            editorShowWhitespace = prefs[Keys.EDITOR_SHOW_WHITESPACE] ?: false,
+            projectTreeShowHidden = prefs[Keys.PROJECT_TREE_SHOW_HIDDEN] ?: false,
+            projectTreeShowDetails = prefs[Keys.PROJECT_TREE_SHOW_DETAILS] ?: true,
+            projectTreeExpandedByProject = decodeExpandedPathsMap(prefs[Keys.PROJECT_TREE_EXPANDED_JSON]),
+            projectEditorTabsByProject = decodeProjectTabsMap(prefs[Keys.PROJECT_EDITOR_TABS_JSON])
         )
     }
 
@@ -489,6 +544,64 @@ class UserPreferencesRepository internal constructor(
         }
     }
 
+    suspend fun setEditorFontSizeSp(sizeSp: Int) {
+        dataStore.edit { it[Keys.EDITOR_FONT_SIZE_SP] = sizeSp.coerceIn(10, 24) }
+    }
+
+    suspend fun setEditorTabSize(tabSize: Int) {
+        dataStore.edit { it[Keys.EDITOR_TAB_SIZE] = if (tabSize <= 2) 2 else 4 }
+    }
+
+    suspend fun setEditorInsertSpaces(insertSpaces: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_INSERT_SPACES] = insertSpaces }
+    }
+
+    suspend fun setEditorWordWrap(wordWrap: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_WORD_WRAP] = wordWrap }
+    }
+
+    suspend fun setEditorShowLineNumbers(showLineNumbers: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_SHOW_LINE_NUMBERS] = showLineNumbers }
+    }
+
+    suspend fun setEditorAutosaveMode(mode: EditorAutosaveMode) {
+        dataStore.edit { it[Keys.EDITOR_AUTOSAVE_MODE] = mode.name }
+    }
+
+    suspend fun setEditorAutoCloseBrackets(enabled: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_AUTO_CLOSE_BRACKETS] = enabled }
+    }
+
+    suspend fun setEditorShowWhitespace(enabled: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_SHOW_WHITESPACE] = enabled }
+    }
+
+    suspend fun setProjectTreeShowHidden(showHidden: Boolean) {
+        dataStore.edit { it[Keys.PROJECT_TREE_SHOW_HIDDEN] = showHidden }
+    }
+
+    suspend fun setProjectTreeShowDetails(showDetails: Boolean) {
+        dataStore.edit { it[Keys.PROJECT_TREE_SHOW_DETAILS] = showDetails }
+    }
+
+    suspend fun setExpandedFoldersForProject(projectId: String, expandedPaths: List<String>) {
+        if (projectId.isBlank()) return
+        dataStore.edit { prefs ->
+            val current = decodeExpandedPathsMap(prefs[Keys.PROJECT_TREE_EXPANDED_JSON]).toMutableMap()
+            current[projectId] = expandedPaths.distinct().take(500)
+            prefs[Keys.PROJECT_TREE_EXPANDED_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun setEditorTabsForProject(projectId: String, tabsState: PersistedProjectTabsState) {
+        if (projectId.isBlank()) return
+        dataStore.edit { prefs ->
+            val current = decodeProjectTabsMap(prefs[Keys.PROJECT_EDITOR_TABS_JSON]).toMutableMap()
+            current[projectId] = tabsState
+            prefs[Keys.PROJECT_EDITOR_TABS_JSON] = json.encodeToString(current)
+        }
+    }
+
     private fun decodeFallbackOrder(raw: String?): List<FallbackModelTarget> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<FallbackModelTarget>>(raw) }.getOrDefault(emptyList())
@@ -506,6 +619,16 @@ class UserPreferencesRepository internal constructor(
             val mode = runCatching { ToolCallingMode.valueOf(value) }.getOrNull() ?: return@mapNotNull null
             key to mode
         }.toMap()
+    }
+
+    private fun decodeExpandedPathsMap(raw: String?): Map<String, List<String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, List<String>>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    private fun decodeProjectTabsMap(raw: String?): Map<String, PersistedProjectTabsState> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, PersistedProjectTabsState>>(raw) }.getOrDefault(emptyMap())
     }
 
     companion object {

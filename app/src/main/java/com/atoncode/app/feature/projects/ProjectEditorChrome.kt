@@ -1,0 +1,546 @@
+package com.atoncode.app.feature.projects
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Difference
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.domain.model.FileNode
+import com.atoncode.app.domain.model.FileSizeMode
+import com.atoncode.app.feature.chat.MarkdownRenderer
+import com.atoncode.app.feature.editor.EditorTabState
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun EditorTabRow(
+    tabs: List<EditorTabState>,
+    activePath: String?,
+    onSelectTab: (String) -> Unit,
+    onPinTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onCloseOtherTabs: (String) -> Unit,
+    onCloseAllTabs: () -> Unit,
+    onCopyTabPath: (String) -> Unit,
+    onRevealTabInTree: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (tabs.isEmpty()) return
+    val atonColors = LocalAtonColors.current
+    val scrollState = rememberScrollState()
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("editor_tab_row")
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scrollState)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { tab ->
+                    val isActive = tab.relativePath == activePath
+                    var menuOpen by remember(tab.relativePath) { mutableStateOf(false) }
+
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isActive) {
+                                MaterialTheme.colorScheme.surface
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            tonalElevation = if (isActive) 2.dp else 0.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .combinedClickable(
+                                    onClick = { onSelectTab(tab.relativePath) },
+                                    onDoubleClick = { onPinTab(tab.relativePath) },
+                                    onLongClick = { menuOpen = true }
+                                )
+                                .testTag("editor_tab_${tab.relativePath}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TintedIconTile(
+                                    icon = iconForFileNode(tab.fileNode),
+                                    tint = tileTintForFileNode(tab.fileNode),
+                                    size = 20.dp,
+                                    iconSize = 12.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tab.fileNode.name,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontStyle = if (tab.isPreview) FontStyle.Italic else FontStyle.Normal,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
+                                    ),
+                                    color = if (isActive) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (tab.isModified) {
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(2.dp))
+                                IconButton(
+                                    onClick = { onCloseTab(tab.relativePath) },
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .testTag("editor_tab_close_${tab.relativePath}")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Close ${tab.fileNode.name}",
+                                        modifier = Modifier.size(13.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false }
+                        ) {
+                            if (tab.isPreview) {
+                                DropdownMenuItem(
+                                    text = { Text("Keep tab open") },
+                                    leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onPinTab(tab.relativePath)
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Close") },
+                                onClick = {
+                                    menuOpen = false
+                                    onCloseTab(tab.relativePath)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Close others") },
+                                enabled = tabs.size > 1,
+                                onClick = {
+                                    menuOpen = false
+                                    onCloseOtherTabs(tab.relativePath)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Close all") },
+                                onClick = {
+                                    menuOpen = false
+                                    onCloseAllTabs()
+                                }
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Copy path") },
+                                onClick = {
+                                    menuOpen = false
+                                    onCopyTabPath(tab.relativePath)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Reveal in tree") },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onRevealTabInTree(tab.relativePath)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+        }
+    }
+}
+
+@Composable
+fun ExternalChangeBanner(
+    tab: EditorTabState,
+    onReloadFromDisk: () -> Unit,
+    onKeepMine: () -> Unit,
+    onShowDiff: () -> Unit,
+    onDismissAtonBanner: () -> Unit
+) {
+    when {
+        tab.hasExternalConflict -> {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "File modified on disk while you have unsaved edits.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        TextButton(onClick = onShowDiff) { Text("Diff") }
+                        TextButton(onClick = onReloadFromDisk) { Text("Reload") }
+                        TextButton(onClick = onKeepMine) { Text("Keep mine") }
+                    }
+                }
+            }
+        }
+        tab.updatedByAtonToolName != null -> {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Updated by ATON (${tab.updatedByAtonToolName})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onShowDiff) {
+                            Icon(Icons.Rounded.Difference, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Show diff")
+                        }
+                        IconButton(onClick = onDismissAtonBanner, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LargeFileChunkBanner(
+    tab: EditorTabState,
+    onLoadChunkStartLine: (Int) -> Unit
+) {
+    val rr = tab.readResult
+    if (!rr.isChunked && tab.fileSizeMode != FileSizeMode.READ_ONLY_CHUNKED) return
+    val start = rr.chunkStartLine.coerceAtLeast(1)
+    val end = rr.chunkEndLine.coerceAtLeast(start)
+    val totalLabel = if (rr.totalLineCount > 0) "of ${rr.totalLineCount}" else "(streaming)"
+    val canPrev = start > 1
+    val canNext = if (rr.totalLineCount > 0) end < rr.totalLineCount else (end - start + 1) >= 500
+
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Read-only (${ProjectFileManager.formatFileSize(tab.fileNode.sizeBytes)}) · Lines $start–$end $totalLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { onLoadChunkStartLine((start - 500).coerceAtLeast(1)) },
+                    enabled = canPrev,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous 500 lines")
+                }
+                IconButton(
+                    onClick = { onLoadChunkStartLine(end + 1) },
+                    enabled = canNext,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next 500 lines")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LargeFileDecisionCard(
+    node: FileNode,
+    mode: FileSizeMode,
+    onLoadFirst500Lines: () -> Unit,
+    onOpenWithOtherApp: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(44.dp)
+            )
+            Text(
+                text = if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) {
+                    "File exceeds 10 MB"
+                } else {
+                    "Large file (${ProjectFileManager.formatFileSize(node.sizeBytes)})"
+                },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+            )
+            Text(
+                text = if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) {
+                    "${node.name} is ${ProjectFileManager.formatFileSize(node.sizeBytes)}. Open the first 500 lines in read-only mode to inspect it safely."
+                } else {
+                    "${node.name} is over 1 MB and opens in chunked read-only mode (500 lines per page)."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onLoadFirst500Lines,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        if (mode == FileSizeMode.TOO_LARGE_READ_ONLY) "Open first 500 lines (read-only)"
+                        else "Load 500-line chunk"
+                    )
+                }
+                TextButton(onClick = onOpenWithOtherApp) {
+                    Text("Open external")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MarkdownPreviewPane(
+    markdown: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        MarkdownRenderer(markdown = markdown)
+        Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+@Composable
+fun EditorStatusBar(
+    lineNumber: Int,
+    columnNumber: Int,
+    selectionLength: Int,
+    encodingLabel: String,
+    lineEndingLabel: String,
+    indentLabel: String,
+    languageLabel: String,
+    isReadOnly: Boolean,
+    onLineColumnClick: () -> Unit,
+    onEncodingClick: () -> Unit,
+    onLineEndingClick: () -> Unit,
+    onIndentClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val atonColors = LocalAtonColors.current
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("editor_status_bar")
+    ) {
+        Column {
+            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = buildString {
+                        append("Ln $lineNumber, Col $columnNumber")
+                        if (selectionLength > 0) append(" ($selectionLength sel)")
+                    },
+                    style = AtonMonoTypography.small,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onLineColumnClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("status_bar_ln_col")
+                )
+                Text(
+                    text = encodingLabel,
+                    style = AtonMonoTypography.small,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = !isReadOnly, onClick = onEncodingClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = lineEndingLabel,
+                    style = AtonMonoTypography.small,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = !isReadOnly, onClick = onLineEndingClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = indentLabel,
+                    style = AtonMonoTypography.small,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onIndentClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = languageLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (isReadOnly) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = "RO",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

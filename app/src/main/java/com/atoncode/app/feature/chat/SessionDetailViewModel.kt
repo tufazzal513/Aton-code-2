@@ -284,6 +284,9 @@ class SessionDetailViewModel(
 
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
     val isRefreshingModels: StateFlow<Boolean> = _isRefreshingModels.asStateFlow()
+    val pendingComposerDrafts: StateFlow<Map<String, String>> = repository.pendingComposerDrafts
+
+    fun consumePendingComposerDraft(): String? = repository.consumeComposerDraft(sessionId)
 
     val enabledProviders: StateFlow<List<ProviderEntity>> = combine(
         repository.providers,

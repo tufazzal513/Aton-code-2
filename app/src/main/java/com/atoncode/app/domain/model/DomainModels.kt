@@ -127,8 +127,31 @@ enum class TerminalApprovalMode(val label: String, val description: String) {
 
 enum class FileSortOrder(val label: String) {
     NAME_ASC("Name (A–Z)"),
+    TYPE_ASC("Type (A–Z)"),
     DATE_DESC("Date (Newest)"),
     SIZE_DESC("Size (Largest)")
+}
+
+enum class ProjectTreeViewMode(val label: String) {
+    PROJECT("Project"),
+    RECENT_FILES("Recent files")
+}
+
+enum class EditorAutosaveMode(val label: String) {
+    OFF("Off"),
+    ON_PAUSE("On leave / pause"),
+    AFTER_2S("After 2s idle")
+}
+
+enum class LineEnding(val label: String, val sequence: String) {
+    LF("LF", "\n"),
+    CRLF("CRLF", "\r\n")
+}
+
+enum class FileSizeMode {
+    EDITABLE,
+    READ_ONLY_CHUNKED,
+    TOO_LARGE_READ_ONLY
 }
 
 @Serializable
@@ -150,7 +173,12 @@ data class FileReadResult(
     val isBinary: Boolean = false,
     val isTooLarge: Boolean = false,
     val encodingName: String = "UTF-8",
-    val usesCrLf: Boolean = false
+    val usesCrLf: Boolean = false,
+    val hasBom: Boolean = false,
+    val isChunked: Boolean = false,
+    val totalLineCount: Int = 0,
+    val chunkStartLine: Int = 1,
+    val chunkEndLine: Int = 0
 )
 
 data class FolderInspectionSummary(

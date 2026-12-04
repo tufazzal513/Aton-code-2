@@ -1,18 +1,23 @@
 package com.atoncode.app.feature.projects
 
+import android.content.Intent
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,10 +27,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -41,7 +48,6 @@ import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Refresh
-import android.content.Intent
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
@@ -50,6 +56,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +65,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -68,23 +77,32 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.files.ProjectFileManager
-import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.LoadingIndicator
@@ -101,6 +119,7 @@ import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
 import com.atoncode.app.feature.editor.CodeEditorPane
 import com.atoncode.app.feature.editor.FilePreviewPane
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +134,10 @@ fun ProjectBrowserScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val treeListState = rememberLazyListState()
     var showCreateFileDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showProjectSwitcher by remember { mutableStateOf(false) }
@@ -125,6 +148,49 @@ fun ProjectBrowserScreen(
     var deleteWithFiles by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
     var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
+    var quickActionTarget by remember { mutableStateOf<FileNode?>(null) }
+    var treeWidthDp by remember { mutableFloatStateOf(290f) }
+
+    fun openNodeExternally(node: FileNode, mimeOverride: String? = null) {
+        val uri = viewModel.getViewableUri(node)
+        if (uri == null) {
+            viewModel.reportStatus("Unable to resolve URI for ${node.name}")
+            return
+        }
+        val mime = mimeOverride
+            ?: URLConnection.guessContentTypeFromName(node.name)
+            ?: "*/*"
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(viewIntent, "Open ${node.name}"))
+        }.onFailure {
+            viewModel.reportStatus("No compatible app found for ${node.name}")
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onLifecycleResume()
+                Lifecycle.Event.ON_PAUSE -> viewModel.onLifecyclePause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(uiState.scrollToTreeTarget) {
+        val target = uiState.scrollToTreeTarget ?: return@LaunchedEffect
+        val idx = uiState.treeRows.indexOfFirst { it.node?.relativePath == target.first }
+        if (idx >= 0) {
+            treeListState.animateScrollToItem(idx)
+        }
+        viewModel.clearScrollToTreeTarget()
+    }
 
     val exportZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
@@ -157,6 +223,10 @@ fun ProjectBrowserScreen(
     }
 
     fun handleBackPress() {
+        if (drawerState.isOpen) {
+            coroutineScope.launch { drawerState.close() }
+            return
+        }
         if (uiState.openFileReadResult != null) {
             if (uiState.isEditingModified) {
                 showDiscardDialog = true
@@ -168,16 +238,60 @@ fun ProjectBrowserScreen(
         }
     }
 
-    BackHandler(enabled = uiState.openFileReadResult != null || uiState.currentPath.isNotEmpty()) {
+    BackHandler(enabled = drawerState.isOpen || uiState.openFileReadResult != null || uiState.currentPath.isNotEmpty()) {
         handleBackPress()
     }
 
     val openReadResult = uiState.openFileReadResult
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+    @Composable
+    fun RenderProjectTree(onFileOpened: () -> Unit = {}) {
+        ProjectToolWindowPanel(
+            projectName = uiState.project?.name ?: "Project",
+            treeRows = uiState.treeRows,
+            recentFiles = uiState.recentFiles,
+            viewMode = uiState.treeViewMode,
+            sortOrder = uiState.sortOrder,
+            showHidden = uiState.showHiddenFiles,
+            showDetails = uiState.showTreeDetails,
+            isLoading = uiState.isLoading,
+            isRefreshing = uiState.isRefreshingTree,
+            isPermissionRevoked = uiState.isPermissionRevoked,
+            errorMessage = uiState.errorMessage,
+            activeFilePath = openReadResult?.node?.relativePath,
+            selectedPaths = emptySet(),
+            isMultiSelectMode = false,
+            listState = treeListState,
+            onChangeViewMode = viewModel::changeTreeViewMode,
+            onChangeSortOrder = viewModel::changeSortOrder,
+            onToggleShowHidden = viewModel::toggleShowHiddenFiles,
+            onToggleShowDetails = viewModel::toggleShowTreeDetails,
+            onLocateOpenedFile = viewModel::locateOpenedFile,
+            onExpandAll = viewModel::expandAllLoadedFolders,
+            onCollapseAll = viewModel::collapseAllFolders,
+            onRefresh = viewModel::refresh,
+            onRegrantPermission = { regrantLauncher.launch(null) },
+            onToggleFolder = viewModel::toggleFolderExpanded,
+            onOpenFile = { node ->
+                viewModel.openFile(node)
+                onFileOpened()
+            },
+            onNodeLongPress = { node -> quickActionTarget = node },
+            onNodeMenuClick = { node -> quickActionTarget = node },
+            onToggleSelectNode = {},
+            onShowMoreInFolder = viewModel::showMoreInFolder
+        )
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 720.dp
+        val density = LocalDensity.current
+
+        val mainScaffold: @Composable () -> Unit = {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -192,19 +306,19 @@ fun ProjectBrowserScreen(
                     }
                 },
                 title = {
-                    if (openReadResult != null) {
+                    if (activeTab != null) {
                         Column {
                             Text(
                                 text = buildString {
-                                    append(openReadResult.node.name)
-                                    if (uiState.isEditingModified) append(" ●")
+                                    append(activeTab.fileNode.name)
+                                    if (activeTab.isModified) append(" ●")
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = openReadResult.node.relativePath,
+                                text = activeTab.relativePath,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -269,16 +383,24 @@ fun ProjectBrowserScreen(
                     }
                 },
                 actions = {
-                    if (openReadResult != null) {
-                        if (uiState.isEditMode) {
-                            IconButton(
-                                onClick = {
-                                    if (uiState.isEditingModified) showDiscardDialog = true
-                                    else viewModel.closeOpenFile()
+                    if (!isWideScreen) {
+                        IconButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    if (drawerState.isOpen) drawerState.close() else drawerState.open()
                                 }
-                            ) {
-                                Icon(Icons.Rounded.Visibility, contentDescription = "Close editor")
-                            }
+                            },
+                            modifier = Modifier.testTag("explorer_project_drawer_button")
+                        ) {
+                            Icon(Icons.Rounded.AccountTree, contentDescription = "Project tool window")
+                        }
+                    }
+                    if (activeTab != null) {
+                        IconButton(
+                            onClick = { viewModel.requestCloseTab(activeTab.relativePath) },
+                            modifier = Modifier.testTag("editor_close_tab_button")
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close tab")
                         }
                     } else {
                         Box {
@@ -414,30 +536,186 @@ fun ProjectBrowserScreen(
             }
         }
     ) { innerPadding ->
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (openReadResult != null) {
-                if (uiState.isEditMode) {
-                    CodeEditorPane(
-                        fileKey = openReadResult.node.uriString,
-                        fileName = openReadResult.node.name,
-                        extension = openReadResult.node.extension,
-                        content = uiState.editorContent,
-                        isModified = uiState.isEditingModified,
-                        historyManager = viewModel.historyManager,
-                        onContentChange = viewModel::updateEditorContent,
-                        onSave = { viewModel.saveOpenFile(closeAfterSave = false) }
-                    )
-                } else {
-                    FilePreviewPane(
-                        readResult = openReadResult,
-                        onSwitchToEdit = viewModel::enterEditMode
+            if (isWideScreen) {
+                Box(
+                    modifier = Modifier
+                        .width(treeWidthDp.dp)
+                        .fillMaxHeight()
+                ) {
+                    RenderProjectTree()
+                }
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures { _, dragAmount ->
+                                val deltaDp = with(density) { dragAmount.toDp().value }
+                                treeWidthDp = (treeWidthDp + deltaDp).coerceIn(220f, 440f)
+                            }
+                        }
+                ) {
+                    VerticalDivider(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = LocalAtonColors.current.subtleBorder
                     )
                 }
-            } else {
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                if (activeTab != null) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        EditorTabRow(
+                            tabs = uiState.openTabs,
+                            activePath = activeTab.relativePath,
+                            onSelectTab = viewModel::selectEditorTab,
+                            onPinTab = viewModel::pinEditorTab,
+                            onCloseTab = viewModel::requestCloseTab,
+                            onCloseOtherTabs = viewModel::requestCloseOtherTabs,
+                            onCloseAllTabs = viewModel::requestCloseAllTabs,
+                            onCopyTabPath = { path ->
+                                copyToClipboard("path", viewModel.resolveAbsolutePath(path))
+                            },
+                            onRevealTabInTree = { path ->
+                                viewModel.revealPathInTree(path)
+                                if (!isWideScreen) {
+                                    coroutineScope.launch { drawerState.open() }
+                                }
+                            }
+                        )
+                        EditorBreadcrumbBar(
+                            projectName = uiState.project?.name ?: "project",
+                            relativePath = activeTab.relativePath,
+                            onRevealFolderInTree = { targetFolder ->
+                                viewModel.revealPathInTree(targetFolder)
+                                if (!isWideScreen) {
+                                    coroutineScope.launch { drawerState.open() }
+                                }
+                            },
+                            onLocateCurrentFile = {
+                                viewModel.locateOpenedFile()
+                                if (!isWideScreen) {
+                                    coroutineScope.launch { drawerState.open() }
+                                }
+                            }
+                        )
+                        HorizontalDivider(color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f))
+                        ExternalChangeBanner(
+                            tab = activeTab,
+                            onReloadFromDisk = { viewModel.reloadTabFromDisk(activeTab.relativePath) },
+                            onKeepMine = { viewModel.keepMineExternalConflict(activeTab.relativePath) },
+                            onShowDiff = { viewModel.showDiffForTab(activeTab.relativePath) },
+                            onDismissAtonBanner = { viewModel.dismissAtonBanner(activeTab.relativePath) }
+                        )
+                        LargeFileChunkBanner(
+                            tab = activeTab,
+                            onLoadChunkStartLine = { startLine ->
+                                viewModel.loadLargeFileChunk(
+                                    relativePath = activeTab.relativePath,
+                                    startLine = startLine,
+                                    allowOver10Mb = activeTab.fileSizeMode == FileSizeMode.TOO_LARGE_READ_ONLY
+                                )
+                            }
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            val extLower = activeTab.fileNode.extension.lowercase()
+                            when {
+                                activeTab.isAwaitingLargeChunkDecision -> {
+                                    LargeFileDecisionCard(
+                                        node = activeTab.fileNode,
+                                        mode = activeTab.fileSizeMode,
+                                        onLoadFirst500Lines = {
+                                            viewModel.loadLargeFileChunk(
+                                                relativePath = activeTab.relativePath,
+                                                startLine = 1,
+                                                allowOver10Mb = activeTab.fileSizeMode == FileSizeMode.TOO_LARGE_READ_ONLY
+                                            )
+                                        },
+                                        onOpenWithOtherApp = { openNodeExternally(activeTab.fileNode) }
+                                    )
+                                }
+                                extLower in ProjectStorageOperations.IMAGE_EXTENSIONS -> {
+                                    ImageViewerPane(
+                                        node = activeTab.fileNode,
+                                        onOpenWithOtherApp = { openNodeExternally(activeTab.fileNode, "image/*") },
+                                        onShare = {
+                                            viewModel.prepareShareFile(activeTab.fileNode) { shareIntent ->
+                                                context.startActivity(Intent.createChooser(shareIntent, "Share ${activeTab.fileNode.name}"))
+                                            }
+                                        }
+                                    )
+                                }
+                                activeTab.readResult.isBinary -> {
+                                    BinaryFileInfoPane(
+                                        node = activeTab.fileNode,
+                                        onOpenWithOtherApp = { openNodeExternally(activeTab.fileNode) },
+                                        onShare = {
+                                            viewModel.prepareShareFile(activeTab.fileNode) { shareIntent ->
+                                                context.startActivity(Intent.createChooser(shareIntent, "Share ${activeTab.fileNode.name}"))
+                                            }
+                                        }
+                                    )
+                                }
+                                else -> {
+                                    CodeEditorPane(
+                                        fileKey = "${activeTab.relativePath}_${activeTab.readResult.chunkStartLine}",
+                                        fileName = activeTab.fileNode.name,
+                                        extension = activeTab.fileNode.extension,
+                                        content = activeTab.content,
+                                        isModified = activeTab.isModified,
+                                        historyManager = viewModel.historyManagerFor(activeTab.relativePath),
+                                        onContentChange = viewModel::updateEditorContent,
+                                        onSave = { viewModel.saveOpenFile(closeAfterSave = false) },
+                                        fontSizeSp = uiState.editorFontSizeSp,
+                                        tabSize = uiState.editorTabSize,
+                                        insertSpaces = uiState.editorInsertSpaces,
+                                        wordWrap = uiState.editorWordWrap,
+                                        showLineNumbers = uiState.editorShowLineNumbers,
+                                        autoCloseBrackets = uiState.editorAutoCloseBrackets,
+                                        showWhitespace = uiState.editorShowWhitespace,
+                                        isReadOnly = activeTab.isReadOnlyLocked,
+                                        isMarkdownPreview = activeTab.isMarkdownPreview,
+                                        initialCursorIndex = activeTab.cursorIndex,
+                                        initialScrollOffset = activeTab.scrollOffset,
+                                        encodingLabel = if (activeTab.hasBom) "UTF-8 BOM" else "UTF-8",
+                                        lineEndingLabel = activeTab.lineEnding.label,
+                                        requestedLineJump = uiState.requestedLineJump,
+                                        onLineJumpConsumed = viewModel::consumeRequestedLineJump,
+                                        onToggleWordWrap = viewModel::toggleWordWrap,
+                                        onToggleLineNumbers = viewModel::toggleShowLineNumbers,
+                                        onToggleShowWhitespace = viewModel::toggleShowWhitespace,
+                                        onToggleReadOnly = { viewModel.toggleTabReadOnly(activeTab.relativePath) },
+                                        onFontSizeChange = viewModel::setEditorFontSizeSp,
+                                        onToggleMarkdownPreview = { viewModel.toggleMarkdownPreview(activeTab.relativePath) },
+                                        onFormatJson = viewModel::formatActiveJson,
+                                        onOpenHtmlInBrowser = if (extLower == "html" || extLower == "htm") {
+                                            { openNodeExternally(activeTab.fileNode, "text/html") }
+                                        } else null,
+                                        onOpenOutline = { showOutlineSheet = true },
+                                        onOpenLocalHistory = {
+                                            viewModel.loadLocalHistoryForActiveTab()
+                                            showLocalHistorySheet = true
+                                        },
+                                        onToggleEncodingBom = viewModel::toggleActiveTabBom,
+                                        onToggleLineEnding = viewModel::toggleActiveTabLineEnding,
+                                        onToggleIndentStyle = viewModel::toggleIndentStyle,
+                                        onCursorOrScrollChange = viewModel::updateActiveTabCursorAndScroll
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
                 Column(modifier = Modifier.fillMaxSize()) {
                     androidx.compose.material3.PrimaryTabRow(
                         selectedTabIndex = uiState.selectedTab,
@@ -507,111 +785,17 @@ fun ProjectBrowserScreen(
                                     )
                                 }
 
-                                // Breadcrumbs + inline search trigger
-                                if (!uiState.isSearchMode) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = uiState.project?.name ?: "project",
-                                                style = AtonMonoTypography.small,
-                                                color = if (uiState.currentPath.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable { viewModel.navigateToDirectory("") }
-                                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            )
-                                            Text("/", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                text = "root",
-                                                style = AtonMonoTypography.small,
-                                                color = if (uiState.currentPath.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable { viewModel.navigateToDirectory("") }
-                                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            )
-                                            val segments = uiState.currentPath.split('/').filter { it.isNotEmpty() }
-                                            segments.forEachIndexed { index, segment ->
-                                                Text("/", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                val targetPath = segments.take(index + 1).joinToString("/")
-                                                Text(
-                                                    text = segment,
-                                                    style = AtonMonoTypography.small,
-                                                    color = if (index == segments.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .clickable { viewModel.navigateToDirectory(targetPath) }
-                                                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                        IconButton(onClick = { viewModel.setSearchMode(true) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Search,
-                                                contentDescription = "Search project files",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                val displayList = if (uiState.isSearchMode && uiState.searchQuery.trim().length >= 2) {
-                                    uiState.searchResults
-                                } else {
-                                    uiState.entries
-                                }
-
-                                when {
-                                    uiState.isLoading -> LoadingIndicator("Reading directory…")
-                                    uiState.isPermissionRevoked -> {
-                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            EmptyState(
-                                                icon = Icons.Rounded.LockReset,
-                                                title = "Folder Access Revoked",
-                                                subtitle = uiState.errorMessage ?: "Please re-grant folder access via Storage Access Framework.",
-                                                actionLabel = "Re-grant Folder Access",
-                                                onAction = { regrantLauncher.launch(null) },
-                                                testTag = "permission_revoked_state"
-                                            )
-                                        }
-                                    }
-                                    uiState.errorMessage != null -> {
+                                if (uiState.isSearchMode && uiState.searchQuery.trim().length >= 2) {
+                                    val displayList = uiState.searchResults
+                                    if (displayList.isEmpty()) {
                                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                             EmptyState(
                                                 icon = Icons.Rounded.Folder,
-                                                title = "Unable to open folder",
-                                                subtitle = uiState.errorMessage ?: "Access failed.",
-                                                actionLabel = "Retry",
-                                                onAction = viewModel::refresh
+                                                title = "No matching files",
+                                                subtitle = "Try another file or folder name."
                                             )
                                         }
-                                    }
-                                    displayList.isEmpty() -> {
-                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            EmptyState(
-                                                icon = Icons.Rounded.Folder,
-                                                title = if (uiState.isSearchMode) "No matching files" else "Folder is empty",
-                                                subtitle = if (uiState.isSearchMode) {
-                                                    "Try another file or folder name."
-                                                } else {
-                                                    "Create a new file or subdirectory using the toolbar actions."
-                                                }
-                                            )
-                                        }
-                                    }
-                                    else -> {
+                                    } else {
                                         LazyColumn(
                                             modifier = Modifier.fillMaxSize(),
                                             contentPadding = PaddingValues(16.dp),
@@ -620,7 +804,7 @@ fun ProjectBrowserScreen(
                                             items(displayList, key = { it.uriString }) { node ->
                                                 FileEntryRow(
                                                     node = node,
-                                                    showRelativePath = uiState.isSearchMode,
+                                                    showRelativePath = true,
                                                     onClick = {
                                                         if (node.isDirectory) viewModel.navigateToDirectory(node.relativePath)
                                                         else viewModel.openFile(node)
@@ -636,6 +820,20 @@ fun ProjectBrowserScreen(
                                                     onDelete = { deleteTarget = node }
                                                 )
                                             }
+                                        }
+                                    }
+                                } else {
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        EditorBreadcrumbBar(
+                                            projectName = uiState.project?.name ?: "project",
+                                            relativePath = uiState.currentPath,
+                                            onRevealFolderInTree = { targetFolder ->
+                                                viewModel.navigateToDirectory(targetFolder)
+                                            }
+                                        )
+                                        HorizontalDivider(color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f))
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            RenderProjectTree()
                                         }
                                     }
                                 }
@@ -805,6 +1003,88 @@ fun ProjectBrowserScreen(
                 }
             }
         }
+        }
+        }
+
+        if (isWideScreen) {
+            mainScaffold()
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = openReadResult != null || drawerState.isOpen,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        modifier = Modifier.width(308.dp)
+                    ) {
+                        RenderProjectTree(
+                            onFileOpened = {
+                                coroutineScope.launch { drawerState.close() }
+                            }
+                        )
+                    }
+                },
+                content = mainScaffold
+            )
+        }
+    }
+
+    quickActionTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { quickActionTarget = null },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(target.name, style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = target.relativePath,
+                        style = AtonMonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (!target.isDirectory) {
+                        TextButton(
+                            onClick = {
+                                quickActionTarget = null
+                                viewModel.prepareShareFile(target) { shareIntent ->
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share ${target.name}"))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Share", modifier = Modifier.weight(1f))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            quickActionTarget = null
+                            renameTarget = target
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Rename", modifier = Modifier.weight(1f))
+                    }
+                    TextButton(
+                        onClick = {
+                            quickActionTarget = null
+                            deleteTarget = target
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Delete", color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { quickActionTarget = null }) { Text("Close") }
+            }
+        )
     }
 
     if (showCreateFileDialog) {
@@ -872,33 +1152,104 @@ fun ProjectBrowserScreen(
         )
     }
 
-    if (showDiscardDialog) {
+    if (uiState.pendingCloseTabPaths.isNotEmpty()) {
+        val dirtyNames = uiState.openTabs
+            .filter { it.relativePath in uiState.pendingCloseTabPaths && it.isModified }
+            .map { it.fileNode.name }
         AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
+            onDismissRequest = viewModel::dismissClosePendingTabs,
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Unsaved changes", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("Save your edits to '${openReadResult?.node?.name}' before closing?") },
+            text = {
+                Text(
+                    if (dirtyNames.size == 1) "Save your edits to '${dirtyNames.first()}' before closing?"
+                    else "Save unsaved changes in ${dirtyNames.size} tabs before closing?"
+                )
+            },
             dismissButton = {
                 TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        viewModel.closeOpenFile()
-                    }
+                    onClick = { viewModel.confirmClosePendingTabs(saveBeforeClosing = false) }
                 ) { Text("Discard", color = MaterialTheme.colorScheme.error) }
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { showDiscardDialog = false }) { Text("Cancel") }
+                    TextButton(onClick = viewModel::dismissClosePendingTabs) { Text("Cancel") }
                     Button(
-                        onClick = {
-                            showDiscardDialog = false
-                            viewModel.saveOpenFile(closeAfterSave = true)
-                        },
+                        onClick = { viewModel.confirmClosePendingTabs(saveBeforeClosing = true) },
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("Save") }
                 }
             }
+        )
+    }
+
+    uiState.diffDialogData?.let { (filePath, before, after) ->
+        CodeDiffDialog(
+            title = "Changes in ${filePath.substringAfterLast('/')}",
+            filePath = filePath,
+            beforeContent = before,
+            afterContent = after,
+            onDismiss = viewModel::dismissDiffDialog
+        )
+    }
+
+    if (showSearchEverywhereDialog) {
+        SearchEverywhereDialog(
+            query = uiState.searchEverywhereQuery,
+            results = uiState.searchEverywhereResults,
+            onQueryChange = viewModel::refreshSearchEverywhere,
+            onSelectFile = { node -> viewModel.openFile(node, asPreview = false) },
+            onDismiss = { showSearchEverywhereDialog = false }
+        )
+    }
+
+    findInFilesReplaceMode?.let { replaceMode ->
+        FindReplaceInFilesDialog(
+            initialReplaceMode = replaceMode,
+            query = uiState.findInFilesQuery,
+            replaceText = uiState.findInFilesReplaceText,
+            fileFilterGlobs = uiState.findInFilesFilter,
+            matchCase = uiState.findInFilesMatchCase,
+            wholeWord = uiState.findInFilesWholeWord,
+            isRegex = uiState.findInFilesRegex,
+            isSearching = uiState.findInFilesScanning,
+            scannedCount = uiState.findInFilesScannedCount,
+            results = uiState.findInFilesResults,
+            errorMessage = uiState.findInFilesError,
+            onQueryChange = viewModel::updateFindInFilesQuery,
+            onReplaceTextChange = viewModel::updateFindInFilesReplaceText,
+            onFileFilterChange = viewModel::updateFindInFilesFilter,
+            onToggleMatchCase = viewModel::toggleFindInFilesMatchCase,
+            onToggleWholeWord = viewModel::toggleFindInFilesWholeWord,
+            onToggleRegex = viewModel::toggleFindInFilesRegex,
+            onRunSearch = viewModel::runFindInFiles,
+            onReplaceInFiles = viewModel::replaceAllInFoundFiles,
+            onOpenMatch = viewModel::openFileAtLine,
+            onDismiss = { findInFilesReplaceMode = null }
+        )
+    }
+
+    if (showOutlineSheet && activeTab != null) {
+        val symbols = remember(activeTab.relativePath, activeTab.content) {
+            viewModel.parseActiveTabOutline()
+        }
+        CodeStructureBottomSheet(
+            fileName = activeTab.fileNode.name,
+            symbols = symbols,
+            onJumpToLine = viewModel::jumpActiveEditorToLine,
+            onDismiss = { showOutlineSheet = false }
+        )
+    }
+
+    if (showLocalHistorySheet && activeTab != null) {
+        LocalHistoryBottomSheet(
+            fileName = activeTab.fileNode.name,
+            currentContent = activeTab.content,
+            snapshots = uiState.localHistorySnapshots,
+            onLoadSnapshotContent = viewModel::loadLocalHistorySnapshotContent,
+            onRestoreContent = viewModel::restoreLocalHistoryContent,
+            onDismiss = { showLocalHistorySheet = false }
         )
     }
 
@@ -956,28 +1307,6 @@ fun ProjectBrowserScreen(
     }
 }
 
-private fun iconForFileNode(node: FileNode): ImageVector {
-    if (node.isDirectory) return Icons.Rounded.Folder
-    return when (node.extension.lowercase()) {
-        "kt", "kts", "java", "py", "js", "jsx", "ts", "tsx", "go", "rs", "c", "cpp", "cc", "h", "hpp", "php" -> Icons.Rounded.Code
-        "json", "yaml", "yml", "xml", "toml", "sql" -> Icons.Rounded.DataObject
-        "sh", "bat" -> Icons.Rounded.Terminal
-        "png", "jpg", "jpeg", "webp", "gif", "svg" -> Icons.Rounded.Image
-        else -> Icons.Rounded.Description
-    }
-}
-
-private fun tileTintForFileNode(node: FileNode): AtonTileTint {
-    if (node.isDirectory) return AtonTileTint.AMBER
-    return when (node.extension.lowercase()) {
-        "html", "htm", "css", "scss", "js", "jsx", "ts", "tsx" -> AtonTileTint.BLUE
-        "kt", "kts", "java" -> AtonTileTint.PURPLE
-        "py", "sh", "bat" -> AtonTileTint.GREEN
-        "json", "yaml", "yml", "xml", "toml", "sql" -> AtonTileTint.CYAN
-        "png", "jpg", "jpeg", "webp", "gif", "svg" -> AtonTileTint.GREEN
-        else -> AtonTileTint.NEUTRAL
-    }
-}
 
 @Composable
 private fun FileEntryRow(

@@ -25,9 +25,23 @@ interface ProjectStorageOperations {
     suspend fun searchFiles(query: String, maxResults: Int = 100): Result<List<FileNode>>
     suspend fun getFileInfo(relativePath: String): Result<FileNode>
     suspend fun getFileSize(relativePath: String): Result<Long>
+    suspend fun readFileChunk(
+        relativePath: String,
+        startLine: Int = 1,
+        maxLines: Int = 500,
+        maxChunkBytes: Int = DEFAULT_MAX_CHUNK_BYTES
+    ): Result<FileReadResult> = readFile(relativePath, maxChunkBytes)
 
     companion object {
         const val DEFAULT_MAX_PREVIEW_BYTES = 512 * 1024
+        const val DEFAULT_MAX_EDITOR_BYTES = 1024 * 1024 // 1 MB editable cap
+        const val DEFAULT_MAX_CHUNK_BYTES = 10 * 1024 * 1024 // 10 MB chunked read-only cap
+
+        fun classifyFileSizeMode(sizeBytes: Long): com.atoncode.app.domain.model.FileSizeMode = when {
+            sizeBytes <= DEFAULT_MAX_EDITOR_BYTES -> com.atoncode.app.domain.model.FileSizeMode.EDITABLE
+            sizeBytes <= DEFAULT_MAX_CHUNK_BYTES -> com.atoncode.app.domain.model.FileSizeMode.READ_ONLY_CHUNKED
+            else -> com.atoncode.app.domain.model.FileSizeMode.TOO_LARGE_READ_ONLY
+        }
 
         val BINARY_EXTENSIONS = setOf(
             "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico",
@@ -36,6 +50,8 @@ interface ProjectStorageOperations {
             "mp3", "wav", "ogg", "mp4", "mkv", "mov",
             "ttf", "otf", "woff", "woff2", "class", "o"
         )
+
+        val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
 
         fun isLikelyBinary(extension: String, sampleBytes: ByteArray, length: Int): Boolean {
             if (extension.lowercase() in BINARY_EXTENSIONS) return true
@@ -54,6 +70,11 @@ interface ProjectStorageOperations {
                 FileSortOrder.NAME_ASC -> nodes.sortedWith(
                     compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() }
                 )
+                FileSortOrder.TYPE_ASC -> nodes.sortedWith(
+                    compareBy<FileNode> { !it.isDirectory }
+                        .thenBy { if (it.isDirectory) "" else it.extension.lowercase() }
+                        .thenBy { it.name.lowercase() }
+                )
                 FileSortOrder.DATE_DESC -> nodes.sortedWith(
                     compareBy<FileNode> { !it.isDirectory }.thenByDescending { it.lastModified }
                         .thenBy { it.name.lowercase() }
@@ -71,7 +92,7 @@ interface ProjectStorageOperations {
  * Pure-Java/Kotlin directory-confined file store using PathSanitizer, symlink rejection,
  * bounded streaming reads, and atomic temp-file writes. Used for safe local operations and unit testing.
  */
-class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperations {
+class LocalDirectoryFileStore(val rootDir: File) : ProjectStorageOperations {
 
     private val canonicalRoot: File = rootDir.canonicalFile
 
@@ -154,12 +175,88 @@ class LocalDirectoryFileStore(private val rootDir: File) : ProjectStorageOperati
         if (ProjectStorageOperations.isLikelyBinary(node.extension, bytes, bytes.size)) {
             return@runCatching FileReadResult(node = node, isBinary = true)
         }
-        val rawText = String(bytes, StandardCharsets.UTF_8)
+        val hasBom = bytes.size >= 3 &&
+            bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+        val rawText = if (hasBom) {
+            String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
+        } else {
+            String(bytes, StandardCharsets.UTF_8)
+        }
         val usesCrLf = rawText.contains("\r\n")
         FileReadResult(
             node = node,
             content = if (usesCrLf) rawText.replace("\r\n", "\n") else rawText,
-            usesCrLf = usesCrLf
+            encodingName = if (hasBom) "UTF-8 BOM" else "UTF-8",
+            usesCrLf = usesCrLf,
+            hasBom = hasBom
+        )
+    }
+
+    override suspend fun readFileChunk(
+        relativePath: String,
+        startLine: Int,
+        maxLines: Int,
+        maxChunkBytes: Int
+    ): Result<FileReadResult> = runCatching {
+        val file = resolveSafe(relativePath)
+        if (!file.exists()) error("Cannot read '${file.absolutePath}': not found.")
+        if (file.isDirectory) error("Cannot read '${file.absolutePath}': is a directory.")
+        if (!file.canRead()) throw SecurityException("Cannot read '${file.absolutePath}': permission denied.")
+        val node = toNode(file, relativePath.trim('/'))
+        if (file.length() > maxChunkBytes) {
+            return@runCatching FileReadResult(node = node, isTooLarge = true)
+        }
+        val probe = ByteArray(4096)
+        val probeRead = FileInputStream(file).use { it.read(probe) }.coerceAtLeast(0)
+        if (ProjectStorageOperations.isLikelyBinary(node.extension, probe, probeRead)) {
+            return@runCatching FileReadResult(node = node, isBinary = true)
+        }
+        val hasBom = probeRead >= 3 &&
+            probe[0] == 0xEF.toByte() &&
+            probe[1] == 0xBB.toByte() &&
+            probe[2] == 0xBF.toByte()
+        var usesCrLf = false
+        for (i in 0 until maxOf(0, probeRead - 1)) {
+            if (probe[i] == '\r'.code.toByte() && probe[i + 1] == '\n'.code.toByte()) {
+                usesCrLf = true
+                break
+            }
+        }
+        val safeStart = startLine.coerceAtLeast(1)
+        val safeMaxLines = maxLines.coerceIn(50, 2000)
+        val collected = mutableListOf<String>()
+        var totalLines = 0
+        file.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+            var idx = 0
+            var firstLine = true
+            while (true) {
+                val line = reader.readLine() ?: break
+                idx++
+                val clean = if (firstLine && hasBom && line.startsWith("\uFEFF")) {
+                    line.removePrefix("\uFEFF")
+                } else {
+                    line
+                }
+                firstLine = false
+                if (idx >= safeStart && collected.size < safeMaxLines) {
+                    collected.add(clean)
+                }
+            }
+            totalLines = idx
+        }
+        val chunkEnd = if (collected.isEmpty()) safeStart - 1 else safeStart + collected.size - 1
+        FileReadResult(
+            node = node,
+            content = collected.joinToString("\n"),
+            encodingName = if (hasBom) "UTF-8 BOM" else "UTF-8",
+            usesCrLf = usesCrLf,
+            hasBom = hasBom,
+            isChunked = true,
+            totalLineCount = totalLines,
+            chunkStartLine = safeStart,
+            chunkEndLine = chunkEnd
         )
     }
 
@@ -341,5 +438,13 @@ class SafProjectStorageBackend(
 
     override suspend fun getFileSize(relativePath: String): Result<Long> =
         fileManager.getFileSize(treeUri, relativePath)
+
+    override suspend fun readFileChunk(
+        relativePath: String,
+        startLine: Int,
+        maxLines: Int,
+        maxChunkBytes: Int
+    ): Result<FileReadResult> =
+        fileManager.readFileChunk(treeUri, relativePath, startLine, maxLines, maxChunkBytes)
 }
 

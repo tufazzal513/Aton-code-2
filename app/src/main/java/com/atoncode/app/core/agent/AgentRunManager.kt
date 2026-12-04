@@ -113,6 +113,14 @@ class AgentRunManager(
         val elapsedSeconds: Int
     )
 
+    data class AgentWorkspaceMutationEvent(
+        val projectId: String?,
+        val sessionId: String,
+        val toolName: String,
+        val targetPath: String?,
+        val timestampMs: Long = System.currentTimeMillis()
+    )
+
     private val _agentStates = MutableStateFlow<Map<String, AgentState>>(emptyMap())
     val agentStates: StateFlow<Map<String, AgentState>> = _agentStates.asStateFlow()
 
@@ -125,7 +133,13 @@ class AgentRunManager(
     private val _activeStreamingMessageIdBySession = MutableStateFlow<Map<String, String>>(emptyMap())
     val activeStreamingMessageIdBySession: StateFlow<Map<String, String>> = _activeStreamingMessageIdBySession.asStateFlow()
 
+    private val _workspaceMutationEvents = kotlinx.coroutines.flow.MutableSharedFlow<AgentWorkspaceMutationEvent>(
+        extraBufferCapacity = 32
+    )
+    val workspaceMutationEvents: kotlinx.coroutines.flow.SharedFlow<AgentWorkspaceMutationEvent> = _workspaceMutationEvents
+
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeSessionProjectIds = ConcurrentHashMap<String, String>()
     private val pendingApprovals = ConcurrentHashMap<String, CompletableDeferred<PermissionDecision>>()
     private val pendingQuestions = ConcurrentHashMap<String, CompletableDeferred<String>>()
 
@@ -234,6 +248,7 @@ class AgentRunManager(
         val mode = forcedMode ?: runCatching { AgentMode.valueOf(session.agentMode) }.getOrDefault(AgentMode.BUILD)
         val project = session.projectId?.let { store.getProject(it) }
         val storage = session.projectId?.let { storageResolver(it) }
+        session.projectId?.let { activeSessionProjectIds[sessionId] = it }
         val taskId = UUID.randomUUID().toString()
 
         val projectSkills = runCatching {
@@ -361,8 +376,10 @@ class AgentRunManager(
                     }
                 val refreshedTermuxEnabled = runCatching { termuxGateway?.currentPrefs()?.second ?: prev.termuxToolsEnabled }.getOrDefault(prev.termuxToolsEnabled)
                 val refreshedAiResponseLanguage = runCatching { aiResponseLanguageProvider() }.getOrDefault(prev.aiResponseLanguage)
+                val resolvedId = newProj?.id ?: newProjId
+                if (!resolvedId.isNullOrBlank()) activeSessionProjectIds[sessionId] = resolvedId
                 prev.copy(
-                    projectId = newProj?.id ?: newProjId,
+                    projectId = resolvedId,
                     projectName = newProj?.name ?: updatedSession?.projectName ?: prev.projectName,
                     projectDescription = newProj?.description ?: prev.projectDescription,
                     projectDisplayPath = newProj?.displayPath ?: prev.projectDisplayPath,
@@ -473,6 +490,7 @@ class AgentRunManager(
                 }
             }
             activeJobs.remove(sessionId)
+            activeSessionProjectIds.remove(sessionId)
             _streamingPreviewBySession.update { it - sessionId }
             _streamingReasoningBySession.update { it - sessionId }
             _activeStreamingMessageIdBySession.update { it - sessionId }
@@ -521,13 +539,26 @@ class AgentRunManager(
                 }
             }
             is AgentEvent.ToolFinished -> {
-                updateState(sessionId) { prev ->
-                    val target = event.execution.targetPath
-                    val isOk = event.execution.status == "COMPLETED"
-                    val isMutating = event.execution.toolName in setOf(
-                        "create_file", "create_directory", "write_file",
-                        "replace_text", "insert_text", "delete_file", "rename_file"
+                val target = event.execution.targetPath
+                val isOk = event.execution.status == "COMPLETED"
+                val isMutating = event.execution.toolName in setOf(
+                    "create_file", "create_directory", "write_file",
+                    "replace_text", "insert_text", "delete_file", "rename_file"
+                )
+                val isCommandTool = event.execution.toolName in setOf(
+                    "run_terminal_command", "run_shell_command", "termux_run_command", "github_pull_sync"
+                )
+                if (isOk && (isMutating || isCommandTool)) {
+                    _workspaceMutationEvents.tryEmit(
+                        AgentWorkspaceMutationEvent(
+                            projectId = activeSessionProjectIds[sessionId],
+                            sessionId = sessionId,
+                            toolName = event.execution.toolName,
+                            targetPath = target
+                        )
                     )
+                }
+                updateState(sessionId) { prev ->
                     val nextInspected = if (isOk && !isMutating && target != null) {
                         (prev.inspectedFiles + target).distinct()
                     } else prev.inspectedFiles

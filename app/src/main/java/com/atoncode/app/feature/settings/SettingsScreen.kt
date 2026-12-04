@@ -291,6 +291,11 @@ fun SettingsScreen(
     val showBackgroundWork = matches("background work", "voice", "notifications", "battery", "tts")
     val showCommandsExec = matches("commands", "execution", "timeout", "auto-approve commands")
     val showStorage = matches("storage", "workspace", "folder", "files", "saf")
+    val showEditorFiles = matches(
+        "editor", "files", "code", "font size", "tab size", "spaces",
+        "word wrap", "line numbers", "autosave", "brackets", "whitespace",
+        "hidden files", "ignored", "tree"
+    )
     val showGitHub = matches("github", "pat", "token", "device flow", "repositories", "git")
     val showConnection = matches("connection", "project folder", "disconnect")
     val showAppearance = matches("appearance", "theme", "dark", "light", "system", "app language")
@@ -299,7 +304,7 @@ fun SettingsScreen(
     val showAiHeader = showProviders || showAutoSwitch || showReasoning || showSkills
     val showAgentHeader = showAutoApprove || showPermissionRules || showTermux || showMcp ||
         showCustomCommands || showBackgroundWork || showCommandsExec
-    val showWorkspaceHeader = showStorage || showGitHub || showConnection
+    val showWorkspaceHeader = showStorage || showEditorFiles || showGitHub || showConnection
     val showAppHeader = showAppearance || showAbout
     val hasAnyMatches = showAiHeader || showAgentHeader || showWorkspaceHeader || showAppHeader
 
@@ -307,7 +312,7 @@ fun SettingsScreen(
         trimmedQuery, showProviders, showAutoSwitch, showReasoning, showSkills,
         showAutoApprove, showPermissionRules, showTermux, showMcp,
         showCustomCommands, showBackgroundWork, showCommandsExec,
-        showStorage, showGitHub, showConnection, showAppearance, showAbout
+        showStorage, showEditorFiles, showGitHub, showConnection, showAppearance, showAbout
     ) {
         val map = mutableMapOf<String, Int>()
         var idx = 0
@@ -333,6 +338,7 @@ fun SettingsScreen(
         if (showWorkspaceHeader) {
             idx++ // Workspace label
             if (showStorage) { map["storage"] = idx; idx++ }
+            if (showEditorFiles) { map["editor_files"] = idx; idx++ }
             if (showGitHub) { map["github"] = idx; idx++ }
             if (showConnection) { map["connection"] = idx; idx++ }
         }
@@ -1130,6 +1136,24 @@ fun SettingsScreen(
                         customSafUri = prefs.customSafWorkspaceUri,
                         isLimitedStorageMode = uiState.storageStatus.isLimitedStorageMode,
                         onOpenStorage = onOpenStorage
+                    )
+                }
+            }
+
+            if (showEditorFiles) {
+                item(key = "editor_files_section") {
+                    EditorAndFilesSectionCard(
+                        prefs = prefs,
+                        onFontSizeChange = viewModel::setEditorFontSizeSp,
+                        onTabSizeChange = viewModel::setEditorTabSize,
+                        onInsertSpacesChange = viewModel::setEditorInsertSpaces,
+                        onWordWrapChange = viewModel::setEditorWordWrap,
+                        onShowLineNumbersChange = viewModel::setEditorShowLineNumbers,
+                        onAutoCloseBracketsChange = viewModel::setEditorAutoCloseBrackets,
+                        onShowWhitespaceChange = viewModel::setEditorShowWhitespace,
+                        onAutosaveModeChange = viewModel::setEditorAutosaveMode,
+                        onShowHiddenFilesChange = viewModel::setProjectTreeShowHidden,
+                        onShowTreeDetailsChange = viewModel::setProjectTreeShowDetails
                     )
                 }
             }

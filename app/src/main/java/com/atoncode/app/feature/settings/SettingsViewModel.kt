@@ -35,6 +35,7 @@ import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ContextStrategy
+import com.atoncode.app.domain.model.EditorAutosaveMode
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
@@ -542,6 +543,46 @@ class SettingsViewModel(
 
     fun setVoiceCompletionEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setVoiceCompletionEnabled(enabled) }
+    }
+
+    fun setEditorFontSizeSp(sizeSp: Int) {
+        viewModelScope.launch { preferencesRepository.setEditorFontSizeSp(sizeSp) }
+    }
+
+    fun setEditorTabSize(tabSize: Int) {
+        viewModelScope.launch { preferencesRepository.setEditorTabSize(tabSize) }
+    }
+
+    fun setEditorInsertSpaces(insertSpaces: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorInsertSpaces(insertSpaces) }
+    }
+
+    fun setEditorWordWrap(wordWrap: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorWordWrap(wordWrap) }
+    }
+
+    fun setEditorShowLineNumbers(showLineNumbers: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorShowLineNumbers(showLineNumbers) }
+    }
+
+    fun setEditorAutosaveMode(mode: EditorAutosaveMode) {
+        viewModelScope.launch { preferencesRepository.setEditorAutosaveMode(mode) }
+    }
+
+    fun setEditorAutoCloseBrackets(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorAutoCloseBrackets(enabled) }
+    }
+
+    fun setEditorShowWhitespace(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorShowWhitespace(enabled) }
+    }
+
+    fun setProjectTreeShowHidden(showHidden: Boolean) {
+        viewModelScope.launch { preferencesRepository.setProjectTreeShowHidden(showHidden) }
+    }
+
+    fun setProjectTreeShowDetails(showDetails: Boolean) {
+        viewModelScope.launch { preferencesRepository.setProjectTreeShowDetails(showDetails) }
     }
 
     fun setWebSearchConfig(

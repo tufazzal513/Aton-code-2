@@ -1,0 +1,731 @@
+package com.atoncode.app.feature.projects
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Difference
+import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.core.files.ProjectSearchFileResult
+import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.components.StatusChip
+import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.domain.model.FileNode
+import com.atoncode.app.feature.editor.CodeDiffDialog
+import com.atoncode.app.feature.editor.LocalHistorySnapshot
+import com.atoncode.app.feature.editor.OutlineSymbol
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SearchEverywhereDialog(
+    query: String,
+    results: List<FileNode>,
+    onQueryChange: (String) -> Unit,
+    onSelectFile: (FileNode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.TravelExplore, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Go to file", style = MaterialTheme.typography.titleLarge)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = { Text("Type file name or path…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("search_everywhere_input")
+                )
+                if (results.isEmpty()) {
+                    Text(
+                        text = if (query.isBlank()) "No files indexed yet." else "No files matching \"$query\".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(results, key = { it.relativePath }) { node ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onSelectFile(node)
+                                        onDismiss()
+                                    },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    TintedIconTile(
+                                        icon = iconForFileNode(node),
+                                        tint = tileTintForFileNode(node),
+                                        size = 28.dp,
+                                        iconSize = 16.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = node.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = node.relativePath,
+                                            style = AtonMonoTypography.small,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+@Composable
+fun FindReplaceInFilesDialog(
+    initialReplaceMode: Boolean,
+    query: String,
+    replaceText: String,
+    fileFilterGlobs: String,
+    matchCase: Boolean,
+    wholeWord: Boolean,
+    isRegex: Boolean,
+    isSearching: Boolean,
+    scannedCount: Int,
+    results: List<ProjectSearchFileResult>,
+    errorMessage: String?,
+    onQueryChange: (String) -> Unit,
+    onReplaceTextChange: (String) -> Unit,
+    onFileFilterChange: (String) -> Unit,
+    onToggleMatchCase: () -> Unit,
+    onToggleWholeWord: () -> Unit,
+    onToggleRegex: () -> Unit,
+    onRunSearch: () -> Unit,
+    onReplaceInFiles: (targetPaths: List<String>) -> Unit,
+    onOpenMatch: (relativePath: String, lineNumber: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var replaceMode by remember(initialReplaceMode) { mutableStateOf(initialReplaceMode) }
+    var showConfirmReplaceAll by remember { mutableStateOf(false) }
+
+    val totalMatches = remember(results) { results.sumOf { it.matches.size } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        if (replaceMode) Icons.Rounded.FindReplace else Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        if (replaceMode) "Replace in files" else "Find in files",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+                TextButton(onClick = { replaceMode = !replaceMode }) {
+                    Text(if (replaceMode) "Find only" else "Replace")
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = { Text("Search text or pattern…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("find_in_files_query")
+                )
+                if (replaceMode) {
+                    OutlinedTextField(
+                        value = replaceText,
+                        onValueChange = onReplaceTextChange,
+                        placeholder = { Text("Replace with…") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("replace_in_files_input")
+                    )
+                }
+                OutlinedTextField(
+                    value = fileFilterGlobs,
+                    onValueChange = onFileFilterChange,
+                    placeholder = { Text("File mask (e.g. *.kt, *.xml) — optional") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = AtonMonoTypography.small,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = matchCase,
+                        onClick = onToggleMatchCase,
+                        label = { Text("Aa") }
+                    )
+                    FilterChip(
+                        selected = wholeWord,
+                        onClick = onToggleWholeWord,
+                        label = { Text("\\b") }
+                    )
+                    FilterChip(
+                        selected = isRegex,
+                        onClick = onToggleRegex,
+                        label = { Text(".*") }
+                    )
+                    Spacer(modifier = Modifier.weight(1f, fill = false))
+                    Button(
+                        onClick = onRunSearch,
+                        enabled = query.isNotEmpty() && !isSearching,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Find")
+                    }
+                }
+                if (isSearching) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = "Scanning project ($scannedCount files)…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (!isSearching && results.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "$totalMatches match(es) in ${results.size} file(s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (replaceMode) {
+                            TextButton(onClick = { showConfirmReplaceAll = true }) {
+                                Text("Replace all")
+                            }
+                        }
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(results, key = { it.relativePath }) { fileRes ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                Text(
+                                    text = "${fileRes.relativePath} (${fileRes.matches.size})",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                fileRes.matches.take(8).forEach { match ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                onOpenMatch(fileRes.relativePath, match.lineNumber)
+                                                onDismiss()
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${match.lineNumber}:",
+                                            style = AtonMonoTypography.small,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = match.lineText,
+                                            style = AtonMonoTypography.small,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+
+    if (showConfirmReplaceAll) {
+        AlertDialog(
+            onDismissRequest = { showConfirmReplaceAll = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Replace in ${results.size} file(s)?", style = MaterialTheme.typography.titleLarge) },
+            text = { Text("Replace $totalMatches occurrence(s) across ${results.size} matched file(s)? Backups will be saved to Local History.") },
+            dismissButton = {
+                TextButton(onClick = { showConfirmReplaceAll = false }) { Text("Cancel") }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmReplaceAll = false
+                        onReplaceInFiles(results.map { it.relativePath })
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Replace all") }
+            }
+        )
+    }
+}
+
+@Composable
+fun GoToLineDialog(
+    maxLine: Int,
+    currentLine: Int,
+    onJumpToLine: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var input by remember(currentLine) { mutableStateOf(currentLine.toString()) }
+    val parsed = input.trim().toIntOrNull()
+    val valid = parsed != null && parsed in 1..maxLine.coerceAtLeast(1)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Go to line", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Enter a line number between 1 and ${maxLine.coerceAtLeast(1)}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { raw -> input = raw.filter { it.isDigit() } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = input.isNotEmpty() && !valid,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("goto_line_input")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (valid && parsed != null) {
+                        onJumpToLine(parsed)
+                        onDismiss()
+                    }
+                },
+                enabled = valid,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Go") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CodeStructureBottomSheet(
+    fileName: String,
+    symbols: List<OutlineSymbol>,
+    onJumpToLine: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column {
+                    Text("Structure", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "$fileName · ${symbols.size} symbol(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            HorizontalDivider(color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f))
+            if (symbols.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyState(
+                        icon = Icons.Rounded.Code,
+                        title = "No symbols found",
+                        subtitle = "Structure supports Kotlin, Java, Python, JS/TS, HTML, CSS, and Markdown."
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(symbols, key = { "${it.lineNumber}_${it.name}_${it.kind}" }) { sym ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = (sym.depth * 14).dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onJumpToLine(sym.lineNumber)
+                                    onDismiss()
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    StatusChip(
+                                        text = sym.kind,
+                                        tone = StatusChipTone.INFO
+                                    )
+                                    Text(
+                                        text = sym.name,
+                                        style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "Ln ${sym.lineNumber}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LocalHistoryBottomSheet(
+    fileName: String,
+    currentContent: String,
+    snapshots: List<LocalHistorySnapshot>,
+    onLoadSnapshotContent: suspend (LocalHistorySnapshot) -> String?,
+    onRestoreContent: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var diffTargetSnapshot by remember { mutableStateOf<LocalHistorySnapshot?>(null) }
+    var diffSnapshotText by remember { mutableStateOf<String?>(null) }
+    var restoreConfirmTarget by remember { mutableStateOf<Pair<LocalHistorySnapshot, String>?>(null) }
+    val timeFormatter = remember { SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()) }
+
+    diffTargetSnapshot?.let { snap ->
+        LaunchedEffect(snap.id) {
+            diffSnapshotText = onLoadSnapshotContent(snap)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column {
+                    Text("Local History", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "$fileName · ${snapshots.size} saved revision(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            HorizontalDivider(color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f))
+            if (snapshots.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyState(
+                        icon = Icons.Rounded.History,
+                        title = "No local revisions yet",
+                        subtitle = "Snapshots are created automatically whenever you save changes to this file."
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(snapshots, key = { it.id }) { snap ->
+                        val rel = DateUtils.getRelativeTimeSpanString(
+                            snap.timestampMs,
+                            System.currentTimeMillis(),
+                            DateUtils.MINUTE_IN_MILLIS
+                        ).toString()
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = timeFormatter.format(Date(snap.timestampMs)),
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "$rel · ${ProjectFileManager.formatFileSize(snap.sizeBytes)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    TextButton(onClick = {
+                                        diffSnapshotText = null
+                                        diffTargetSnapshot = snap
+                                    }) {
+                                        Icon(Icons.Rounded.Difference, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Diff")
+                                    }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val text = onLoadSnapshotContent(snap)
+                                            if (text != null) {
+                                                restoreConfirmTarget = snap to text
+                                            }
+                                        }
+                                    }) {
+                                        Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Restore")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    diffTargetSnapshot?.let { snap ->
+        val snapContent = diffSnapshotText
+        if (snapContent != null) {
+            CodeDiffDialog(
+                title = "Revision ${timeFormatter.format(Date(snap.timestampMs))}",
+                filePath = fileName,
+                beforeContent = currentContent,
+                afterContent = snapContent,
+                onDismiss = { diffTargetSnapshot = null }
+            )
+        }
+    }
+
+    restoreConfirmTarget?.let { (snap, snapText) ->
+        AlertDialog(
+            onDismissRequest = { restoreConfirmTarget = null },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Restore revision?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text("Replace the current editor contents of $fileName with the revision from ${timeFormatter.format(Date(snap.timestampMs))}?")
+            },
+            dismissButton = {
+                TextButton(onClick = { restoreConfirmTarget = null }) { Text("Cancel") }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        restoreConfirmTarget = null
+                        onRestoreContent(snapText)
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Restore") }
+            }
+        )
+    }
+}

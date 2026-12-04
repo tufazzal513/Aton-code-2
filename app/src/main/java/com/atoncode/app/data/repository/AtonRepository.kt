@@ -793,10 +793,28 @@ class AtonRepository(
     private val _activeProjectId = MutableStateFlow<String?>(null)
     val activeProjectId: StateFlow<String?> = _activeProjectId.asStateFlow()
 
+    private val _pendingComposerDrafts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pendingComposerDrafts: StateFlow<Map<String, String>> = _pendingComposerDrafts.asStateFlow()
+
     fun markSessionProjectOpened(projectId: String?) {
         if (!projectId.isNullOrBlank()) {
             _activeProjectId.value = projectId
         }
+    }
+
+    fun queueComposerDraft(sessionId: String, draft: String) {
+        if (sessionId.isBlank() || draft.isBlank()) return
+        _pendingComposerDrafts.update { current ->
+            val existing = current[sessionId].orEmpty()
+            val combined = if (existing.isBlank()) draft else "$existing\n\n$draft"
+            current + (sessionId to combined)
+        }
+    }
+
+    fun consumeComposerDraft(sessionId: String): String? {
+        val draft = _pendingComposerDrafts.value[sessionId] ?: return null
+        _pendingComposerDrafts.update { it - sessionId }
+        return draft
     }
 
     suspend fun resolveProjectStorage(projectId: String): ProjectStorageOperations? {

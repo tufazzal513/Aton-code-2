@@ -47,7 +47,9 @@ data class SyntaxThemePalette(
     val number: Color,
     val typeOrTag: Color,
     val searchHighlightBg: Color,
-    val activeMatchBg: Color
+    val activeMatchBg: Color,
+    val whitespace: Color = Color(0x5594A3B8),
+    val bracketMatchBg: Color = Color(0x5538BDF8)
 ) {
     companion object {
         fun forDarkMode(isDark: Boolean): SyntaxThemePalette = if (isDark) {
@@ -58,7 +60,9 @@ data class SyntaxThemePalette(
                 number = Color(0xFFFCD34D),
                 typeOrTag = Color(0xFF67E8F9),
                 searchHighlightBg = Color(0x55F59E0B),
-                activeMatchBg = Color(0xAAF59E0B)
+                activeMatchBg = Color(0xAAF59E0B),
+                whitespace = Color(0x5594A3B8),
+                bracketMatchBg = Color(0x5538BDF8)
             )
         } else {
             SyntaxThemePalette(
@@ -68,7 +72,9 @@ data class SyntaxThemePalette(
                 number = Color(0xFFB45309),
                 typeOrTag = Color(0xFF0E7490),
                 searchHighlightBg = Color(0x55F59E0B),
-                activeMatchBg = Color(0x99F59E0B)
+                activeMatchBg = Color(0x99F59E0B),
+                whitespace = Color(0x5564748B),
+                bracketMatchBg = Color(0x440284C7)
             )
         }
     }
@@ -78,7 +84,10 @@ class SyntaxVisualTransformation(
     private val language: CodeLanguage,
     private val palette: SyntaxThemePalette,
     private val searchQuery: String = "",
-    private val activeMatchIndex: Int = -1
+    private val activeMatchIndex: Int = -1,
+    private val showWhitespace: Boolean = false,
+    private val searchMatchesOverride: List<IntRange>? = null,
+    private val matchedBrackets: Pair<Int, Int>? = null
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val highlighted = SyntaxHighlighter.highlight(
@@ -86,7 +95,10 @@ class SyntaxVisualTransformation(
             language = language,
             palette = palette,
             searchQuery = searchQuery,
-            activeMatchIndex = activeMatchIndex
+            activeMatchIndex = activeMatchIndex,
+            showWhitespace = showWhitespace,
+            searchMatchesOverride = searchMatchesOverride,
+            matchedBrackets = matchedBrackets
         )
         return TransformedText(highlighted, OffsetMapping.Identity)
     }
@@ -124,16 +136,40 @@ object SyntaxHighlighter {
         language: CodeLanguage,
         palette: SyntaxThemePalette,
         searchQuery: String = "",
-        activeMatchIndex: Int = -1
+        activeMatchIndex: Int = -1,
+        showWhitespace: Boolean = false,
+        searchMatchesOverride: List<IntRange>? = null,
+        matchedBrackets: Pair<Int, Int>? = null
     ): AnnotatedString {
         if (code.isEmpty()) return AnnotatedString("")
+        val displayCode = if (!showWhitespace) {
+            code
+        } else {
+            buildString(code.length) {
+                for (ch in code) {
+                    when (ch) {
+                        ' ' -> append('·')
+                        '\t' -> append('→')
+                        else -> append(ch)
+                    }
+                }
+            }
+        }
         // Guard very large inputs so typing and chat scrolling stay fast and stack-safe
         if (code.length > MAX_HIGHLIGHT_LENGTH) {
-            return applySearchHighlights(AnnotatedString(code), code, searchQuery, activeMatchIndex, palette)
+            return applyOverlayHighlights(
+                base = AnnotatedString(displayCode),
+                code = code,
+                query = searchQuery,
+                activeMatchIndex = activeMatchIndex,
+                palette = palette,
+                searchMatchesOverride = searchMatchesOverride,
+                matchedBrackets = matchedBrackets
+            )
         }
 
         val base = runCatching {
-            val builder = AnnotatedString.Builder(code)
+            val builder = AnnotatedString.Builder(displayCode)
 
             when (language) {
                 CodeLanguage.MARKDOWN -> {
@@ -196,11 +232,33 @@ object SyntaxHighlighter {
                 )
             }
 
+            if (showWhitespace) {
+                var i = 0
+                while (i < code.length) {
+                    val ch = code[i]
+                    if (ch == ' ' || ch == '\t') {
+                        val start = i
+                        while (i < code.length && (code[i] == ' ' || code[i] == '\t')) i++
+                        builder.addStyle(SpanStyle(color = palette.whitespace), start, i)
+                    } else {
+                        i++
+                    }
+                }
+            }
+
             builder.toAnnotatedString()
         }.getOrElse {
-            AnnotatedString(code)
+            AnnotatedString(displayCode)
         }
-        return applySearchHighlights(base, code, searchQuery, activeMatchIndex, palette)
+        return applyOverlayHighlights(
+            base = base,
+            code = code,
+            query = searchQuery,
+            activeMatchIndex = activeMatchIndex,
+            palette = palette,
+            searchMatchesOverride = searchMatchesOverride,
+            matchedBrackets = matchedBrackets
+        )
     }
 
     private fun scanQuotedStringRanges(code: String): List<IntRange> {
@@ -231,7 +289,6 @@ object SyntaxHighlighter {
                     i++
                 }
                 if (!closed) {
-                    // Unclosed string literal on line: highlight safely without backtracking
                     ranges.add(start until i)
                 }
             } else {
@@ -248,7 +305,6 @@ object SyntaxHighlighter {
         while (i < len) {
             val ch = code[i]
             if (ch == '"' || ch == '\'') {
-                // Skip string literals so // or /* inside strings are not treated as comments
                 i++
                 while (i < len) {
                     val cur = code[i]
@@ -302,21 +358,42 @@ object SyntaxHighlighter {
         return ranges
     }
 
-    private fun applySearchHighlights(
+    private fun applyOverlayHighlights(
         base: AnnotatedString,
         code: String,
         query: String,
         activeMatchIndex: Int,
-        palette: SyntaxThemePalette
+        palette: SyntaxThemePalette,
+        searchMatchesOverride: List<IntRange>?,
+        matchedBrackets: Pair<Int, Int>?
     ): AnnotatedString {
-        if (query.isEmpty()) return base
-        val matches = findMatchRanges(code, query)
-        if (matches.isEmpty()) return base
+        val matches = searchMatchesOverride ?: if (query.isEmpty()) emptyList() else findMatchRanges(code, query)
+        if (matches.isEmpty() && matchedBrackets == null) return base
         return buildAnnotatedString {
             append(base)
             matches.forEachIndexed { idx, range ->
-                val bg = if (idx == activeMatchIndex) palette.activeMatchBg else palette.searchHighlightBg
-                addStyle(SpanStyle(background = bg), range.first, range.last + 1)
+                val safeStart = range.first.coerceIn(0, code.length)
+                val safeEnd = (range.last + 1).coerceIn(safeStart, code.length)
+                if (safeStart < safeEnd) {
+                    val bg = if (idx == activeMatchIndex) palette.activeMatchBg else palette.searchHighlightBg
+                    addStyle(SpanStyle(background = bg), safeStart, safeEnd)
+                }
+            }
+            matchedBrackets?.let { (firstIdx, secondIdx) ->
+                if (firstIdx in code.indices) {
+                    addStyle(
+                        SpanStyle(background = palette.bracketMatchBg, fontWeight = FontWeight.Bold),
+                        firstIdx,
+                        firstIdx + 1
+                    )
+                }
+                if (secondIdx in code.indices) {
+                    addStyle(
+                        SpanStyle(background = palette.bracketMatchBg, fontWeight = FontWeight.Bold),
+                        secondIdx,
+                        secondIdx + 1
+                    )
+                }
             }
         }
     }
