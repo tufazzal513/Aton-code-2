@@ -95,8 +95,12 @@ import com.atoncode.app.core.files.TreeFileCategory
 import com.atoncode.app.core.files.TreeNodeRow
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.components.LoadingIndicator
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
@@ -217,6 +221,7 @@ fun ProjectToolWindowPanel(
     modifier: Modifier = Modifier
 ) {
     val atonColors = LocalAtonColors.current
+    val ide = IdeColors.current()
     var showViewMenu by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
     var showOptionsMenu by remember { mutableStateOf(false) }
@@ -225,7 +230,7 @@ fun ProjectToolWindowPanel(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(ide.panelBg)
     ) {
         // Android Studio-style Project Tool Window Header
         Row(
@@ -818,8 +823,7 @@ private fun TreeFileRowItem(
     onLongClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
-    val isDark = atonColors.isDark || isSystemInDarkTheme()
+    val ide = IdeColors.current()
     val indentWidthDp = 14.dp
     val startPadDp = 8.dp
     val isIgnored = remember(node.name, node.isDirectory, node.relativePath) {
@@ -837,28 +841,27 @@ private fun TreeFileRowItem(
     }
 
     val rowBackground = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-        isActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
+        isSelected -> ide.selection
+        isActive -> ide.selection.copy(alpha = 0.7f)
         else -> Color.Transparent
     }
-    val iconColor = treeIconColorForNode(node = node, isIgnored = isIgnored)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(rowBackground)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .heightIn(min = 34.dp)
+            .heightIn(min = IdeDimensions.TreeRowHeight)
             .drawBehind {
                 if (depth > 0) {
                     val baseOffsetPx = startPadDp.toPx()
                     val stepPx = indentWidthDp.toPx()
-                    val strokeColor = guideColor.copy(alpha = 0.4f)
+                    val strokeColor = ide.border.copy(alpha = 0.7f)
                     for (level in 0 until depth) {
                         val x = baseOffsetPx + level * stepPx + stepPx * 0.5f
                         drawLine(
@@ -873,8 +876,8 @@ private fun TreeFileRowItem(
             .padding(
                 start = startPadDp + (indentWidthDp * depth),
                 end = 2.dp,
-                top = if (showDetails) 4.dp else 2.dp,
-                bottom = if (showDetails) 4.dp else 2.dp
+                top = if (showDetails) 3.dp else 1.dp,
+                bottom = if (showDetails) 3.dp else 1.dp
             )
             .testTag("tree_entry_${node.relativePath}"),
         verticalAlignment = Alignment.CenterVertically
@@ -883,7 +886,7 @@ private fun TreeFileRowItem(
             Icon(
                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = if (isSelected) "Selected" else "Not selected",
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) ide.accent else ide.muted,
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .size(16.dp)
@@ -902,7 +905,7 @@ private fun TreeFileRowItem(
                     Icon(
                         imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = if (isExpanded) "Collapse folder" else "Expand folder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = ide.muted,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -911,28 +914,31 @@ private fun TreeFileRowItem(
             Spacer(modifier = Modifier.width(18.dp))
         }
 
-        Icon(
-            imageVector = iconForFileNode(node, isExpanded = isExpanded),
-            contentDescription = null,
-            tint = iconColor,
-            modifier = Modifier.size(17.dp)
+        FileTypeIcon(
+            fileNode = node,
+            isExpanded = isExpanded,
+            isIgnored = isIgnored,
+            size = 16.dp
         )
 
         Spacer(modifier = Modifier.width(7.dp))
 
+        val nameColor = when {
+            !node.canRead -> ide.error
+            isIgnored -> ide.ignored
+            gitStatus == GitFileStatus.MODIFIED -> ide.gitModified
+            gitStatus == GitFileStatus.NEW -> ide.gitAdded
+            isActive -> ide.text
+            else -> ide.text
+        }
+
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = node.name,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
+                style = IdeTypography.tree.copy(
                     fontWeight = if (isActive || node.isDirectory) FontWeight.Medium else FontWeight.Normal
                 ),
-                color = when {
-                    !node.canRead -> MaterialTheme.colorScheme.error
-                    isIgnored -> atonColors.mutedText.copy(alpha = 0.72f)
-                    isActive -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
+                color = nameColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -958,7 +964,7 @@ private fun TreeFileRowItem(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = if (node.canRead) atonColors.mutedText else MaterialTheme.colorScheme.error,
+                        color = if (node.canRead) ide.muted else ide.error,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -967,16 +973,23 @@ private fun TreeFileRowItem(
         }
 
         if (gitStatus != null) {
-            val dotColor = when (gitStatus) {
-                GitFileStatus.MODIFIED -> if (isDark) Color(0xFF38BDF8) else Color(0xFF2563EB)
-                GitFileStatus.NEW -> if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+            val statusLetter = when (gitStatus) {
+                GitFileStatus.MODIFIED -> "M"
+                GitFileStatus.NEW -> "A"
             }
-            Box(
+            val dotColor = when (gitStatus) {
+                GitFileStatus.MODIFIED -> ide.gitModified
+                GitFileStatus.NEW -> ide.gitAdded
+            }
+            Text(
+                text = statusLetter,
+                style = AtonMonoTypography.small.copy(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = dotColor,
                 modifier = Modifier
                     .padding(horizontal = 4.dp)
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
                     .testTag("tree_git_status_${node.relativePath}")
             )
         }
@@ -986,15 +999,15 @@ private fun TreeFileRowItem(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onMenuClick)
-                    .size(width = 30.dp, height = 30.dp)
+                    .size(width = 28.dp, height = 28.dp)
                     .testTag("tree_entry_more_${node.relativePath}"),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "More actions for ${node.name}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(15.dp)
+                    tint = ide.muted.copy(alpha = 0.75f),
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
@@ -1011,95 +1024,96 @@ fun EditorBreadcrumbBar(
     onSymbolClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val ide = IdeColors.current()
     val segments = remember(relativePath) {
         relativePath.trim('/').split('/').filter { it.isNotEmpty() }
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = ide.editorBg,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Box(
+        Column {
+            Row(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onRevealFolderInTree("") }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(IdeDimensions.BreadcrumbHeight)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = projectName.ifBlank { "project" },
-                    style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            segments.forEachIndexed { index, segment ->
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = atonColors.mutedText,
-                    modifier = Modifier.size(14.dp)
-                )
-                val targetPath = segments.take(index + 1).joinToString("/")
-                val isFileSegment = index == segments.lastIndex
-                val highlightSegment = isFileSegment && currentSymbolName.isNullOrBlank()
                 Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            if (isFileSegment && onLocateCurrentFile != null) {
-                                onLocateCurrentFile()
-                            } else {
-                                onRevealFolderInTree(targetPath)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onRevealFolderInTree("") }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = projectName.ifBlank { "project" },
+                        style = IdeTypography.breadcrumb,
+                        color = ide.muted
+                    )
+                }
+                segments.forEachIndexed { index, segment ->
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = ide.muted,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    val targetPath = segments.take(index + 1).joinToString("/")
+                    val isFileSegment = index == segments.lastIndex
+                    val highlightSegment = isFileSegment && currentSymbolName.isNullOrBlank()
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable {
+                                if (isFileSegment && onLocateCurrentFile != null) {
+                                    onLocateCurrentFile()
+                                } else {
+                                    onRevealFolderInTree(targetPath)
+                                }
                             }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = segment,
-                        style = AtonMonoTypography.small.copy(
-                            fontWeight = if (highlightSegment) FontWeight.SemiBold else FontWeight.Normal
-                        ),
-                        color = if (highlightSegment) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = segment,
+                            style = IdeTypography.breadcrumb.copy(
+                                fontWeight = if (highlightSegment) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            color = if (highlightSegment) ide.text else ide.muted
+                        )
+                    }
+                }
+                if (!currentSymbolName.isNullOrBlank()) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = ide.muted,
+                        modifier = Modifier.size(12.dp)
                     )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(enabled = onSymbolClick != null) { onSymbolClick?.invoke() }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .testTag("editor_breadcrumb_symbol"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = currentSymbolName,
+                            style = IdeTypography.breadcrumb.copy(fontWeight = FontWeight.Medium),
+                            color = ide.accentTextLight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
-            if (!currentSymbolName.isNullOrBlank()) {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = atonColors.mutedText,
-                    modifier = Modifier.size(14.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = onSymbolClick != null) { onSymbolClick?.invoke() }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .testTag("editor_breadcrumb_symbol"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = currentSymbolName,
-                        style = AtonMonoTypography.small.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            HorizontalDivider(thickness = 1.dp, color = ide.border)
         }
     }
 }

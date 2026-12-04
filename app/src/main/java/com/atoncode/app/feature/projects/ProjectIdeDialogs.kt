@@ -110,10 +110,11 @@ fun SearchEverywhereDialog(
     onSearchText: (String) -> Unit = {},
     onSelectFile: (FileNode) -> Unit,
     onSelectLine: (relativePath: String, lineNumber: Int) -> Unit = { _, _ -> },
+    initialScope: SearchEverywhereScope = SearchEverywhereScope.ALL,
     onDismiss: () -> Unit
 ) {
     var localQuery by remember { mutableStateOf(query) }
-    var scope by remember { mutableStateOf(SearchEverywhereScope.ALL) }
+    var scope by remember(initialScope) { mutableStateOf(initialScope) }
 
     LaunchedEffect(localQuery, scope) {
         delay(150)

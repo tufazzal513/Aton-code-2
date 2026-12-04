@@ -55,8 +55,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.files.ProjectFileManager
-import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSizeMode
@@ -78,11 +81,11 @@ fun EditorTabRow(
     modifier: Modifier = Modifier
 ) {
     if (tabs.isEmpty()) return
-    val atonColors = LocalAtonColors.current
+    val ide = IdeColors.current()
     val scrollState = rememberScrollState()
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = ide.panelBg,
         modifier = modifier
             .fillMaxWidth()
             .testTag("editor_tab_row")
@@ -91,9 +94,8 @@ fun EditorTabRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(scrollState)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .height(IdeDimensions.EditorTabRowHeight)
+                    .horizontalScroll(scrollState),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
@@ -101,16 +103,10 @@ fun EditorTabRow(
                     var menuOpen by remember(tab.relativePath) { mutableStateOf(false) }
 
                     Box {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isActive) {
-                                MaterialTheme.colorScheme.surface
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            tonalElevation = if (isActive) 2.dp else 0.dp,
+                        Column(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .height(IdeDimensions.EditorTabRowHeight)
+                                .background(if (isActive) ide.editorBg else ide.panelBg)
                                 .combinedClickable(
                                     onClick = { onSelectTab(tab.relativePath) },
                                     onDoubleClick = { onPinTab(tab.relativePath) },
@@ -119,63 +115,81 @@ fun EditorTabRow(
                                 .testTag("editor_tab_${tab.relativePath}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 0.dp, top = 0.dp, bottom = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 10.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TintedIconTile(
-                                    icon = iconForFileNode(tab.fileNode),
-                                    tint = tileTintForFileNode(tab.fileNode),
-                                    size = 20.dp,
-                                    iconSize = 12.dp
+                                FileTypeIcon(
+                                    fileNode = tab.fileNode,
+                                    size = 16.dp
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = tab.fileNode.name,
-                                    style = MaterialTheme.typography.labelMedium.copy(
+                                    style = IdeTypography.tabs.copy(
                                         fontStyle = if (tab.isPreview) FontStyle.Italic else FontStyle.Normal,
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
+                                        fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal
                                     ),
-                                    color = if (isActive) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    color = if (isActive) ide.text else ide.muted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Spacer(modifier = Modifier.width(4.dp))
                                 if (tab.isModified) {
-                                    Spacer(modifier = Modifier.width(5.dp))
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onCloseTab(tab.relativePath) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("editor_tab_close_${tab.relativePath}")
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = "Close ${tab.fileNode.name}",
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                            .clickable { onCloseTab(tab.relativePath) }
+                                            .testTag("editor_tab_close_${tab.relativePath}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(ide.accent)
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { onCloseTab(tab.relativePath) }
+                                            .testTag("editor_tab_close_${tab.relativePath}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Close ${tab.fileNode.name}",
+                                            modifier = Modifier.size(13.dp),
+                                            tint = ide.muted
+                                        )
+                                    }
                                 }
                             }
+                            Box(
+                                modifier = Modifier
+                                    .width(110.dp)
+                                    .height(2.dp)
+                                    .background(
+                                        if (isActive) ide.accent else androidx.compose.ui.graphics.Color.Transparent
+                                    )
+                            )
                         }
 
                         DropdownMenu(
                             expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false }
+                            onDismissRequest = { menuOpen = false },
+                            shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+                            containerColor = ide.popupBg
                         ) {
                             if (tab.isPreview) {
                                 DropdownMenuItem(
-                                    text = { Text("Keep tab open") },
-                                    leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                                    text = { Text("Keep tab open", color = ide.text) },
+                                    leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null, tint = ide.muted) },
                                     onClick = {
                                         menuOpen = false
                                         onPinTab(tab.relativePath)
@@ -183,14 +197,14 @@ fun EditorTabRow(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Close") },
+                                text = { Text("Close", color = ide.text) },
                                 onClick = {
                                     menuOpen = false
                                     onCloseTab(tab.relativePath)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Close others") },
+                                text = { Text("Close others", color = ide.text) },
                                 enabled = tabs.size > 1,
                                 onClick = {
                                     menuOpen = false
@@ -198,23 +212,23 @@ fun EditorTabRow(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Close all") },
+                                text = { Text("Close all", color = ide.text) },
                                 onClick = {
                                     menuOpen = false
                                     onCloseAllTabs()
                                 }
                             )
-                            HorizontalDivider()
+                            HorizontalDivider(color = ide.border)
                             DropdownMenuItem(
-                                text = { Text("Copy path") },
+                                text = { Text("Copy path", color = ide.text) },
                                 onClick = {
                                     menuOpen = false
                                     onCopyTabPath(tab.relativePath)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Reveal in tree") },
-                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                                text = { Text("Reveal in tree", color = ide.text) },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = ide.muted) },
                                 onClick = {
                                     menuOpen = false
                                     onRevealTabInTree(tab.relativePath)
@@ -224,7 +238,7 @@ fun EditorTabRow(
                     }
                 }
             }
-            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+            HorizontalDivider(thickness = 1.dp, color = ide.border)
         }
     }
 }
@@ -276,10 +290,10 @@ fun ExternalChangeBanner(
             }
         }
         tab.updatedByAtonToolName != null -> {
-            val isDark = LocalAtonColors.current.isDark
-            val bannerBg = if (isDark) androidx.compose.ui.graphics.Color(0xFF33220B) else androidx.compose.ui.graphics.Color(0xFFFEF3C7)
-            val bannerFg = if (isDark) androidx.compose.ui.graphics.Color(0xFFFCD34D) else androidx.compose.ui.graphics.Color(0xFF92400E)
-            val accentColor = if (isDark) androidx.compose.ui.graphics.Color(0xFFFBBF24) else androidx.compose.ui.graphics.Color(0xFFD97706)
+            val ide = IdeColors.current()
+            val bannerBg = ide.atonBannerBg
+            val bannerFg = ide.atonBannerFg
+            val accentColor = ide.warning
             Surface(
                 color = bannerBg,
                 modifier = Modifier

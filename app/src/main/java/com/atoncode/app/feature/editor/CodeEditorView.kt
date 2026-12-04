@@ -107,6 +107,7 @@ import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileReadResult
@@ -314,9 +315,13 @@ fun CodeEditorPane(
     externalCommand: Pair<EditorMenuCommand, Int>? = null,
     onExternalCommandConsumed: () -> Unit = {},
     showInlineTopToolbar: Boolean = true,
+    showBottomStatusBar: Boolean = true,
+    applyWindowInsets: Boolean = true,
+    onCursorMetricsChange: (line: Int, col: Int, selectionLength: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val atonColors = LocalAtonColors.current
+    val ideColors = IdeColors.forDarkMode(atonColors.isDark)
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val language = remember(extension) { CodeLanguage.fromExtension(extension) }
@@ -481,16 +486,26 @@ fun CodeEditorPane(
     }
     val activeLogicalLine = (cursorLine - 1).coerceIn(0, (lineStarts.size - 1).coerceAtLeast(0))
 
-    val codeFontSize = fontSizeSp.coerceIn(10, 24).sp
-    val codeLineHeight = (fontSizeSp.coerceIn(10, 24) * 1.48f).sp
-    val currentLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (atonColors.isDark) 0.11f else 0.08f)
-    val indentGuideColor = atonColors.subtleBorder.copy(alpha = if (atonColors.isDark) 0.45f else 0.55f)
+    val codeFontSize = if (fontSizeSp == 13) 12.5.sp else fontSizeSp.coerceIn(10, 24).sp
+    val codeLineHeight = if (fontSizeSp == 13) 22.sp else (fontSizeSp.coerceIn(10, 24) * 1.65f).sp
+    val currentLineBg = ideColors.currentLine
+    val indentGuideColor = ideColors.border.copy(alpha = 0.7f)
 
-    Column(
-        modifier = modifier
+    LaunchedEffect(fileKey, cursorLine, cursorCol, textFieldValue.selection.length) {
+        onCursorMetricsChange(cursorLine, cursorCol, textFieldValue.selection.length)
+    }
+
+    val containerModifier = if (applyWindowInsets) {
+        modifier
             .fillMaxSize()
             .navigationBarsPadding()
             .imePadding()
+    } else {
+        modifier.fillMaxSize()
+    }
+
+    Column(
+        modifier = containerModifier
     ) {
         if (showInlineTopToolbar) {
         // Editor Toolbar
@@ -990,20 +1005,20 @@ fun CodeEditorPane(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(atonColors.codeSurface)
+                    .background(ideColors.editorBg)
                     .then(pinchZoomModifier)
                     .verticalScroll(vScroll)
-                    .padding(vertical = 10.dp)
+                    .padding(vertical = 8.dp)
             ) {
                 if (showLineNumbers) {
-                    val gutterColor = atonColors.mutedText
-                    val activeGutterColor = MaterialTheme.colorScheme.primary
-                    val addedBarColor = if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF16A34A)
-                    val modifiedBarColor = if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFF2563EB)
+                    val gutterColor = ideColors.muted
+                    val activeGutterColor = ideColors.text
+                    val addedBarColor = ideColors.gitAdded
+                    val modifiedBarColor = ideColors.gitModified
                     Column(
                         modifier = Modifier
-                            .widthIn(min = 44.dp)
-                            .padding(start = 8.dp, end = 6.dp),
+                            .widthIn(min = 42.dp)
+                            .padding(start = 6.dp, end = 6.dp),
                         horizontalAlignment = Alignment.End
                     ) {
                         val layout = textLayoutResult
@@ -1144,10 +1159,10 @@ fun CodeEditorPane(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = codeFontSize,
                         lineHeight = codeLineHeight,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.defaultText
                     ),
                     visualTransformation = visualTransformation,
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(ideColors.accent),
                     modifier = Modifier
                         .weight(1f)
                         .then(hScrollModifier)
@@ -1364,22 +1379,24 @@ fun CodeEditorPane(
             }
         }
 
-        // IDE Bottom Status Bar
-        EditorStatusBar(
-            lineNumber = cursorLine,
-            columnNumber = cursorCol,
-            selectionLength = textFieldValue.selection.length,
-            encodingLabel = encodingLabel,
-            lineEndingLabel = lineEndingLabel,
-            indentLabel = if (insertSpaces) "Spaces: $tabSize" else "Tabs",
-            languageLabel = language.label,
-            isReadOnly = isReadOnly,
-            isModified = isModified,
-            onLineColumnClick = { showGoToLineDialog = true },
-            onEncodingClick = onToggleEncodingBom,
-            onLineEndingClick = onToggleLineEnding,
-            onIndentClick = onToggleIndentStyle
-        )
+        if (showBottomStatusBar) {
+            // IDE Bottom Status Bar
+            EditorStatusBar(
+                lineNumber = cursorLine,
+                columnNumber = cursorCol,
+                selectionLength = textFieldValue.selection.length,
+                encodingLabel = encodingLabel,
+                lineEndingLabel = lineEndingLabel,
+                indentLabel = if (insertSpaces) "Spaces: $tabSize" else "Tabs",
+                languageLabel = language.label,
+                isReadOnly = isReadOnly,
+                isModified = isModified,
+                onLineColumnClick = { showGoToLineDialog = true },
+                onEncodingClick = onToggleEncodingBom,
+                onLineEndingClick = onToggleLineEnding,
+                onIndentClick = onToggleIndentStyle
+            )
+        }
     }
 
     if (showTextOpsMenu) {

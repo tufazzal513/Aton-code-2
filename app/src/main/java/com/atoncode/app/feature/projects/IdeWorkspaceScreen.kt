@@ -1,0 +1,1581 @@
+package com.atoncode.app.feature.projects
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atoncode.app.core.files.NewFileTemplate
+import com.atoncode.app.core.files.ProjectStorageOperations
+import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdeTypography
+import com.atoncode.app.domain.model.FileNode
+import com.atoncode.app.domain.model.FileSizeMode
+import com.atoncode.app.domain.model.ProjectTreeViewMode
+import com.atoncode.app.feature.editor.CodeDiffDialog
+import com.atoncode.app.feature.editor.CodeEditorPane
+import com.atoncode.app.feature.editor.CodeOutlineParser
+import com.atoncode.app.feature.editor.EditorMenuCommand
+import com.atoncode.app.feature.editor.EditorTextTransforms
+import com.atoncode.app.feature.editor.OutlineSymbol
+import kotlinx.coroutines.launch
+import java.net.URLConnection
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun IdeWorkspaceScreen(
+    viewModel: ProjectBrowserViewModel,
+    onBack: () -> Unit,
+    onOpenProjectInfo: (String) -> Unit,
+    onOpenSession: (String) -> Unit = {},
+    onOpenInTermux: (workDir: String?) -> Unit = {},
+    onOpenGitHub: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val ide = IdeColors.current()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val treeListState = rememberLazyListState()
+    val drawerTreeListState = rememberLazyListState()
+
+    var contextSheetTarget by remember { mutableStateOf<FileNode?>(null) }
+    var createFileDialogState by remember { mutableStateOf<Pair<String, NewFileTemplate>?>(null) }
+    var createFolderParentDir by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<FileNode?>(null) }
+    var deleteTargets by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    var moveSourcePaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var exportBatchZipPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showOutlineSheet by remember { mutableStateOf(false) }
+    var showLocalHistorySheet by remember { mutableStateOf(false) }
+    var searchEverywhereScope by remember { mutableStateOf<SearchEverywhereScope?>(null) }
+    var findInFilesReplaceMode by remember { mutableStateOf<Boolean?>(null) }
+    var showTabletTreePane by remember { mutableStateOf(true) }
+    var showTabletStructurePane by remember { mutableStateOf(false) }
+    var activeBottomTab by remember { mutableStateOf<IdeBottomToolTab?>(null) }
+    var bottomPanelHeightDp by remember { mutableFloatStateOf(230f) }
+    var showRunConfigDialog by remember { mutableStateOf(false) }
+
+    var editorCommandNonce by remember { mutableIntStateOf(0) }
+    var pendingEditorCommand by remember { mutableStateOf<Pair<EditorMenuCommand, Int>?>(null) }
+
+    var statusLineNumber by remember { mutableIntStateOf(1) }
+    var statusColumnNumber by remember { mutableIntStateOf(1) }
+    var statusSelectionLength by remember { mutableIntStateOf(0) }
+
+    fun dispatchEditorCommand(cmd: EditorMenuCommand) {
+        editorCommandNonce++
+        pendingEditorCommand = cmd to editorCommandNonce
+    }
+
+    fun copyToClipboard(label: String, text: String) {
+        clipboardManager.setText(AnnotatedString(text))
+        viewModel.reportStatus("Copied $label")
+    }
+
+    fun openNodeExternally(node: FileNode, mimeOverride: String? = null) {
+        val uri = viewModel.getViewableUri(node)
+        if (uri == null) {
+            viewModel.reportStatus("Unable to resolve URI for ${node.name}")
+            return
+        }
+        val mime = mimeOverride
+            ?: URLConnection.guessContentTypeFromName(node.name)
+            ?: "*/*"
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(viewIntent, "Open ${node.name}"))
+        }.onFailure {
+            viewModel.reportStatus("No compatible app found for ${node.name}")
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onLifecycleResume()
+                Lifecycle.Event.ON_PAUSE -> viewModel.onLifecyclePause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(uiState.scrollToTreeTarget) {
+        val target = uiState.scrollToTreeTarget ?: return@LaunchedEffect
+        val idx = uiState.treeRows.indexOfFirst { it.node?.relativePath == target.first }
+        if (idx >= 0) {
+            launch { treeListState.animateScrollToItem(idx) }
+            launch { drawerTreeListState.animateScrollToItem(idx) }
+        }
+        viewModel.clearScrollToTreeTarget()
+    }
+
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            val out = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
+            if (out != null) {
+                viewModel.exportProjectZip(out) { res ->
+                    res.fold(
+                        onSuccess = { count -> viewModel.reportStatus("Exported $count files to ZIP ✓") },
+                        onFailure = { err -> viewModel.reportStatus(err.message ?: "ZIP export failed") }
+                    )
+                }
+            }
+        }
+    }
+
+    val exportBatchZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val paths = exportBatchZipPaths
+        exportBatchZipPaths = emptyList()
+        if (uri != null && paths.isNotEmpty()) {
+            val out = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
+            if (out != null) {
+                viewModel.exportEntriesZip(paths, out) { res ->
+                    res.fold(
+                        onSuccess = { count -> viewModel.reportStatus("Exported $count item(s) to ZIP ✓") },
+                        onFailure = { err -> viewModel.reportStatus(err.message ?: "ZIP export failed") }
+                    )
+                }
+            }
+        }
+    }
+
+    val regrantLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) viewModel.regrantPermission(uri)
+    }
+
+    LaunchedEffect(uiState.statusMessage) {
+        val msg = uiState.statusMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(uiState.pendingUndoAction) {
+        val action = uiState.pendingUndoAction ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = action.label,
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoLastFileAction()
+        } else {
+            viewModel.dismissUndoAction()
+        }
+    }
+
+    fun toggleBottomTab(tab: IdeBottomToolTab) {
+        activeBottomTab = if (activeBottomTab == tab) null else tab
+    }
+
+    fun handleBackPress() {
+        when {
+            uiState.isMultiSelectMode -> viewModel.exitMultiSelect()
+            drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
+            activeBottomTab != null -> activeBottomTab = null
+            uiState.activeTab != null -> viewModel.requestCloseTab(uiState.activeTab!!.relativePath)
+            !viewModel.navigateUp() -> onBack()
+        }
+    }
+
+    BackHandler(
+        enabled = uiState.isMultiSelectMode ||
+            drawerState.isOpen ||
+            activeBottomTab != null ||
+            uiState.activeTab != null ||
+            uiState.currentPath.isNotEmpty()
+    ) {
+        handleBackPress()
+    }
+
+    val openReadResult = uiState.openFileReadResult
+    val activeTab = uiState.activeTab
+
+    LaunchedEffect(activeTab?.relativePath) {
+        if (activeTab == null) {
+            statusLineNumber = 1
+            statusColumnNumber = 1
+            statusSelectionLength = 0
+        } else {
+            val (ln, col) = EditorTextTransforms.computeLineAndColumn(activeTab.content, activeTab.cursorIndex)
+            statusLineNumber = ln
+            statusColumnNumber = col
+            statusSelectionLength = 0
+        }
+    }
+
+    val runConfigLabel = remember(uiState.treeRows, uiState.recentFiles) {
+        val names = (uiState.treeRows.mapNotNull { it.node?.name } + uiState.recentFiles.map { it.name })
+            .map { it.lowercase() }
+            .toSet()
+        when {
+            "index.html" in names -> "Serve :8080"
+            "package.json" in names -> "npm start"
+            "main.py" in names || "app.py" in names -> "Python"
+            "build.gradle.kts" in names -> "Gradle"
+            else -> "Run"
+        }
+    }
+
+    @Composable
+    fun RenderProjectTree(
+        listState: LazyListState = treeListState,
+        onFileOpened: () -> Unit = {}
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (uiState.isMultiSelectMode) {
+                MultiSelectToolbarBar(
+                    selectedCount = uiState.selectedPaths.size,
+                    hasClipboard = uiState.clipboardPaths.isNotEmpty(),
+                    clipboardCount = uiState.clipboardPaths.size,
+                    onSelectAll = viewModel::selectAllVisibleNodes,
+                    onCut = { viewModel.setClipboard(uiState.selectedPaths.toList(), isCut = true) },
+                    onCopy = { viewModel.setClipboard(uiState.selectedPaths.toList(), isCut = false) },
+                    onPaste = { viewModel.pasteClipboardInto(uiState.currentPath) },
+                    onMove = {
+                        moveSourcePaths = uiState.selectedPaths.toList()
+                        viewModel.loadFoldersForMove()
+                    },
+                    onShare = {
+                        val nodes = viewModel.selectedFileNodes()
+                        viewModel.prepareShareNodes(nodes) { shareIntent ->
+                            context.startActivity(Intent.createChooser(shareIntent, "Share ${nodes.size} item(s)"))
+                        }
+                    },
+                    onExportZip = {
+                        val paths = uiState.selectedPaths.toList()
+                        if (paths.isNotEmpty()) {
+                            exportBatchZipPaths = paths
+                            exportBatchZipLauncher.launch("${uiState.project?.name ?: "selection"}-items.zip")
+                        }
+                    },
+                    onDelete = {
+                        val nodes = viewModel.selectedFileNodes()
+                        if (nodes.isNotEmpty()) {
+                            viewModel.prepareDeleteCounts(nodes)
+                            deleteTargets = nodes
+                        }
+                    },
+                    onExitMultiSelect = viewModel::exitMultiSelect
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                ProjectToolWindowPanel(
+                    projectName = uiState.project?.name ?: "Project",
+                    treeRows = uiState.treeRows,
+                    recentFiles = uiState.recentFiles,
+                    viewMode = uiState.treeViewMode,
+                    sortOrder = uiState.sortOrder,
+                    showHidden = uiState.showHiddenFiles,
+                    showDetails = uiState.showTreeDetails,
+                    isLoading = uiState.isLoading,
+                    isRefreshing = uiState.isRefreshingTree,
+                    isPermissionRevoked = uiState.isPermissionRevoked,
+                    errorMessage = uiState.errorMessage,
+                    activeFilePath = openReadResult?.node?.relativePath,
+                    selectedPaths = uiState.selectedPaths,
+                    isMultiSelectMode = uiState.isMultiSelectMode,
+                    listState = listState,
+                    gitBranch = uiState.gitBranch,
+                    gitStatuses = uiState.gitStatuses,
+                    totalFileCount = uiState.totalIndexedCount,
+                    totalSizeBytes = uiState.totalSizeBytes,
+                    isRootExpanded = uiState.isTreeRootExpanded,
+                    onToggleRootExpanded = viewModel::toggleTreeRootExpanded,
+                    onNewFile = {
+                        viewModel.preloadSiblingNames(uiState.currentPath)
+                        createFileDialogState = uiState.currentPath to NewFileTemplate.EMPTY
+                    },
+                    onNewFolder = {
+                        viewModel.preloadSiblingNames(uiState.currentPath)
+                        createFolderParentDir = uiState.currentPath
+                    },
+                    onExportZip = {
+                        uiState.project?.let { exportZipLauncher.launch("${it.name}.zip") }
+                    },
+                    onOpenProjectInfo = {
+                        uiState.project?.let { onOpenProjectInfo(it.id) }
+                    },
+                    onOpenProjectSessions = {
+                        coroutineScope.launch { drawerState.close() }
+                        activeBottomTab = IdeBottomToolTab.ATON
+                    },
+                    onChangeViewMode = viewModel::changeTreeViewMode,
+                    onChangeSortOrder = viewModel::changeSortOrder,
+                    onToggleShowHidden = viewModel::toggleShowHiddenFiles,
+                    onToggleShowDetails = viewModel::toggleShowTreeDetails,
+                    onLocateOpenedFile = viewModel::locateOpenedFile,
+                    onExpandAll = viewModel::expandAllLoadedFolders,
+                    onCollapseAll = viewModel::collapseAllFolders,
+                    onRefresh = viewModel::refresh,
+                    onRegrantPermission = { regrantLauncher.launch(null) },
+                    onToggleFolder = viewModel::toggleFolderExpanded,
+                    onOpenFile = { node ->
+                        viewModel.openFile(node)
+                        onFileOpened()
+                    },
+                    onNodeLongPress = { node -> viewModel.enterMultiSelect(node) },
+                    onNodeMenuClick = { node ->
+                        viewModel.preloadSiblingNames(node.relativePath.substringBeforeLast('/', ""))
+                        contextSheetTarget = node
+                    },
+                    onToggleSelectNode = viewModel::toggleSelectNode,
+                    onShowMoreInFolder = viewModel::showMoreInFolder
+                )
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 720.dp
+        val density = LocalDensity.current
+        val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+        val maxTreeWidthDp = (maxWidth.value * 0.40f).coerceAtLeast(220f)
+        var treeWidthDp by remember(uiState.treePaneWidthDp, maxTreeWidthDp) {
+            mutableFloatStateOf(uiState.treePaneWidthDp.coerceIn(200f, maxTreeWidthDp))
+        }
+        val maxBottomPanelDp = (maxHeight.value * IdeDimensions.BottomPanelMaxHeightFraction)
+            .coerceAtLeast(IdeDimensions.BottomPanelMinHeight.value)
+
+        val ideContent: @Composable () -> Unit = {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ide.panelBg)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding(),
+                containerColor = ide.editorBg,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(snackbarHostState) }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    // 1. IDE Top Toolbar (48dp)
+                    IdeTopToolbar(
+                        project = uiState.project,
+                        allProjects = uiState.allProjects,
+                        gitBranch = uiState.gitBranch,
+                        activeTab = activeTab,
+                        showIgnoredFiles = uiState.showHiddenFiles,
+                        sortOrder = uiState.sortOrder,
+                        wordWrap = uiState.editorWordWrap,
+                        showWhitespace = uiState.editorShowWhitespace,
+                        showLineNumbers = uiState.editorShowLineNumbers,
+                        runConfigLabel = runConfigLabel,
+                        onMenuClick = {
+                            if (isWideScreen) {
+                                showTabletTreePane = !showTabletTreePane
+                            } else {
+                                coroutineScope.launch {
+                                    if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                                }
+                            }
+                        },
+                        onSwitchProject = viewModel::switchProject,
+                        onBackToProjects = onBack,
+                        onOpenProjectInfo = {
+                            uiState.project?.let { onOpenProjectInfo(it.id) }
+                        },
+                        onOpenProjectSessions = {
+                            activeBottomTab = IdeBottomToolTab.ATON
+                        },
+                        onRunClick = {
+                            activeBottomTab = IdeBottomToolTab.RUN
+                        },
+                        onRunConfigChipClick = { showRunConfigDialog = true },
+                        onSearchEverywhere = {
+                            viewModel.refreshSearchEverywhere()
+                            searchEverywhereScope = SearchEverywhereScope.ALL
+                        },
+                        onSaveActiveTab = { viewModel.saveOpenFile(closeAfterSave = false) },
+                        onNewFile = {
+                            viewModel.preloadSiblingNames(uiState.currentPath)
+                            createFileDialogState = uiState.currentPath to NewFileTemplate.EMPTY
+                        },
+                        onNewFolder = {
+                            viewModel.preloadSiblingNames(uiState.currentPath)
+                            createFolderParentDir = uiState.currentPath
+                        },
+                        onFindInFiles = { findInFilesReplaceMode = false },
+                        onReplaceInFiles = { findInFilesReplaceMode = true },
+                        onGoToLine = {
+                            if (activeTab != null) {
+                                dispatchEditorCommand(EditorMenuCommand.GO_TO_LINE)
+                            }
+                        },
+                        onReloadFromDisk = {
+                            if (activeTab != null) {
+                                viewModel.reloadTabFromDisk(activeTab.relativePath)
+                            } else {
+                                viewModel.refresh()
+                            }
+                        },
+                        onToggleShowIgnored = viewModel::toggleShowHiddenFiles,
+                        onChangeSortOrder = viewModel::changeSortOrder,
+                        onExportZip = {
+                            uiState.project?.let { exportZipLauncher.launch("${it.name}.zip") }
+                        },
+                        onOpenGitHub = onOpenGitHub,
+                        onOpenSettings = onOpenSettings,
+                        onFindInActiveFile = { dispatchEditorCommand(EditorMenuCommand.FIND) },
+                        onReplaceInActiveFile = { dispatchEditorCommand(EditorMenuCommand.REPLACE) },
+                        onToggleWordWrap = viewModel::toggleWordWrap,
+                        onToggleShowWhitespace = viewModel::toggleShowWhitespace,
+                        onToggleLineNumbers = viewModel::toggleShowLineNumbers,
+                        onFormatJson = { pretty -> viewModel.formatActiveJson(pretty) },
+                        onToggleMarkdownPreview = {
+                            activeTab?.let { viewModel.toggleMarkdownPreview(it.relativePath) }
+                        },
+                        onOpenStructure = {
+                            if (isWideScreen) {
+                                showTabletStructurePane = true
+                            } else {
+                                showOutlineSheet = true
+                            }
+                        },
+                        onOpenLocalHistory = {
+                            viewModel.loadLocalHistoryForActiveTab()
+                            showLocalHistorySheet = true
+                        },
+                        onToggleReadOnly = {
+                            activeTab?.let { viewModel.toggleTabReadOnly(it.relativePath) }
+                        },
+                        onShareActiveFile = {
+                            activeTab?.let { tab ->
+                                viewModel.prepareShareFile(tab.fileNode) { shareIntent ->
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share ${tab.fileNode.name}"))
+                                }
+                            }
+                        },
+                        onCloseActiveTab = {
+                            activeTab?.let { viewModel.requestCloseTab(it.relativePath) }
+                        }
+                    )
+
+                    // 2. Main Middle Area (Phone: Editor/Start + Optional Bottom Panel; Tablet: Rail + Tree + Center + Structure)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        if (isWideScreen) {
+                            IdeTabletToolRail(
+                                isProjectOpen = showTabletTreePane,
+                                isFindOpen = findInFilesReplaceMode != null,
+                                isStructureOpen = showTabletStructurePane,
+                                activeBottomTab = activeBottomTab,
+                                gitChangesCount = uiState.gitStatuses.size,
+                                onToggleProject = { showTabletTreePane = !showTabletTreePane },
+                                onOpenFind = { findInFilesReplaceMode = false },
+                                onToggleStructure = { showTabletStructurePane = !showTabletStructurePane },
+                                onToggleBottomTab = { tab -> toggleBottomTab(tab) },
+                                onOpenTermux = { onOpenInTermux(uiState.project?.displayPath) }
+                            )
+                            VerticalDivider(color = ide.border)
+                            if (showTabletTreePane) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(treeWidthDp.dp)
+                                        .fillMaxHeight()
+                                ) {
+                                    RenderProjectTree()
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(8.dp)
+                                        .fillMaxHeight()
+                                        .background(ide.panelBg)
+                                        .pointerInput(maxTreeWidthDp) {
+                                            detectHorizontalDragGestures(
+                                                onHorizontalDrag = { _, dragAmount ->
+                                                    val deltaDp = with(density) { dragAmount.toDp().value }
+                                                    treeWidthDp = (treeWidthDp + deltaDp).coerceIn(200f, maxTreeWidthDp)
+                                                },
+                                                onDragEnd = {
+                                                    viewModel.setTreePaneWidthDp(treeWidthDp)
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    VerticalDivider(
+                                        modifier = Modifier.align(Alignment.Center),
+                                        color = ide.border
+                                    )
+                                }
+                            }
+                        }
+
+                        // Center Editor / Start Page + Optional Bottom Tool Panel
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            if (activeTab != null) {
+                                EditorTabRow(
+                                    tabs = uiState.openTabs,
+                                    activePath = activeTab.relativePath,
+                                    onSelectTab = viewModel::selectEditorTab,
+                                    onPinTab = viewModel::pinEditorTab,
+                                    onCloseTab = viewModel::requestCloseTab,
+                                    onCloseOtherTabs = viewModel::requestCloseOtherTabs,
+                                    onCloseAllTabs = viewModel::requestCloseAllTabs,
+                                    onCopyTabPath = { path ->
+                                        copyToClipboard("path", viewModel.resolveAbsolutePath(path))
+                                    },
+                                    onRevealTabInTree = { path ->
+                                        viewModel.revealPathInTree(path)
+                                        if (!isWideScreen) {
+                                            coroutineScope.launch { drawerState.open() }
+                                        } else {
+                                            showTabletTreePane = true
+                                        }
+                                    }
+                                )
+                                val outlineSymbols = remember(activeTab.relativePath, activeTab.content) {
+                                    CodeOutlineParser.parse(
+                                        text = activeTab.content,
+                                        extension = activeTab.fileNode.extension
+                                    )
+                                }
+                                val currentSymbol = remember(outlineSymbols, statusLineNumber) {
+                                    outlineSymbols.lastOrNull { it.lineNumber <= statusLineNumber }
+                                }
+                                EditorBreadcrumbBar(
+                                    projectName = uiState.project?.name ?: "project",
+                                    relativePath = activeTab.relativePath,
+                                    currentSymbolName = currentSymbol?.name,
+                                    onRevealFolderInTree = { targetFolder ->
+                                        viewModel.revealPathInTree(targetFolder)
+                                        if (!isWideScreen) {
+                                            coroutineScope.launch { drawerState.open() }
+                                        } else {
+                                            showTabletTreePane = true
+                                        }
+                                    },
+                                    onLocateCurrentFile = {
+                                        viewModel.locateOpenedFile()
+                                        if (!isWideScreen) {
+                                            coroutineScope.launch { drawerState.open() }
+                                        } else {
+                                            showTabletTreePane = true
+                                        }
+                                    },
+                                    onSymbolClick = {
+                                        if (isWideScreen) showTabletStructurePane = true
+                                        else showOutlineSheet = true
+                                    }
+                                )
+                                ExternalChangeBanner(
+                                    tab = activeTab,
+                                    onReloadFromDisk = { viewModel.reloadTabFromDisk(activeTab.relativePath) },
+                                    onKeepMine = { viewModel.keepMineExternalConflict(activeTab.relativePath) },
+                                    onShowDiff = { viewModel.showDiffForTab(activeTab.relativePath) },
+                                    onDismissAtonBanner = { viewModel.dismissAtonBanner(activeTab.relativePath) }
+                                )
+                                LargeFileChunkBanner(
+                                    tab = activeTab,
+                                    onLoadChunkStartLine = { startLine ->
+                                        viewModel.loadLargeFileChunk(
+                                            relativePath = activeTab.relativePath,
+                                            startLine = startLine,
+                                            allowOver10Mb = activeTab.fileSizeMode == FileSizeMode.TOO_LARGE_READ_ONLY
+                                        )
+                                    }
+                                )
+
+                                val baselineText = activeTab.gitBaseContent ?: activeTab.originalContent
+                                val gitStatusForActive = uiState.gitStatuses[activeTab.relativePath]
+                                val lineChangeMarkers = remember(
+                                    activeTab.relativePath,
+                                    baselineText,
+                                    activeTab.content,
+                                    gitStatusForActive
+                                ) {
+                                    when {
+                                        activeTab.readResult.isBinary || activeTab.fileSizeMode != FileSizeMode.EDITABLE -> emptyMap()
+                                        baselineText != activeTab.content -> {
+                                            com.atoncode.app.core.files.GitLightInspector.computeLineChangeMarkers(
+                                                baseContent = baselineText,
+                                                currentContent = activeTab.content
+                                            )
+                                        }
+                                        gitStatusForActive == com.atoncode.app.core.files.GitFileStatus.NEW -> {
+                                            val lineCount = activeTab.content.count { it == '\n' } + 1
+                                            (0 until lineCount.coerceAtMost(4000)).associateWith {
+                                                com.atoncode.app.core.files.GitFileStatus.NEW
+                                            }
+                                        }
+                                        else -> emptyMap()
+                                    }
+                                }
+
+                                Box(modifier = Modifier.weight(1f)) {
+                                    val extLower = activeTab.fileNode.extension.lowercase()
+                                    when {
+                                        activeTab.isAwaitingLargeChunkDecision -> {
+                                            LargeFileDecisionCard(
+                                                node = activeTab.fileNode,
+                                                mode = activeTab.fileSizeMode,
+                                                onLoadFirst500Lines = {
+                                                    viewModel.loadLargeFileChunk(
+                                                        relativePath = activeTab.relativePath,
+                                                        startLine = 1,
+                                                        allowOver10Mb = activeTab.fileSizeMode == FileSizeMode.TOO_LARGE_READ_ONLY
+                                                    )
+                                                },
+                                                onOpenWithOtherApp = { openNodeExternally(activeTab.fileNode) }
+                                            )
+                                        }
+                                        extLower in ProjectStorageOperations.IMAGE_EXTENSIONS -> {
+                                            ImageViewerPane(
+                                                node = activeTab.fileNode,
+                                                onOpenWithOtherApp = { openNodeExternally(activeTab.fileNode, "image/*") },
+                                                onShare = {
+                                                    viewModel.prepareShareFile(activeTab.fileNode) { shareIntent ->
+                                                        context.startActivity(Intent.createChooser(shareIntent, "Share ${activeTab.fileNode.name}"))
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        activeTab.readResult.isBinary -> {
+                                            BinaryFileInfoPane(
+                                                node = activeTab.fileNode,
+                                                onOpenWithOtherApp = { openNodeExternally(activeTab.fileNode) },
+                                                onShare = {
+                                                    viewModel.prepareShareFile(activeTab.fileNode) { shareIntent ->
+                                                        context.startActivity(Intent.createChooser(shareIntent, "Share ${activeTab.fileNode.name}"))
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        else -> {
+                                            CodeEditorPane(
+                                                fileKey = "${activeTab.relativePath}_${activeTab.readResult.chunkStartLine}",
+                                                fileName = activeTab.fileNode.name,
+                                                extension = activeTab.fileNode.extension,
+                                                content = activeTab.content,
+                                                isModified = activeTab.isModified,
+                                                historyManager = viewModel.historyManagerFor(activeTab.relativePath),
+                                                onContentChange = viewModel::updateEditorContent,
+                                                onSave = { viewModel.saveOpenFile(closeAfterSave = false) },
+                                                fontSizeSp = uiState.editorFontSizeSp,
+                                                tabSize = uiState.editorTabSize,
+                                                insertSpaces = uiState.editorInsertSpaces,
+                                                wordWrap = uiState.editorWordWrap,
+                                                showLineNumbers = uiState.editorShowLineNumbers,
+                                                autoCloseBrackets = uiState.editorAutoCloseBrackets,
+                                                showWhitespace = uiState.editorShowWhitespace,
+                                                isReadOnly = activeTab.isReadOnlyLocked,
+                                                isMarkdownPreview = activeTab.isMarkdownPreview,
+                                                initialCursorIndex = activeTab.cursorIndex,
+                                                initialScrollOffset = activeTab.scrollOffset,
+                                                encodingLabel = if (activeTab.hasBom) "UTF-8 BOM" else "UTF-8",
+                                                lineEndingLabel = activeTab.lineEnding.label,
+                                                requestedLineJump = uiState.requestedLineJump,
+                                                onLineJumpConsumed = viewModel::consumeRequestedLineJump,
+                                                onToggleWordWrap = viewModel::toggleWordWrap,
+                                                onToggleLineNumbers = viewModel::toggleShowLineNumbers,
+                                                onToggleShowWhitespace = viewModel::toggleShowWhitespace,
+                                                onToggleReadOnly = { viewModel.toggleTabReadOnly(activeTab.relativePath) },
+                                                onFontSizeChange = viewModel::setEditorFontSizeSp,
+                                                onToggleMarkdownPreview = { viewModel.toggleMarkdownPreview(activeTab.relativePath) },
+                                                onFormatJson = viewModel::formatActiveJson,
+                                                onOpenHtmlInBrowser = if (extLower == "html" || extLower == "htm") {
+                                                    { openNodeExternally(activeTab.fileNode, "text/html") }
+                                                } else null,
+                                                onOpenOutline = { showOutlineSheet = true },
+                                                onOpenLocalHistory = {
+                                                    viewModel.loadLocalHistoryForActiveTab()
+                                                    showLocalHistorySheet = true
+                                                },
+                                                onToggleEncodingBom = viewModel::toggleActiveTabBom,
+                                                onToggleLineEnding = viewModel::toggleActiveTabLineEnding,
+                                                onToggleIndentStyle = viewModel::toggleIndentStyle,
+                                                onAskAtonSelection = { actionLabel, selectedCode, startLine, endLine ->
+                                                    viewModel.askAtonWithEditorAction(
+                                                        actionLabel = actionLabel,
+                                                        relativePath = activeTab.relativePath,
+                                                        selectedCode = selectedCode,
+                                                        startLine = startLine,
+                                                        endLine = endLine,
+                                                        onOpenSession = onOpenSession
+                                                    )
+                                                },
+                                                onCursorOrScrollChange = viewModel::updateActiveTabCursorAndScroll,
+                                                lineChangeMarkers = lineChangeMarkers,
+                                                externalCommand = pendingEditorCommand,
+                                                onExternalCommandConsumed = { pendingEditorCommand = null },
+                                                showInlineTopToolbar = false,
+                                                showBottomStatusBar = false,
+                                                applyWindowInsets = false,
+                                                onCursorMetricsChange = { line, col, selLen ->
+                                                    statusLineNumber = line
+                                                    statusColumnNumber = col
+                                                    statusSelectionLength = selLen
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                IdeStartPage(
+                                    project = uiState.project,
+                                    gitBranch = uiState.gitBranch,
+                                    recentFiles = uiState.recentFiles,
+                                    onSearchEverywhere = {
+                                        viewModel.refreshSearchEverywhere()
+                                        searchEverywhereScope = SearchEverywhereScope.ALL
+                                    },
+                                    onGoToFile = {
+                                        viewModel.refreshSearchEverywhere()
+                                        searchEverywhereScope = SearchEverywhereScope.FILES
+                                    },
+                                    onOpenRecentFiles = {
+                                        viewModel.changeTreeViewMode(ProjectTreeViewMode.RECENT_FILES)
+                                        if (isWideScreen) {
+                                            showTabletTreePane = true
+                                        } else {
+                                            coroutineScope.launch { drawerState.open() }
+                                        }
+                                    },
+                                    onNewFile = {
+                                        viewModel.preloadSiblingNames(uiState.currentPath)
+                                        createFileDialogState = uiState.currentPath to NewFileTemplate.EMPTY
+                                    },
+                                    onOpenProjectTree = {
+                                        viewModel.changeTreeViewMode(ProjectTreeViewMode.PROJECT)
+                                        if (isWideScreen) {
+                                            showTabletTreePane = true
+                                        } else {
+                                            coroutineScope.launch { drawerState.open() }
+                                        }
+                                    },
+                                    onAskAton = {
+                                        activeBottomTab = IdeBottomToolTab.ATON
+                                    },
+                                    onOpenRecentFile = { node ->
+                                        viewModel.openFile(node)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            // Optional Bottom Tool Panel (Run / Terminal / Problems / Git / ATON)
+                            AnimatedVisibility(visible = activeBottomTab != null) {
+                                activeBottomTab?.let { tab ->
+                                    IdeBottomToolPanel(
+                                        activeTab = tab,
+                                        panelHeightDp = bottomPanelHeightDp,
+                                        minHeightDp = IdeDimensions.BottomPanelMinHeight.value,
+                                        maxHeightDp = maxBottomPanelDp,
+                                        onHeightChange = { bottomPanelHeightDp = it },
+                                        onSelectTab = { activeBottomTab = it },
+                                        onClose = { activeBottomTab = null },
+                                        projectName = uiState.project?.name ?: "Project",
+                                        projectPath = uiState.project?.displayPath.orEmpty(),
+                                        gitBranch = uiState.gitBranch,
+                                        gitStatuses = uiState.gitStatuses,
+                                        sessions = uiState.projectSessions,
+                                        activeTabPath = activeTab?.relativePath,
+                                        onStartNewSession = { viewModel.startNewSession(onOpenSession) },
+                                        onOpenSession = onOpenSession,
+                                        onAskAtonAboutProjectOrFile = {
+                                            if (activeTab != null) {
+                                                viewModel.askAtonAboutPaths(listOf(activeTab.relativePath), onOpenSession = onOpenSession)
+                                            } else {
+                                                viewModel.startNewSession(onOpenSession)
+                                            }
+                                        },
+                                        onOpenFile = { relPath -> viewModel.openFileAtLine(relPath, 1) },
+                                        onOpenInTermux = { onOpenInTermux(uiState.project?.displayPath) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isWideScreen && showTabletStructurePane) {
+                            VerticalDivider(color = ide.border)
+                            val outlineSymbols = remember(activeTab?.relativePath, activeTab?.content) {
+                                if (activeTab == null) emptyList()
+                                else CodeOutlineParser.parse(
+                                    text = activeTab.content,
+                                    extension = activeTab.fileNode.extension
+                                )
+                            }
+                            IdeTabletStructurePane(
+                                fileName = activeTab?.fileNode?.name,
+                                symbols = outlineSymbols,
+                                onJumpToLine = viewModel::jumpActiveEditorToLine,
+                                onClosePane = { showTabletStructurePane = false },
+                                modifier = Modifier
+                                    .width(220.dp)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
+
+                    // 3. Tool-window bar (46dp) on phone — hidden while keyboard is open
+                    if (!isWideScreen && !isImeVisible) {
+                        IdeToolWindowBar(
+                            isProjectOpen = drawerState.isOpen,
+                            isFindOpen = findInFilesReplaceMode != null,
+                            activeBottomTab = activeBottomTab,
+                            problemsCount = 0,
+                            gitChangesCount = uiState.gitStatuses.size,
+                            onProjectClick = {
+                                coroutineScope.launch {
+                                    if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                                }
+                            },
+                            onFindClick = { findInFilesReplaceMode = false },
+                            onBottomTabClick = { tab -> toggleBottomTab(tab) }
+                        )
+                    }
+
+                    // 4. Status Bar (24dp)
+                    IdeStatusBar(
+                        gitBranch = uiState.gitBranch,
+                        hasActiveTab = activeTab != null,
+                        lineNumber = statusLineNumber,
+                        columnNumber = statusColumnNumber,
+                        selectionLength = statusSelectionLength,
+                        lineEndingLabel = activeTab?.lineEnding?.label ?: "LF",
+                        encodingLabel = if (activeTab?.hasBom == true) "UTF-8 BOM" else "UTF-8",
+                        indentLabel = if (uiState.editorInsertSpaces) "${uiState.editorTabSize} spaces" else "Tabs",
+                        isReadOnly = activeTab?.isReadOnlyLocked == true,
+                        isModified = activeTab?.isModified == true,
+                        errorCount = 0,
+                        onLineColumnClick = {
+                            if (activeTab != null) dispatchEditorCommand(EditorMenuCommand.GO_TO_LINE)
+                        },
+                        onLineEndingClick = viewModel::toggleActiveTabLineEnding,
+                        onEncodingClick = viewModel::toggleActiveTabBom,
+                        onIndentClick = viewModel::toggleIndentStyle,
+                        onErrorsClick = { toggleBottomTab(IdeBottomToolTab.PROBLEMS) }
+                    )
+                }
+            }
+        }
+
+        if (isWideScreen) {
+            ideContent()
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = true,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        drawerShape = RoundedCornerShape(
+                            topEnd = IdeDimensions.SheetCorner,
+                            bottomEnd = IdeDimensions.SheetCorner
+                        ),
+                        drawerContainerColor = ide.panelBg,
+                        modifier = Modifier.width(304.dp)
+                    ) {
+                        RenderProjectTree(
+                            listState = drawerTreeListState,
+                            onFileOpened = {
+                                coroutineScope.launch { drawerState.close() }
+                            }
+                        )
+                    }
+                },
+                content = ideContent
+            )
+        }
+    }
+
+    // Reuse all existing dialogs & bottom sheets
+    contextSheetTarget?.let { target ->
+        val targetParentDir = if (target.isDirectory) target.relativePath else target.relativePath.substringBeforeLast('/', "")
+        val parentOfTarget = target.relativePath.substringBeforeLast('/', "")
+        EntryContextBottomSheet(
+            target = target,
+            hasClipboard = uiState.clipboardPaths.isNotEmpty(),
+            clipboardIsCut = uiState.clipboardIsCut,
+            clipboardCount = uiState.clipboardPaths.size,
+            onDismiss = { contextSheetTarget = null },
+            onNewFile = {
+                viewModel.preloadSiblingNames(targetParentDir)
+                createFileDialogState = targetParentDir to NewFileTemplate.EMPTY
+            },
+            onNewFolder = {
+                viewModel.preloadSiblingNames(targetParentDir)
+                createFolderParentDir = targetParentDir
+            },
+            onNewFromTemplate = { tmpl ->
+                viewModel.preloadSiblingNames(targetParentDir)
+                createFileDialogState = targetParentDir to tmpl
+            },
+            onCut = { viewModel.setClipboard(listOf(target.relativePath), isCut = true) },
+            onCopy = { viewModel.setClipboard(listOf(target.relativePath), isCut = false) },
+            onPasteHere = { viewModel.pasteClipboardInto(targetParentDir) },
+            onDuplicate = { viewModel.duplicateNode(target) },
+            onRename = {
+                viewModel.preloadSiblingNames(parentOfTarget)
+                renameTarget = target
+            },
+            onMoveTo = {
+                moveSourcePaths = listOf(target.relativePath)
+                viewModel.loadFoldersForMove()
+            },
+            onDelete = {
+                viewModel.prepareDeleteCounts(listOf(target))
+                deleteTargets = listOf(target)
+            },
+            onCopyAbsolutePath = {
+                copyToClipboard("absolute path", viewModel.resolveAbsolutePath(target.relativePath))
+            },
+            onCopyRelativePath = {
+                copyToClipboard("relative path", target.relativePath)
+            },
+            onShare = {
+                viewModel.prepareShareNodes(listOf(target)) { shareIntent ->
+                    context.startActivity(Intent.createChooser(shareIntent, "Share ${target.name}"))
+                }
+            },
+            onOpenInTermux = {
+                viewModel.openDirectoryInTermux(target, onOpenInTermux)
+            },
+            onExportZip = {
+                exportBatchZipPaths = listOf(target.relativePath)
+                exportBatchZipLauncher.launch("${target.name}.zip")
+            },
+            onRevealInFilesApp = {
+                viewModel.revealInSystemFiles(target)
+            },
+            onShowProperties = {
+                viewModel.inspectNodeProperties(target)
+            },
+            onAskAton = {
+                viewModel.askAtonAboutPaths(listOf(target.relativePath), onOpenSession = onOpenSession)
+            },
+            onStartMultiSelect = {
+                viewModel.enterMultiSelect(target)
+            }
+        )
+    }
+
+    createFileDialogState?.let { (parentDir, initialTemplate) ->
+        CreateFileWithTemplateDialog(
+            initialTemplate = initialTemplate,
+            targetDirLabel = parentDir.ifBlank { uiState.project?.name ?: "root" },
+            existingSiblingNames = viewModel.getSiblingNames(parentDir),
+            onDismiss = { createFileDialogState = null },
+            onCreate = { fileName, template ->
+                viewModel.createFileInDir(parentDir, fileName, template)
+                createFileDialogState = null
+            }
+        )
+    }
+
+    createFolderParentDir?.let { parentDir ->
+        ValidatedEntryNameDialog(
+            title = "Create Folder",
+            label = "Folder name",
+            initialValue = "",
+            existingSiblingNames = viewModel.getSiblingNames(parentDir),
+            targetDirLabel = parentDir.ifBlank { uiState.project?.name ?: "root" },
+            onDismiss = { createFolderParentDir = null },
+            onConfirm = { folderName ->
+                viewModel.createFolderInDir(parentDir, folderName)
+                createFolderParentDir = null
+            }
+        )
+    }
+
+    renameTarget?.let { target ->
+        val parentDir = target.relativePath.substringBeforeLast('/', "")
+        ValidatedEntryNameDialog(
+            title = "Rename Entry",
+            label = "New name",
+            initialValue = target.name,
+            existingSiblingNames = viewModel.getSiblingNames(parentDir),
+            currentName = target.name,
+            onDismiss = { renameTarget = null },
+            onConfirm = { newName ->
+                viewModel.renameNode(target, newName)
+                renameTarget = null
+            }
+        )
+    }
+
+    if (deleteTargets.isNotEmpty()) {
+        DeleteItemsConfirmDialog(
+            targets = deleteTargets,
+            folderItemCounts = uiState.folderItemCountsForDelete,
+            onDismiss = { deleteTargets = emptyList() },
+            onConfirm = {
+                viewModel.deleteEntriesWithUndo(deleteTargets)
+                deleteTargets = emptyList()
+            }
+        )
+    }
+
+    if (moveSourcePaths.isNotEmpty()) {
+        MoveToFolderDialog(
+            projectName = uiState.project?.name ?: "Project",
+            allFolderPaths = uiState.availableMoveFolders,
+            disallowedSourcePaths = moveSourcePaths.toSet(),
+            onDismiss = { moveSourcePaths = emptyList() },
+            onSelectDestination = { dest ->
+                viewModel.moveEntriesTo(moveSourcePaths, dest)
+                moveSourcePaths = emptyList()
+            }
+        )
+    }
+
+    uiState.pendingConflictDestName?.let { destName ->
+        ConflictResolutionDialog(
+            destName = destName,
+            onResolve = { resolution, applyToAll ->
+                viewModel.resolvePasteConflict(resolution, applyToAll)
+            }
+        )
+    }
+
+    uiState.propertiesSummary?.let { summary ->
+        EntryPropertiesDialog(
+            summary = summary,
+            onDismiss = viewModel::dismissProperties
+        )
+    }
+
+    if (uiState.batchProgressTitle != null && uiState.batchProgress != null) {
+        BatchFileOpProgressDialog(
+            title = uiState.batchProgressTitle.orEmpty(),
+            progress = uiState.batchProgress!!,
+            onCancel = viewModel::cancelBatchOperation
+        )
+    }
+
+    if (uiState.pendingCloseTabPaths.isNotEmpty()) {
+        val dirtyNames = uiState.openTabs
+            .filter { it.relativePath in uiState.pendingCloseTabPaths && it.isModified }
+            .map { it.fileNode.name }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissClosePendingTabs,
+            shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+            containerColor = ide.popupBg,
+            title = { Text("Unsaved changes", color = ide.text, style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    text = if (dirtyNames.size == 1) "Save your edits to '${dirtyNames.first()}' before closing?"
+                    else "Save unsaved changes in ${dirtyNames.size} tabs before closing?",
+                    color = ide.text
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.confirmClosePendingTabs(saveBeforeClosing = false) }
+                ) { Text("Discard", color = ide.error) }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = viewModel::dismissClosePendingTabs) { Text("Cancel", color = ide.muted) }
+                    Button(
+                        onClick = { viewModel.confirmClosePendingTabs(saveBeforeClosing = true) },
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("Save") }
+                }
+            }
+        )
+    }
+
+    uiState.diffDialogData?.let { (filePath, before, after) ->
+        CodeDiffDialog(
+            title = "Changes in ${filePath.substringAfterLast('/')}",
+            filePath = filePath,
+            beforeContent = before,
+            afterContent = after,
+            onDismiss = viewModel::dismissDiffDialog
+        )
+    }
+
+    searchEverywhereScope?.let { initialScope ->
+        val openSymbols = remember(uiState.openTabs) { viewModel.openTabsOutlineSymbols() }
+        val quickActions = remember(activeTab, uiState.showHiddenFiles, uiState.editorWordWrap) {
+            buildList {
+                add(SearchEverywhereAction("find_files", "Find in files", "Search text across the project") {
+                    findInFilesReplaceMode = false
+                })
+                add(SearchEverywhereAction("replace_files", "Replace in files", "Bulk find and replace across project") {
+                    findInFilesReplaceMode = true
+                })
+                if (activeTab != null) {
+                    add(SearchEverywhereAction("structure", "Code structure", "Jump to symbols in ${activeTab.fileNode.name}") {
+                        showOutlineSheet = true
+                    })
+                    add(SearchEverywhereAction("local_history", "Local history", "View or restore snapshots of ${activeTab.fileNode.name}") {
+                        viewModel.loadLocalHistoryForActiveTab()
+                        showLocalHistorySheet = true
+                    })
+                    add(SearchEverywhereAction("word_wrap", "Toggle word wrap", if (uiState.editorWordWrap) "Currently on" else "Currently off") {
+                        viewModel.toggleWordWrap()
+                    })
+                }
+                add(SearchEverywhereAction("toggle_ignored", if (uiState.showHiddenFiles) "Hide ignored folders" else "Show ignored folders", ".git, build, node_modules, .gradle") {
+                    viewModel.toggleShowHiddenFiles()
+                })
+                add(SearchEverywhereAction("termux", "Open in Termux", "Launch terminal in project directory") {
+                    onOpenInTermux(uiState.project?.displayPath)
+                })
+                add(SearchEverywhereAction("project_info", "Project info", "View project metadata and configuration") {
+                    onOpenProjectInfo(uiState.activeProjectId)
+                })
+                add(SearchEverywhereAction("project_sessions", "Project sessions", "Open ATON tool window") {
+                    activeBottomTab = IdeBottomToolTab.ATON
+                })
+                add(SearchEverywhereAction("github", "GitHub", "Open GitHub integration") {
+                    onOpenGitHub()
+                })
+                add(SearchEverywhereAction("settings", "Settings", "Open application settings") {
+                    onOpenSettings()
+                })
+            }
+        }
+        SearchEverywhereDialog(
+            query = uiState.searchEverywhereQuery,
+            results = uiState.searchEverywhereResults,
+            openSymbols = openSymbols,
+            actions = quickActions,
+            textResults = uiState.searchEverywhereTextResults,
+            isSearchingText = uiState.searchEverywhereSearchingText,
+            onQueryChange = viewModel::refreshSearchEverywhere,
+            onSearchText = viewModel::runSearchEverywhereText,
+            onSelectFile = { node -> viewModel.openFile(node, asPreview = false) },
+            onSelectLine = viewModel::openFileAtLine,
+            initialScope = initialScope,
+            onDismiss = { searchEverywhereScope = null }
+        )
+    }
+
+    findInFilesReplaceMode?.let { replaceMode ->
+        FindReplaceInFilesDialog(
+            initialReplaceMode = replaceMode,
+            query = uiState.findInFilesQuery,
+            replaceText = uiState.findInFilesReplaceText,
+            fileFilterGlobs = uiState.findInFilesFilter,
+            matchCase = uiState.findInFilesMatchCase,
+            wholeWord = uiState.findInFilesWholeWord,
+            isRegex = uiState.findInFilesRegex,
+            isSearching = uiState.findInFilesScanning,
+            scannedCount = uiState.findInFilesScannedCount,
+            results = uiState.findInFilesResults,
+            skippedIgnoredCount = uiState.findInFilesSkippedIgnoredCount,
+            errorMessage = uiState.findInFilesError,
+            onQueryChange = viewModel::updateFindInFilesQuery,
+            onReplaceTextChange = viewModel::updateFindInFilesReplaceText,
+            onFileFilterChange = viewModel::updateFindInFilesFilter,
+            onToggleMatchCase = viewModel::toggleFindInFilesMatchCase,
+            onToggleWholeWord = viewModel::toggleFindInFilesWholeWord,
+            onToggleRegex = viewModel::toggleFindInFilesRegex,
+            onRunSearch = viewModel::runFindInFiles,
+            onReplaceInFiles = viewModel::replaceAllInFoundFiles,
+            onOpenMatch = viewModel::openFileAtLine,
+            onDismiss = { findInFilesReplaceMode = null }
+        )
+    }
+
+    if (showOutlineSheet && activeTab != null) {
+        val symbols = remember(activeTab.relativePath, activeTab.content) {
+            viewModel.parseActiveTabOutline()
+        }
+        CodeStructureBottomSheet(
+            fileName = activeTab.fileNode.name,
+            symbols = symbols,
+            onJumpToLine = viewModel::jumpActiveEditorToLine,
+            onDismiss = { showOutlineSheet = false }
+        )
+    }
+
+    if (showLocalHistorySheet && activeTab != null) {
+        LocalHistoryBottomSheet(
+            fileName = activeTab.fileNode.name,
+            currentContent = activeTab.content,
+            snapshots = uiState.localHistorySnapshots,
+            onLoadSnapshotContent = viewModel::loadLocalHistorySnapshotContent,
+            onRestoreContent = viewModel::restoreLocalHistoryContent,
+            onDismiss = { showLocalHistorySheet = false }
+        )
+    }
+
+    if (showRunConfigDialog) {
+        AlertDialog(
+            onDismissRequest = { showRunConfigDialog = false },
+            shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+            containerColor = ide.popupBg,
+            title = { Text("Run configuration", color = ide.text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Detected profile: $runConfigLabel",
+                        style = IdeTypography.tabs.copy(fontWeight = FontWeight.SemiBold),
+                        color = ide.text
+                    )
+                    Text(
+                        text = "Full run configurations (.aton/aton.json), live console logs, and Termux bridge execution are wired in Phase 4.",
+                        style = IdeTypography.tabs.copy(fontSize = 12.sp),
+                        color = ide.muted
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRunConfigDialog = false }) {
+                    Text("Close", color = ide.muted)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRunConfigDialog = false
+                        activeBottomTab = IdeBottomToolTab.RUN
+                    },
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("Open Run panel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun IdeTabletToolRail(
+    isProjectOpen: Boolean,
+    isFindOpen: Boolean,
+    isStructureOpen: Boolean,
+    activeBottomTab: IdeBottomToolTab?,
+    gitChangesCount: Int,
+    onToggleProject: () -> Unit,
+    onOpenFind: () -> Unit,
+    onToggleStructure: () -> Unit,
+    onToggleBottomTab: (IdeBottomToolTab) -> Unit,
+    onOpenTermux: () -> Unit
+) {
+    val ide = IdeColors.current()
+    Column(
+        modifier = Modifier
+            .width(50.dp)
+            .fillMaxHeight()
+            .background(ide.panelBg)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        IdeRailButton(
+            icon = Icons.Rounded.Folder,
+            label = "Project",
+            selected = isProjectOpen,
+            onClick = onToggleProject,
+            testTag = "rail_project_button"
+        )
+        IdeRailButton(
+            icon = Icons.Rounded.Search,
+            label = "Search",
+            selected = isFindOpen,
+            onClick = onOpenFind,
+            testTag = "rail_search_button"
+        )
+        IdeRailButton(
+            icon = Icons.Rounded.ViewList,
+            label = "Structure",
+            selected = isStructureOpen,
+            onClick = onToggleStructure,
+            testTag = "rail_structure_button"
+        )
+        IdeRailButton(
+            icon = Icons.Rounded.AccountTree,
+            label = if (gitChangesCount > 0) "Git ($gitChangesCount)" else "Git",
+            selected = activeBottomTab == IdeBottomToolTab.GIT,
+            onClick = { onToggleBottomTab(IdeBottomToolTab.GIT) },
+            testTag = "rail_git_button"
+        )
+        IdeRailButton(
+            icon = Icons.Rounded.AutoAwesome,
+            label = "ATON",
+            selected = activeBottomTab == IdeBottomToolTab.ATON,
+            onClick = { onToggleBottomTab(IdeBottomToolTab.ATON) },
+            testTag = "rail_aton_button"
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        IdeRailButton(
+            icon = Icons.Rounded.PlayArrow,
+            label = "Run",
+            selected = activeBottomTab == IdeBottomToolTab.RUN,
+            onClick = { onToggleBottomTab(IdeBottomToolTab.RUN) },
+            testTag = "rail_run_button"
+        )
+        IdeRailButton(
+            icon = Icons.Rounded.ErrorOutline,
+            label = "Problems",
+            selected = activeBottomTab == IdeBottomToolTab.PROBLEMS,
+            onClick = { onToggleBottomTab(IdeBottomToolTab.PROBLEMS) },
+            testTag = "rail_problems_button"
+        )
+        IdeRailButton(
+            icon = Icons.Rounded.Terminal,
+            label = "Terminal",
+            selected = activeBottomTab == IdeBottomToolTab.TERMINAL,
+            onClick = {
+                if (activeBottomTab == IdeBottomToolTab.TERMINAL) {
+                    onOpenTermux()
+                } else {
+                    onToggleBottomTab(IdeBottomToolTab.TERMINAL)
+                }
+            },
+            testTag = "rail_termux_button"
+        )
+    }
+}
+
+@Composable
+private fun IdeRailButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val ide = IdeColors.current()
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) ide.selection else Color.Transparent,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) ide.accentTextLight else ide.muted,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun IdeTabletStructurePane(
+    fileName: String?,
+    symbols: List<OutlineSymbol>,
+    onJumpToLine: (Int) -> Unit,
+    onClosePane: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ide = IdeColors.current()
+    Column(
+        modifier = modifier.background(ide.panelBg)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Structure",
+                style = IdeTypography.toolbarTitle.copy(fontSize = 13.sp),
+                color = ide.text,
+                maxLines = 1
+            )
+            IconButton(
+                onClick = onClosePane,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Hide Structure pane",
+                    tint = ide.muted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        HorizontalDivider(color = ide.border)
+        if (fileName == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Open a file to inspect its symbols.",
+                    style = IdeTypography.tabs.copy(fontSize = 12.sp),
+                    color = ide.muted
+                )
+            }
+        } else if (symbols.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No outline symbols found in $fileName.",
+                    style = IdeTypography.tabs.copy(fontSize = 12.sp),
+                    color = ide.muted
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 6.dp, horizontal = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(symbols, key = { "${it.lineNumber}_${it.name}_${it.kind}" }) { sym ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onJumpToLine(sym.lineNumber) }
+                            .padding(start = (8 + sym.depth * 10).dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = sym.kind,
+                                style = AtonMonoTypography.small,
+                                color = ide.accentTextLight
+                            )
+                            Text(
+                                text = sym.name,
+                                style = AtonMonoTypography.small,
+                                color = ide.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${sym.lineNumber}",
+                            style = AtonMonoTypography.small,
+                            color = ide.muted
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
