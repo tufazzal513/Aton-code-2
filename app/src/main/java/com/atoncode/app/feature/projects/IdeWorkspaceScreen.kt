@@ -384,6 +384,8 @@ fun IdeWorkspaceScreen(
                     listState = listState,
                     gitBranch = uiState.gitBranch,
                     gitStatuses = uiState.gitStatuses,
+                    changedFiles = uiState.changedFiles,
+                    projectDisplayPath = uiState.project?.displayPath,
                     totalFileCount = uiState.totalIndexedCount,
                     totalSizeBytes = uiState.totalSizeBytes,
                     isRootExpanded = uiState.isTreeRootExpanded,

@@ -2,8 +2,12 @@ package com.atoncode.app.feature.projects
 
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -50,10 +54,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,9 +67,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -80,17 +88,35 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.files.ConflictResolution
 import com.atoncode.app.core.files.EntryPropertiesSummary
 import com.atoncode.app.core.files.FileOpProgress
 import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.files.ProjectFileOpsEngine
-import com.atoncode.app.core.ui.components.TintedIconTile
-import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.components.FileTypeIcon
+import com.atoncode.app.core.ui.theme.IdeColors
+import com.atoncode.app.core.ui.theme.IdeDimensions
+import com.atoncode.app.core.ui.theme.IdePalette
+import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.domain.model.FileNode
 import java.util.Date
+
+@Composable
+private fun ideTextFieldColors(ide: IdePalette): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = ide.text,
+    unfocusedTextColor = ide.text,
+    cursorColor = ide.accent,
+    focusedBorderColor = ide.accent,
+    unfocusedBorderColor = ide.border,
+    errorBorderColor = ide.error,
+    focusedLabelColor = ide.accentTextLight,
+    unfocusedLabelColor = ide.muted,
+    errorLabelColor = ide.error,
+    focusedPlaceholderColor = ide.muted,
+    unfocusedPlaceholderColor = ide.muted
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -120,14 +146,28 @@ fun EntryContextBottomSheet(
     onAskAton: () -> Unit,
     onStartMultiSelect: () -> Unit
 ) {
+    val ide = IdeColors.current()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showNewSubmenu by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(
+            topStart = IdeDimensions.SheetCorner,
+            topEnd = IdeDimensions.SheetCorner
+        ),
+        containerColor = ide.popupBg,
+        contentColor = ide.text,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(ide.border)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -144,17 +184,25 @@ fun EntryContextBottomSheet(
                     .padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TintedIconTile(
-                    icon = iconForFileNode(target),
-                    tint = tileTintForFileNode(target),
-                    size = 38.dp,
-                    iconSize = 20.dp
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ide.editorBg)
+                        .border(1.dp, ide.border, RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FileTypeIcon(
+                        fileNode = target,
+                        size = 22.dp
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = target.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = IdeTypography.toolbarTitle.copy(fontSize = 14.5.sp),
+                        color = ide.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -165,8 +213,8 @@ fun EntryContextBottomSheet(
                     }
                     Text(
                         text = "${target.relativePath} · $metaSuffix",
-                        style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = IdeTypography.statusBar.copy(fontSize = 11.sp),
+                        color = ide.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -210,7 +258,7 @@ fun EntryContextBottomSheet(
                 SheetQuickActionTile(
                     icon = Icons.Rounded.Delete,
                     label = "Delete",
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = ide.error,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onDismiss()
@@ -223,7 +271,7 @@ fun EntryContextBottomSheet(
                 SheetActionRow(
                     icon = Icons.Rounded.ContentPaste,
                     label = if (clipboardIsCut) "Move $clipboardCount item(s) here" else "Paste $clipboardCount item(s) here",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = ide.accentTextLight,
                     onClick = {
                         onDismiss()
                         onPasteHere()
@@ -231,7 +279,7 @@ fun EntryContextBottomSheet(
                 )
             }
 
-            HorizontalDivider(color = LocalAtonColors.current.subtleBorder)
+            HorizontalDivider(color = ide.border)
             Spacer(modifier = Modifier.height(6.dp))
 
             // New > collapsible group
@@ -276,7 +324,22 @@ fun EntryContextBottomSheet(
                                     onDismiss()
                                     onNewFromTemplate(tmpl)
                                 },
-                                label = { Text(tmpl.label, style = MaterialTheme.typography.labelSmall) }
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ide.editorBg,
+                                    labelColor = ide.text
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = ide.border
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                label = {
+                                    Text(
+                                        text = tmpl.label,
+                                        style = IdeTypography.statusBar.copy(fontSize = 11.sp)
+                                    )
+                                }
                             )
                         }
                     }
@@ -286,7 +349,7 @@ fun EntryContextBottomSheet(
             SheetActionRow(
                 icon = Icons.Rounded.AutoAwesome,
                 label = "Ask ATON about this",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = ide.accentTextLight,
                 onClick = {
                     onDismiss()
                     onAskAton()
@@ -304,7 +367,7 @@ fun EntryContextBottomSheet(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 6.dp),
-                color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
+                color = ide.border
             )
 
             SheetActionRow(
@@ -334,7 +397,7 @@ fun EntryContextBottomSheet(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 6.dp),
-                color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
+                color = ide.border
             )
 
             SheetActionRow(
@@ -398,13 +461,13 @@ fun EntryContextBottomSheet(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 6.dp),
-                color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
+                color = ide.border
             )
 
             SheetActionRow(
                 icon = Icons.Rounded.Delete,
                 label = "Delete",
-                tint = MaterialTheme.colorScheme.error,
+                tint = ide.error,
                 onClick = {
                     onDismiss()
                     onDelete()
@@ -418,29 +481,30 @@ fun EntryContextBottomSheet(
 private fun SheetActionRow(
     icon: ImageVector,
     label: String,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = IdeColors.current().text,
     trailingIcon: ImageVector? = null,
     onClick: () -> Unit
 ) {
+    val ide = IdeColors.current()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
+            tint = if (tint == ide.text) ide.muted else tint,
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            style = IdeTypography.tree,
             color = tint,
             modifier = Modifier.weight(1f)
         )
@@ -448,8 +512,8 @@ private fun SheetActionRow(
             Icon(
                 imageVector = trailingIcon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                tint = ide.muted,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -460,16 +524,18 @@ private fun SheetQuickActionTile(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = IdeColors.current().text,
     onClick: () -> Unit
 ) {
+    val ide = IdeColors.current()
     Surface(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest
+        shape = RoundedCornerShape(10.dp),
+        color = ide.editorBg,
+        border = BorderStroke(1.dp, ide.border)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
@@ -479,7 +545,7 @@ private fun SheetQuickActionTile(
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = IdeTypography.tabs.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -503,97 +569,113 @@ fun MultiSelectToolbarBar(
     onDelete: () -> Unit,
     onExitMultiSelect: () -> Unit
 ) {
+    val ide = IdeColors.current()
     var showOverflow by remember { mutableStateOf(false) }
 
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = ide.selection,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("multi_select_toolbar")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Column {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onExitMultiSelect) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Exit multi-select")
-                }
-                Text(
-                    text = "$selectedCount selected",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCut, enabled = selectedCount > 0) {
-                    Icon(Icons.Rounded.ContentCut, contentDescription = "Cut selected")
-                }
-                IconButton(onClick = onCopy, enabled = selectedCount > 0) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy selected")
-                }
-                IconButton(onClick = onMove, enabled = selectedCount > 0) {
-                    Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move selected")
-                }
-                IconButton(onClick = onDelete, enabled = selectedCount > 0) {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = "Delete selected",
-                        tint = if (selectedCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    IconButton(onClick = onExitMultiSelect) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Exit multi-select",
+                            tint = ide.text,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = "$selectedCount selected",
+                        style = IdeTypography.toolbarTitle.copy(fontSize = 13.sp),
+                        color = ide.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = { showOverflow = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More multi-select actions")
-                    DropdownMenu(
-                        expanded = showOverflow,
-                        onDismissRequest = { showOverflow = false }
-                    ) {
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
-                            text = { Text("Select all") },
-                            onClick = {
-                                showOverflow = false
-                                onSelectAll()
-                            }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val iconColor = if (selectedCount > 0) ide.text else ide.muted.copy(alpha = 0.4f)
+                    IconButton(onClick = onCut, enabled = selectedCount > 0) {
+                        Icon(Icons.Rounded.ContentCut, contentDescription = "Cut selected", tint = iconColor, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onCopy, enabled = selectedCount > 0) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy selected", tint = iconColor, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onMove, enabled = selectedCount > 0) {
+                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move selected", tint = iconColor, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onDelete, enabled = selectedCount > 0) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Delete selected",
+                            tint = if (selectedCount > 0) ide.error else ide.muted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp)
                         )
-                        if (hasClipboard) {
+                    }
+                    Box {
+                        IconButton(onClick = { showOverflow = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More multi-select actions", tint = ide.text, modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showOverflow,
+                            onDismissRequest = { showOverflow = false },
+                            shape = RoundedCornerShape(IdeDimensions.PopupMenuCorner),
+                            containerColor = ide.popupBg
+                        ) {
                             DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
-                                text = { Text("Paste here ($clipboardCount)") },
+                                leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, tint = ide.muted) },
+                                text = { Text("Select all", color = ide.text) },
                                 onClick = {
                                     showOverflow = false
-                                    onPaste()
+                                    onSelectAll()
+                                }
+                            )
+                            if (hasClipboard) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = ide.accentTextLight) },
+                                    text = { Text("Paste here ($clipboardCount)", color = ide.accentTextLight) },
+                                    onClick = {
+                                        showOverflow = false
+                                        onPaste()
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, tint = ide.muted) },
+                                text = { Text("Share", color = if (selectedCount > 0) ide.text else ide.muted) },
+                                enabled = selectedCount > 0,
+                                onClick = {
+                                    showOverflow = false
+                                    onShare()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null, tint = ide.muted) },
+                                text = { Text("Export ZIP", color = if (selectedCount > 0) ide.text else ide.muted) },
+                                enabled = selectedCount > 0,
+                                onClick = {
+                                    showOverflow = false
+                                    onExportZip()
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                            text = { Text("Share") },
-                            enabled = selectedCount > 0,
-                            onClick = {
-                                showOverflow = false
-                                onShare()
-                            }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
-                            text = { Text("Export ZIP") },
-                            enabled = selectedCount > 0,
-                            onClick = {
-                                showOverflow = false
-                                onExportZip()
-                            }
-                        )
                     }
                 }
             }
+            HorizontalDivider(color = ide.border)
         }
     }
 }
@@ -609,6 +691,7 @@ fun ValidatedEntryNameDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
+    val ide = IdeColors.current()
     var value by remember(initialValue) { mutableStateOf(initialValue) }
     val errorText = remember(value, existingSiblingNames, currentName) {
         if (value.isBlank()) null else ProjectFileOpsEngine.validateEntryName(value, existingSiblingNames, currentName)
@@ -616,16 +699,16 @@ fun ValidatedEntryNameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = { Text(title, style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (targetDirLabel.isNotBlank()) {
                     Text(
                         text = "In: $targetDirLabel",
-                        style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = IdeTypography.statusBar.copy(fontSize = 11.sp),
+                        color = ide.muted
                     )
                 }
                 OutlinedTextField(
@@ -633,22 +716,29 @@ fun ValidatedEntryNameDialog(
                     onValueChange = { value = it },
                     label = { Text(label) },
                     isError = errorText != null,
-                    supportingText = errorText?.let { err -> { Text(err) } },
+                    supportingText = errorText?.let { err -> { Text(err, color = ide.error) } },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ideTextFieldColors(ide),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("validated_name_input")
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = ide.muted) } },
         confirmButton = {
             val valid = value.isNotBlank() && ProjectFileOpsEngine.validateEntryName(value, existingSiblingNames, currentName) == null
             Button(
                 onClick = { onConfirm(value.trim()) },
                 enabled = valid,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ide.accent,
+                    contentColor = Color.White,
+                    disabledContainerColor = ide.border,
+                    disabledContentColor = ide.muted
+                ),
                 modifier = Modifier.testTag("validated_name_confirm")
             ) { Text("Confirm") }
         }
@@ -664,6 +754,7 @@ fun CreateFileWithTemplateDialog(
     onDismiss: () -> Unit,
     onCreate: (fileName: String, template: NewFileTemplate) -> Unit
 ) {
+    val ide = IdeColors.current()
     var selectedTemplate by remember { mutableStateOf(initialTemplate) }
     var fileName by remember { mutableStateOf(initialTemplate.suggestedName) }
     val errorText = remember(fileName, existingSiblingNames) {
@@ -672,16 +763,16 @@ fun CreateFileWithTemplateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("New File", style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = { Text("New File", style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (targetDirLabel.isNotBlank()) {
                     Text(
                         text = "In: $targetDirLabel",
-                        style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = IdeTypography.statusBar.copy(fontSize = 11.sp),
+                        color = ide.muted
                     )
                 }
                 FlowRow(
@@ -689,8 +780,9 @@ fun CreateFileWithTemplateDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     NewFileTemplate.entries.forEach { template ->
+                        val isChosen = selectedTemplate == template
                         FilterChip(
-                            selected = selectedTemplate == template,
+                            selected = isChosen,
                             onClick = {
                                 val prevSuggested = selectedTemplate.suggestedName
                                 selectedTemplate = template
@@ -698,7 +790,25 @@ fun CreateFileWithTemplateDialog(
                                     fileName = template.suggestedName
                                 }
                             },
-                            label = { Text(template.label, style = MaterialTheme.typography.labelSmall) }
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = ide.editorBg,
+                                labelColor = ide.muted,
+                                selectedContainerColor = ide.selection,
+                                selectedLabelColor = ide.text
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isChosen,
+                                borderColor = ide.border,
+                                selectedBorderColor = ide.accent
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            label = {
+                                Text(
+                                    text = template.label,
+                                    style = IdeTypography.statusBar.copy(fontSize = 11.sp)
+                                )
+                            }
                         )
                     }
                 }
@@ -707,20 +817,27 @@ fun CreateFileWithTemplateDialog(
                     onValueChange = { fileName = it },
                     label = { Text("File name") },
                     isError = errorText != null,
-                    supportingText = errorText?.let { err -> { Text(err) } },
+                    supportingText = errorText?.let { err -> { Text(err, color = ide.error) } },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ideTextFieldColors(ide),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = ide.muted) } },
         confirmButton = {
             val valid = fileName.isNotBlank() && ProjectFileOpsEngine.validateEntryName(fileName, existingSiblingNames) == null
             Button(
                 onClick = { onCreate(fileName.trim(), selectedTemplate) },
                 enabled = valid,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ide.accent,
+                    contentColor = Color.White,
+                    disabledContainerColor = ide.border,
+                    disabledContentColor = ide.muted
+                )
             ) { Text("Create") }
         }
     )
@@ -734,6 +851,7 @@ fun MoveToFolderDialog(
     onDismiss: () -> Unit,
     onSelectDestination: (String) -> Unit
 ) {
+    val ide = IdeColors.current()
     var filterQuery by remember { mutableStateOf("") }
     var selectedDest by remember { mutableStateOf("") }
     val orderedFolders = remember(allFolderPaths, filterQuery) {
@@ -749,9 +867,9 @@ fun MoveToFolderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Move to Folder", style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = { Text("Move to Folder", style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -762,7 +880,8 @@ fun MoveToFolderDialog(
                     onValueChange = { filterQuery = it },
                     placeholder = { Text("Filter folders…") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ideTextFieldColors(ide),
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyColumn(
@@ -790,33 +909,32 @@ fun MoveToFolderDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = !isDisabled) { selectedDest = folderPath },
-                            color = when {
-                                isChosen -> MaterialTheme.colorScheme.primaryContainer
-                                else -> MaterialTheme.colorScheme.surface
-                            }
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isChosen) ide.selection else ide.editorBg,
+                            border = BorderStroke(1.dp, if (isChosen) ide.accent else ide.border)
                         ) {
                             Row(
                                 modifier = Modifier.padding(
                                     start = (12 + depth * 14).dp,
                                     end = 12.dp,
-                                    top = 11.dp,
-                                    bottom = 11.dp
+                                    top = 10.dp,
+                                    bottom = 10.dp
                                 ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Folder,
                                     contentDescription = null,
-                                    tint = if (isDisabled) LocalAtonColors.current.mutedText else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = if (isDisabled) ide.ignored else ide.folderIcon,
+                                    modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = displayLabel,
-                                    style = AtonMonoTypography.small,
-                                    color = if (isDisabled) LocalAtonColors.current.mutedText else MaterialTheme.colorScheme.onSurface,
+                                    style = IdeTypography.tree,
+                                    color = if (isDisabled) ide.ignored else ide.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -826,13 +944,19 @@ fun MoveToFolderDialog(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = ide.muted) } },
         confirmButton = {
             val valid = disallowedSourcePaths.none { ProjectFileOpsEngine.isSelfOrDescendant(it, selectedDest) }
             Button(
                 onClick = { onSelectDestination(selectedDest) },
                 enabled = valid,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ide.accent,
+                    contentColor = Color.White,
+                    disabledContainerColor = ide.border,
+                    disabledContentColor = ide.muted
+                )
             ) { Text("Move here") }
         }
     )
@@ -843,48 +967,59 @@ fun ConflictResolutionDialog(
     destName: String,
     onResolve: (resolution: ConflictResolution, applyToAll: Boolean) -> Unit
 ) {
+    val ide = IdeColors.current()
     var applyToAll by remember(destName) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = { onResolve(ConflictResolution.SKIP, false) },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Item already exists", style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = { Text("Item already exists", style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("'$destName' already exists in the destination folder. Choose how to proceed:")
+                Text(
+                    text = "'$destName' already exists in the destination folder. Choose how to proceed:",
+                    style = IdeTypography.tree,
+                    color = ide.text
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable { applyToAll = !applyToAll }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
                         checked = applyToAll,
-                        onCheckedChange = { applyToAll = it }
+                        onCheckedChange = { applyToAll = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = ide.accent,
+                            uncheckedColor = ide.muted,
+                            checkmarkColor = Color.White
+                        )
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Apply to all conflicts",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = IdeTypography.tree,
+                        color = ide.text
                     )
                 }
             }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = { onResolve(ConflictResolution.SKIP, applyToAll) }) { Text("Skip") }
-                TextButton(onClick = { onResolve(ConflictResolution.KEEP_BOTH, applyToAll) }) { Text("Keep both") }
+                TextButton(onClick = { onResolve(ConflictResolution.SKIP, applyToAll) }) { Text("Skip", color = ide.muted) }
+                TextButton(onClick = { onResolve(ConflictResolution.KEEP_BOTH, applyToAll) }) { Text("Keep both", color = ide.accentTextLight) }
                 Button(
                     onClick = { onResolve(ConflictResolution.REPLACE, applyToAll) },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = ide.error,
+                        contentColor = Color.White
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) { Text("Replace") }
             }
         }
@@ -898,6 +1033,7 @@ fun DeleteItemsConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val ide = IdeColors.current()
     val title = if (targets.size == 1) "Delete '${targets.first().name}'?" else "Delete ${targets.size} items?"
     val details = buildString {
         if (targets.size == 1) {
@@ -923,19 +1059,19 @@ fun DeleteItemsConfirmDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = { Text(details) },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = { Text(title, style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text) },
+        text = { Text(details, style = IdeTypography.tree, color = ide.text) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = ide.muted) } },
         confirmButton = {
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
+                    containerColor = ide.error,
+                    contentColor = Color.White
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(8.dp)
             ) { Text("Delete") }
         }
     )
@@ -946,6 +1082,7 @@ fun EntryPropertiesDialog(
     summary: EntryPropertiesSummary,
     onDismiss: () -> Unit
 ) {
+    val ide = IdeColors.current()
     val node = summary.node
     val modified = remember(node.lastModified) {
         if (node.lastModified <= 0L) "Unknown"
@@ -953,9 +1090,17 @@ fun EntryPropertiesDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Properties", style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FileTypeIcon(fileNode = node, size = 20.dp)
+                Text("Properties", style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text)
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PropertyLine("Name", node.name)
@@ -978,23 +1123,24 @@ fun EntryPropertiesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text("Close", color = ide.accentTextLight) }
         }
     )
 }
 
 @Composable
 private fun PropertyLine(label: String, value: String, mono: Boolean = false) {
+    val ide = IdeColors.current()
     Column {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = IdeTypography.statusBar.copy(fontSize = 10.5.sp),
+            color = ide.muted
         )
         Text(
             text = value,
-            style = if (mono) AtonMonoTypography.small else MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            style = if (mono) IdeTypography.statusBar.copy(fontSize = 11.5.sp) else IdeTypography.tree,
+            color = ide.text
         )
     }
 }
@@ -1005,11 +1151,12 @@ fun BatchFileOpProgressDialog(
     progress: FileOpProgress,
     onCancel: () -> Unit
 ) {
+    val ide = IdeColors.current()
     AlertDialog(
         onDismissRequest = {},
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
+        containerColor = ide.popupBg,
+        title = { Text(title, style = IdeTypography.toolbarTitle.copy(fontSize = 15.sp), color = ide.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val fraction = if (progress.total > 0) {
@@ -1017,11 +1164,14 @@ fun BatchFileOpProgressDialog(
                 } else 0f
                 LinearProgressIndicator(
                     progress = { fraction },
+                    color = ide.accent,
+                    trackColor = ide.border,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = "${progress.processed} / ${progress.total} · ${progress.currentItem}",
-                    style = AtonMonoTypography.small,
+                    style = IdeTypography.statusBar.copy(fontSize = 11.sp),
+                    color = ide.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1029,7 +1179,7 @@ fun BatchFileOpProgressDialog(
         },
         confirmButton = {
             TextButton(onClick = onCancel) {
-                Text("Cancel", color = MaterialTheme.colorScheme.error)
+                Text("Cancel", color = ide.error)
             }
         }
     )

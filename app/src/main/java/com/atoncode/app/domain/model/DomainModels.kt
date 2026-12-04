@@ -134,7 +134,8 @@ enum class FileSortOrder(val label: String) {
 
 enum class ProjectTreeViewMode(val label: String) {
     PROJECT("Project"),
-    RECENT_FILES("Recent files")
+    RECENT_FILES("Recent files"),
+    CHANGES("Changes")
 }
 
 enum class EditorAutosaveMode(val label: String) {

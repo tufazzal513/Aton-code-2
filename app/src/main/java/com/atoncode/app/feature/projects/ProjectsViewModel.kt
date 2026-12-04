@@ -431,6 +431,7 @@ data class ProjectBrowserUiState(
     val showTreeDetails: Boolean = true,
     val isRefreshingTree: Boolean = false,
     val recentFiles: List<FileNode> = emptyList(),
+    val changedFiles: List<FileNode> = emptyList(),
     val scrollToTreeTarget: Pair<String, Int>? = null,
     val treePaneWidthDp: Float = 280f,
     val isTreeRootExpanded: Boolean = true,
@@ -651,14 +652,16 @@ class ProjectBrowserViewModel(
                     knownFiles = (indexedFilesCache + treeChildrenCache.values.flatten()).distinctBy { it.relativePath }
                 )
                 _uiState.update {
+                    val statuses = gitSnapshot.fileStatuses
                     it.copy(
                         totalIndexedCount = summary.totalIndexedCount,
                         totalSizeBytes = summary.totalSizeBytes,
                         gitBranch = gitSnapshot.branch ?: summary.gitBranch,
-                        gitStatuses = gitSnapshot.fileStatuses,
+                        gitStatuses = statuses,
                         hasMoreFiles = summary.hasMore,
                         indexLimit = limit,
-                        recentFiles = buildRecentFiles(it.showHiddenFiles)
+                        recentFiles = buildRecentFiles(it.showHiddenFiles),
+                        changedFiles = buildChangedFiles(statuses)
                     )
                 }
             }
@@ -816,7 +819,8 @@ class ProjectBrowserViewModel(
         _uiState.update {
             it.copy(
                 gitBranch = snap.branch ?: it.gitBranch,
-                gitStatuses = snap.fileStatuses
+                gitStatuses = snap.fileStatuses,
+                changedFiles = buildChangedFiles(snap.fileStatuses)
             )
         }
     }
@@ -856,6 +860,7 @@ class ProjectBrowserViewModel(
                     treeRows = rows,
                     entries = treeChildrenCache[latest.currentPath].orEmpty(),
                     recentFiles = buildRecentFiles(latest.showHiddenFiles),
+                    changedFiles = buildChangedFiles(gitSnapshot.fileStatuses),
                     gitBranch = gitSnapshot.branch ?: it.gitBranch,
                     gitStatuses = gitSnapshot.fileStatuses,
                     isRefreshingTree = false
@@ -887,6 +892,27 @@ class ProjectBrowserViewModel(
             recentlyOpenedPaths = recentlyOpenedPaths.toList(),
             showHidden = showHidden
         )
+
+    private fun buildChangedFiles(gitStatuses: Map<String, GitFileStatus>): List<FileNode> {
+        if (gitStatuses.isEmpty()) return emptyList()
+        val byPath = LinkedHashMap<String, FileNode>()
+        treeChildrenCache.values.flatten().forEach { if (!it.isDirectory) byPath[it.relativePath] = it }
+        indexedFilesCache.forEach { if (!it.isDirectory) byPath.putIfAbsent(it.relativePath, it) }
+        return gitStatuses.keys.sortedBy { it.lowercase() }.map { relPath ->
+            byPath[relPath] ?: run {
+                val name = relPath.substringAfterLast('/')
+                FileNode(
+                    name = name,
+                    relativePath = relPath,
+                    uriString = "",
+                    isDirectory = false,
+                    sizeBytes = 0L,
+                    extension = name.substringAfterLast('.', ""),
+                    lastModified = 0L
+                )
+            }
+        }
+    }
 
     private fun persistExpandedFolders(projectId: String, expanded: Set<String>) {
         viewModelScope.launch {
@@ -1058,7 +1084,8 @@ class ProjectBrowserViewModel(
         _uiState.update {
             it.copy(
                 treeViewMode = mode,
-                recentFiles = buildRecentFiles(it.showHiddenFiles)
+                recentFiles = buildRecentFiles(it.showHiddenFiles),
+                changedFiles = buildChangedFiles(it.gitStatuses)
             )
         }
     }
@@ -2558,9 +2585,12 @@ class ProjectBrowserViewModel(
     }
 
     fun selectAllVisibleNodes() {
-        val visiblePaths = _uiState.value.treeRows
-            .mapNotNull { it.node?.relativePath }
-            .toSet()
+        val state = _uiState.value
+        val visiblePaths = when (state.treeViewMode) {
+            ProjectTreeViewMode.PROJECT -> state.treeRows.mapNotNull { it.node?.relativePath }.toSet()
+            ProjectTreeViewMode.RECENT_FILES -> state.recentFiles.map { it.relativePath }.toSet()
+            ProjectTreeViewMode.CHANGES -> state.changedFiles.map { it.relativePath }.toSet()
+        }
         _uiState.update { it.copy(selectedPaths = visiblePaths) }
     }
 
@@ -2569,9 +2599,14 @@ class ProjectBrowserViewModel(
     }
 
     fun selectedFileNodes(): List<FileNode> {
-        val selected = _uiState.value.selectedPaths
+        val state = _uiState.value
+        val selected = state.selectedPaths
         if (selected.isEmpty()) return emptyList()
-        val byPath = treeChildrenCache.values.flatten().associateBy { it.relativePath }
+        val byPath = LinkedHashMap<String, FileNode>()
+        treeChildrenCache.values.flatten().forEach { byPath[it.relativePath] = it }
+        indexedFilesCache.forEach { byPath.putIfAbsent(it.relativePath, it) }
+        state.recentFiles.forEach { byPath.putIfAbsent(it.relativePath, it) }
+        state.changedFiles.forEach { byPath.putIfAbsent(it.relativePath, it) }
         return selected.mapNotNull { byPath[it] }
     }
 
