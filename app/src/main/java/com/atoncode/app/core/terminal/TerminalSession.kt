@@ -1,155 +1,109 @@
 package com.atoncode.app.core.terminal
 
-import com.atoncode.app.core.database.TerminalExecutionStatus
 import com.atoncode.app.domain.model.TerminalCommandCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import java.io.File
-import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 data class TerminalSessionSnapshot(
     val id: String,
     val title: String,
-    val projectId: String?,
+    val projectId: String? = null,
     val currentWorkingDirectory: String,
     val workingDirectoryResolution: WorkingDirectoryResolution? = null,
-    val outputLines: List<TerminalOutputLine> = emptyList(),
     val isRunning: Boolean = false,
     val activeCommandId: String? = null,
     val activeCommandText: String? = null,
-    val lastExitCode: Int? = null,
     val lastCommandStatus: String? = null,
-    val environmentInfo: TerminalEnvironmentInfo? = null,
+    val lastExitCode: Int? = null,
+    val outputLines: List<TerminalOutputLine> = emptyList(),
     val outputTruncated: Boolean = false,
     val truncationNotice: String? = null,
-    val sessionApprovedCategories: Set<TerminalCommandCategory> = emptySet(),
-    val commandHistory: List<String> = emptyList(),
-    val createdAt: Long = System.currentTimeMillis(),
-    val lastUpdatedAt: Long = System.currentTimeMillis()
+    val environmentInfo: TerminalEnvironmentInfo? = null,
+    val commandHistory: List<String> = emptyList()
 )
 
-/**
- * In-memory reactive state container for a single terminal session tab.
- * Survives UI navigation and keeps bounded output history, CWD state, and session grants.
- */
 class TerminalSession(
     val id: String,
     initialTitle: String,
-    val projectId: String?,
+    val projectId: String? = null,
     initialWorkingDirectory: File,
     initialResolution: WorkingDirectoryResolution? = null,
-    maxOutputLines: Int = 1000,
-    maxOutputBytes: Int = 256 * 1024
+    maxOutputLines: Int = 1000
 ) {
-    private val stateLock = Any()
-    val outputCollector = TerminalOutputCollector(maxLines = maxOutputLines, maxBytes = maxOutputBytes)
+    private val lock = Any()
 
+    val outputCollector = TerminalOutputCollector(maxLines = maxOutputLines)
+
+    private var title: String = initialTitle
     private var workingDir: File = initialWorkingDirectory
     private var resolution: WorkingDirectoryResolution? = initialResolution
-    private val approvedCategories = Collections.synchronizedSet(mutableSetOf<TerminalCommandCategory>())
-    private val commandBuffers = LinkedHashMap<String, CommandScopedOutputBuffer>()
-    private val commandResults = LinkedHashMap<String, TerminalResult>()
-    private val commandHistory = ArrayDeque<String>()
-    private val envVars = linkedMapOf<String, String>()
-    private var latestEnvInfo: TerminalEnvironmentInfo? = null
+    private var environmentInfo: TerminalEnvironmentInfo? = null
+    private var isRunning: Boolean = false
+    private var activeCommandId: String? = null
+    private var activeCommandText: String? = null
+    private var lastCommandStatus: String? = null
+    private var lastExitCode: Int? = null
 
-    private val createdAt = System.currentTimeMillis()
-    private val _snapshot = MutableStateFlow(
-        TerminalSessionSnapshot(
-            id = id,
-            title = initialTitle,
-            projectId = projectId,
-            currentWorkingDirectory = initialWorkingDirectory.absolutePath,
-            workingDirectoryResolution = initialResolution,
-            createdAt = createdAt,
-            lastUpdatedAt = createdAt
-        )
-    )
+    private val commandHistory = mutableListOf<String>()
+    private val envVars = ConcurrentHashMap<String, String>()
+    private val approvedCategories = mutableSetOf<TerminalCommandCategory>()
+    private val commandResults = ConcurrentHashMap<String, TerminalResult>()
+    private val commandBuffers = ConcurrentHashMap<String, CommandScopedOutputBuffer>()
+    private var latestResult: TerminalResult? = null
+
+    private val _snapshot = MutableStateFlow(buildSnapshot())
     val snapshot: StateFlow<TerminalSessionSnapshot> = _snapshot.asStateFlow()
-
-    fun updateTitle(newTitle: String) {
-        synchronized(stateLock) {
-            _snapshot.update { it.copy(title = newTitle.trim(), lastUpdatedAt = System.currentTimeMillis()) }
-        }
-    }
-
-    fun currentWorkingDirectory(): File = synchronized(stateLock) { workingDir }
-
-    fun currentResolution(): WorkingDirectoryResolution? = synchronized(stateLock) { resolution }
-
-    fun updateWorkingDirectory(dir: File, newResolution: WorkingDirectoryResolution? = null) {
-        synchronized(stateLock) {
-            workingDir = dir
-            if (newResolution != null) {
-                resolution = newResolution
-            } else {
-                resolution = resolution?.copy(
-                    resolvedDir = dir,
-                    displayPath = dir.absolutePath
-                ) ?: WorkingDirectoryResolution(
-                    resolvedDir = dir,
-                    displayPath = dir.absolutePath,
-                    isProjectPosixAccessible = projectId == null
-                )
-            }
-        }
-        publishSnapshot()
-    }
-
-    fun setEnvVar(key: String, value: String) {
-        synchronized(stateLock) {
-            envVars[key] = value
-        }
-    }
-
-    fun removeEnvVar(key: String) {
-        synchronized(stateLock) {
-            envVars.remove(key)
-        }
-    }
-
-    fun snapshotEnvVars(): Map<String, String> = synchronized(stateLock) {
-        envVars.toMap()
-    }
 
     fun updateOutputLimits(maxLines: Int, maxBytes: Int = 256 * 1024) {
         outputCollector.updateLimits(maxLines, maxBytes)
         publishSnapshot()
     }
 
+    fun getEnvironmentInfo(): TerminalEnvironmentInfo? = synchronized(lock) { environmentInfo }
+
     fun setEnvironmentInfo(info: TerminalEnvironmentInfo) {
-        synchronized(stateLock) {
-            latestEnvInfo = info
+        synchronized(lock) {
+            environmentInfo = info
         }
         publishSnapshot()
     }
 
-    fun getEnvironmentInfo(): TerminalEnvironmentInfo? = synchronized(stateLock) { latestEnvInfo }
-
-    fun grantCategoryApproval(category: TerminalCommandCategory) {
-        approvedCategories.add(category)
+    fun updateTitle(newTitle: String) {
+        synchronized(lock) {
+            title = newTitle
+        }
         publishSnapshot()
     }
 
-    fun getApprovedCategories(): Set<TerminalCommandCategory> = synchronized(approvedCategories) {
-        approvedCategories.toSet()
+    fun currentWorkingDirectory(): File = synchronized(lock) { workingDir }
+
+    fun currentResolution(): WorkingDirectoryResolution? = synchronized(lock) { resolution }
+
+    fun updateWorkingDirectory(dir: File, resolution: WorkingDirectoryResolution? = null) {
+        synchronized(lock) {
+            workingDir = dir
+            if (resolution != null) {
+                this.resolution = resolution
+            }
+        }
+        publishSnapshot()
     }
 
     fun recordCommandInput(rawCommand: String) {
         val redacted = TerminalSecretRedactor.redact(rawCommand.trim())
-        if (redacted.isNotEmpty()) {
-            synchronized(stateLock) {
-                if (commandHistory.lastOrNull() != redacted) {
-                    commandHistory.addLast(redacted)
-                    while (commandHistory.size > 50) {
-                        commandHistory.removeFirst()
-                    }
+        synchronized(lock) {
+            if (redacted.isNotEmpty()) {
+                commandHistory.remove(redacted)
+                commandHistory.add(redacted)
+                while (commandHistory.size > MAX_COMMAND_HISTORY) {
+                    commandHistory.removeAt(0)
                 }
             }
         }
-        outputCollector.append(TerminalOutputType.COMMAND_INPUT, rawCommand)
+        outputCollector.append(TerminalOutputType.COMMAND_INPUT, redacted)
         publishSnapshot()
     }
 
@@ -158,36 +112,39 @@ class TerminalSession(
         publishSnapshot()
     }
 
-    fun markCommandStarted(commandId: String, commandText: String, buffer: CommandScopedOutputBuffer) {
-        val safeCmd = TerminalSecretRedactor.redact(commandText)
-        synchronized(stateLock) {
-            commandBuffers[commandId] = buffer
-            while (commandBuffers.size > 20) {
-                val oldestKey = commandBuffers.keys.firstOrNull() ?: break
-                commandBuffers.remove(oldestKey)
-            }
-        }
-        _snapshot.update { prev ->
-            prev.copy(
-                isRunning = true,
-                activeCommandId = commandId,
-                activeCommandText = safeCmd,
-                lastUpdatedAt = System.currentTimeMillis()
-            )
+    fun clearOutput() {
+        outputCollector.clear()
+        publishSnapshot()
+    }
+
+    fun markCommandStarted(
+        commandId: String,
+        commandText: String,
+        buffer: CommandScopedOutputBuffer
+    ) {
+        commandBuffers[commandId] = buffer
+        synchronized(lock) {
+            isRunning = true
+            activeCommandId = commandId
+            activeCommandText = TerminalSecretRedactor.redact(commandText)
         }
         publishSnapshot()
     }
 
-    fun handleTerminalEvent(event: TerminalEvent, buffer: CommandScopedOutputBuffer?) {
+    fun handleTerminalEvent(event: TerminalEvent, commandBuffer: CommandScopedOutputBuffer) {
         when (event) {
             is TerminalEvent.ProcessStarted -> Unit
             is TerminalEvent.StdoutChunk -> {
-                buffer?.addStdout(event.text)
-                outputCollector.append(TerminalOutputType.STDOUT, event.text)
+                splitChunkLines(event.text).forEach { line ->
+                    commandBuffer.addStdout(line)
+                    outputCollector.append(TerminalOutputType.STDOUT, line)
+                }
             }
             is TerminalEvent.StderrChunk -> {
-                buffer?.addStderr(event.text)
-                outputCollector.append(TerminalOutputType.STDERR, event.text)
+                splitChunkLines(event.text).forEach { line ->
+                    commandBuffer.addStderr(line)
+                    outputCollector.append(TerminalOutputType.STDERR, line)
+                }
             }
             is TerminalEvent.SystemMessage -> {
                 outputCollector.append(TerminalOutputType.SYSTEM, event.text)
@@ -196,99 +153,97 @@ class TerminalSession(
                 outputCollector.append(TerminalOutputType.SYSTEM, event.notice)
             }
             is TerminalEvent.ProcessExited -> {
-                val type = if (event.exitCode == 0) TerminalOutputType.STATUS else TerminalOutputType.STDERR
-                outputCollector.append(type, "Process exited with code ${event.exitCode} (${event.durationMs}ms)")
+                synchronized(lock) {
+                    lastExitCode = event.exitCode
+                }
             }
             is TerminalEvent.TimedOut -> {
                 outputCollector.append(
-                    TerminalOutputType.STDERR,
-                    "Command timed out after ${event.timeoutMs / 1000}s and was terminated."
+                    TerminalOutputType.STATUS,
+                    "Command timed out after ${event.timeoutMs / 1000}s."
                 )
             }
             is TerminalEvent.Cancelled -> {
-                outputCollector.append(TerminalOutputType.SYSTEM, "Command cancelled by user.")
+                outputCollector.append(TerminalOutputType.STATUS, "Command cancelled.")
             }
             is TerminalEvent.ProcessFailed -> {
                 outputCollector.append(TerminalOutputType.STDERR, event.errorMessage)
             }
         }
-        val notice = outputCollector.markTruncatedIfNeeded()
-        if (notice != null) {
-            buffer?.truncationMessage()
-        }
         publishSnapshot()
     }
 
     fun markCommandFinished(result: TerminalResult) {
-        synchronized(stateLock) {
-            commandResults[result.commandId] = result
-            while (commandResults.size > 20) {
-                val oldestKey = commandResults.keys.firstOrNull() ?: break
-                commandResults.remove(oldestKey)
-            }
-        }
-        _snapshot.update { prev ->
-            prev.copy(
-                isRunning = false,
-                activeCommandId = null,
-                activeCommandText = null,
-                lastExitCode = result.exitCode ?: prev.lastExitCode,
-                lastCommandStatus = result.status,
-                lastUpdatedAt = System.currentTimeMillis()
-            )
+        commandResults[result.commandId] = result
+        commandBuffers.remove(result.commandId)
+        outputCollector.markTruncatedIfNeeded()
+        synchronized(lock) {
+            latestResult = result
+            isRunning = false
+            activeCommandId = null
+            activeCommandText = null
+            lastCommandStatus = result.status
+            lastExitCode = result.exitCode ?: lastExitCode
         }
         publishSnapshot()
     }
 
-    fun clearOutput() {
-        outputCollector.clear()
-        publishSnapshot()
+    fun snapshotEnvVars(): Map<String, String> = envVars.toMap()
+
+    fun setEnvVar(key: String, value: String) {
+        envVars[key] = value
     }
 
-    fun getCommandResult(commandId: String): TerminalResult? = synchronized(stateLock) {
-        commandResults[commandId]
+    fun removeEnvVar(key: String) {
+        envVars.remove(key)
     }
 
-    fun getCommandBuffer(commandId: String): CommandScopedOutputBuffer? = synchronized(stateLock) {
-        commandBuffers[commandId]
+    fun getApprovedCategories(): Set<TerminalCommandCategory> = synchronized(lock) {
+        approvedCategories.toSet()
     }
 
-    fun latestCommandResult(): TerminalResult? = synchronized(stateLock) {
-        commandResults.values.lastOrNull()
+    fun grantCategoryApproval(category: TerminalCommandCategory) {
+        synchronized(lock) {
+            approvedCategories.add(category)
+        }
+    }
+
+    fun getCommandResult(commandId: String): TerminalResult? = commandResults[commandId]
+
+    fun getCommandBuffer(commandId: String): CommandScopedOutputBuffer? = commandBuffers[commandId]
+
+    fun latestCommandResult(): TerminalResult? = synchronized(lock) { latestResult }
+
+    private fun splitChunkLines(text: String): List<String> {
+        val raw = text.split('\n')
+        return if (raw.size > 1 && raw.last().isEmpty()) raw.dropLast(1) else raw
     }
 
     private fun publishSnapshot() {
-        val dir: File
-        val res: WorkingDirectoryResolution?
-        val env: TerminalEnvironmentInfo?
-        val hist: List<String>
-        synchronized(stateLock) {
-            dir = workingDir
-            res = resolution
-            env = latestEnvInfo
-            hist = commandHistory.toList()
-        }
-        val lines = outputCollector.snapshotLines()
-        val cats = getApprovedCategories()
-        _snapshot.update { prev ->
-            prev.copy(
-                currentWorkingDirectory = dir.absolutePath,
-                workingDirectoryResolution = res,
-                outputLines = lines,
-                environmentInfo = env,
-                outputTruncated = outputCollector.isTruncated(),
-                truncationNotice = outputCollector.truncationNotice(),
-                sessionApprovedCategories = cats,
-                commandHistory = hist,
-                lastUpdatedAt = System.currentTimeMillis()
-            )
-        }
+        _snapshot.value = buildSnapshot()
     }
 
-    fun isCommandFailedStatus(status: String): Boolean =
-        status == TerminalExecutionStatus.FAILED ||
-            status == TerminalExecutionStatus.DENIED ||
-            status == TerminalExecutionStatus.BLOCKED ||
-            status == TerminalExecutionStatus.TIMED_OUT ||
-            status == TerminalExecutionStatus.UNAVAILABLE
+    private fun buildSnapshot(): TerminalSessionSnapshot = synchronized(lock) {
+        TerminalSessionSnapshot(
+            id = id,
+            title = title,
+            projectId = projectId,
+            currentWorkingDirectory = workingDir.absolutePath,
+            workingDirectoryResolution = resolution,
+            isRunning = isRunning,
+            activeCommandId = activeCommandId,
+            activeCommandText = activeCommandText,
+            lastCommandStatus = lastCommandStatus,
+            lastExitCode = lastExitCode,
+            outputLines = outputCollector.snapshotLines(),
+            outputTruncated = outputCollector.isTruncated(),
+            truncationNotice = outputCollector.truncationNotice(),
+            environmentInfo = environmentInfo,
+            commandHistory = commandHistory.toList()
+        )
+    }
+
+    companion object {
+        private const val MAX_COMMAND_HISTORY = 200
+    }
 }
