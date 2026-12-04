@@ -91,7 +91,7 @@ object ProjectTreeEngine {
                 val loading = child.isDirectory && child.relativePath in loadingPaths
                 out.add(
                     TreeNodeRow(
-                        key = "node:${child.relativePath}",
+                        key = child.relativePath,
                         node = child,
                         depth = depth,
                         isExpanded = expanded,

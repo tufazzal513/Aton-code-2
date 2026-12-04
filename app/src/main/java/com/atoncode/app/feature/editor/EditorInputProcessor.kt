@@ -12,6 +12,13 @@ object EditorInputProcessor {
 
     private val closingBrackets = setOf(')', ']', '}')
 
+    private val htmlVoidTags = setOf(
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr"
+    )
+
+    private val openingHtmlTagRegex = Regex("""<([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?>$""")
+
     fun processTextEdit(
         prevText: String,
         prevCursor: Int,
@@ -33,16 +40,34 @@ object EditorInputProcessor {
                 val currentLinePrefix = prevText.substring(lineStart, prevCursor)
                 val baseIndent = currentLinePrefix.takeWhile { it == ' ' || it == '\t' }
                 val trimmedBefore = currentLinePrefix.trimEnd()
+                val after = nextText.substring(nextCursor)
+                val unit = if (insertSpaces) " ".repeat(tabSize.coerceIn(1, 8)) else "\t"
+
+                // Check for HTML opening tag (not self-closing, not closing, not void)
+                val htmlMatch = if (!trimmedBefore.endsWith("/>")) {
+                    openingHtmlTagRegex.find(trimmedBefore)
+                } else null
+                val openHtmlTag = htmlMatch?.groupValues?.getOrNull(1)?.lowercase()
+                    ?.takeIf { it !in htmlVoidTags }
+
+                // If pressing Enter directly between <tag> and </tag> -> expand onto indented middle line
+                if (openHtmlTag != null && after.trimStart().startsWith("</$openHtmlTag", ignoreCase = true)) {
+                    val before = nextText.substring(0, nextCursor)
+                    val middleIndent = baseIndent + unit
+                    val trimmedAfter = after.trimStart()
+                    val updated = "$before$middleIndent\n$baseIndent$trimmedAfter"
+                    return updated to (nextCursor + middleIndent.length)
+                }
+
                 val needsExtraIndent = trimmedBefore.endsWith("{") ||
                     trimmedBefore.endsWith("(") ||
                     trimmedBefore.endsWith("[") ||
-                    trimmedBefore.endsWith(":")
-                val unit = if (insertSpaces) " ".repeat(tabSize.coerceIn(1, 8)) else "\t"
+                    trimmedBefore.endsWith(":") ||
+                    openHtmlTag != null
                 val extraIndent = if (needsExtraIndent) unit else ""
                 val fullIndent = baseIndent + extraIndent
                 if (fullIndent.isNotEmpty()) {
                     val before = nextText.substring(0, nextCursor)
-                    val after = nextText.substring(nextCursor)
                     return (before + fullIndent + after) to (nextCursor + fullIndent.length)
                 }
                 return nextText to nextCursor

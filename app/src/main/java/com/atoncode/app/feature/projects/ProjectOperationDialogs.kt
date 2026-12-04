@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
@@ -48,6 +49,9 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -60,6 +64,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -153,8 +158,13 @@ fun EntryContextBottomSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val metaSuffix = if (target.isDirectory) {
+                        "Folder"
+                    } else {
+                        ProjectFileManager.formatFileSize(target.sizeBytes)
+                    }
                     Text(
-                        text = target.relativePath,
+                        text = "${target.relativePath} · $metaSuffix",
                         style = AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -162,8 +172,67 @@ fun EntryContextBottomSheet(
                     )
                 }
             }
+
+            // Quick-action row: Cut / Copy / Rename / Delete
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SheetQuickActionTile(
+                    icon = Icons.Rounded.ContentCut,
+                    label = "Cut",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onDismiss()
+                        onCut()
+                    }
+                )
+                SheetQuickActionTile(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = "Copy",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onDismiss()
+                        onCopy()
+                    }
+                )
+                SheetQuickActionTile(
+                    icon = Icons.Rounded.Edit,
+                    label = "Rename",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onDismiss()
+                        onRename()
+                    }
+                )
+                SheetQuickActionTile(
+                    icon = Icons.Rounded.Delete,
+                    label = "Delete",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    }
+                )
+            }
+
+            if (hasClipboard) {
+                SheetActionRow(
+                    icon = Icons.Rounded.ContentPaste,
+                    label = if (clipboardIsCut) "Move $clipboardCount item(s) here" else "Paste $clipboardCount item(s) here",
+                    tint = MaterialTheme.colorScheme.primary,
+                    onClick = {
+                        onDismiss()
+                        onPasteHere()
+                    }
+                )
+            }
+
             HorizontalDivider(color = LocalAtonColors.current.subtleBorder)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // New > collapsible group
             SheetActionRow(
@@ -237,43 +306,6 @@ fun EntryContextBottomSheet(
                 modifier = Modifier.padding(vertical = 6.dp),
                 color = LocalAtonColors.current.subtleBorder.copy(alpha = 0.6f)
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SheetCompactButton(
-                    icon = Icons.Rounded.ContentCut,
-                    label = "Cut",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onDismiss()
-                        onCut()
-                    }
-                )
-                SheetCompactButton(
-                    icon = Icons.Rounded.ContentCopy,
-                    label = "Copy",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onDismiss()
-                        onCopy()
-                    }
-                )
-                if (hasClipboard) {
-                    SheetCompactButton(
-                        icon = Icons.Rounded.ContentPaste,
-                        label = if (clipboardIsCut) "Move ($clipboardCount)" else "Paste ($clipboardCount)",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onDismiss()
-                            onPasteHere()
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             SheetActionRow(
                 icon = Icons.Rounded.FileCopy,
@@ -393,9 +425,10 @@ private fun SheetActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -423,29 +456,31 @@ private fun SheetActionRow(
 }
 
 @Composable
-private fun SheetCompactButton(
+private fun SheetQuickActionTile(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -468,6 +503,8 @@ fun MultiSelectToolbarBar(
     onDelete: () -> Unit,
     onExitMultiSelect: () -> Unit
 ) {
+    var showOverflow by remember { mutableStateOf(false) }
+
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
@@ -477,49 +514,84 @@ fun MultiSelectToolbarBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 IconButton(onClick = onExitMultiSelect) {
                     Icon(Icons.Rounded.Close, contentDescription = "Exit multi-select")
                 }
                 Text(
-                    text = "$selectedCount",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                    text = "$selectedCount selected",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onSelectAll) {
-                    Icon(Icons.Rounded.SelectAll, contentDescription = "Select all")
-                }
                 IconButton(onClick = onCut, enabled = selectedCount > 0) {
                     Icon(Icons.Rounded.ContentCut, contentDescription = "Cut selected")
                 }
                 IconButton(onClick = onCopy, enabled = selectedCount > 0) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy selected")
                 }
-                if (hasClipboard) {
-                    IconButton(onClick = onPaste) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste ($clipboardCount)")
-                    }
-                }
                 IconButton(onClick = onMove, enabled = selectedCount > 0) {
                     Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move selected")
-                }
-                IconButton(onClick = onShare, enabled = selectedCount > 0) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Share selected")
-                }
-                IconButton(onClick = onExportZip, enabled = selectedCount > 0) {
-                    Icon(Icons.Rounded.Archive, contentDescription = "Export selected as ZIP")
                 }
                 IconButton(onClick = onDelete, enabled = selectedCount > 0) {
                     Icon(
                         Icons.Rounded.Delete,
                         contentDescription = "Delete selected",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = if (selectedCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                     )
+                }
+                IconButton(onClick = { showOverflow = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More multi-select actions")
+                    DropdownMenu(
+                        expanded = showOverflow,
+                        onDismissRequest = { showOverflow = false }
+                    ) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+                            text = { Text("Select all") },
+                            onClick = {
+                                showOverflow = false
+                                onSelectAll()
+                            }
+                        )
+                        if (hasClipboard) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
+                                text = { Text("Paste here ($clipboardCount)") },
+                                onClick = {
+                                    showOverflow = false
+                                    onPaste()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                            text = { Text("Share") },
+                            enabled = selectedCount > 0,
+                            onClick = {
+                                showOverflow = false
+                                onShare()
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                            text = { Text("Export ZIP") },
+                            enabled = selectedCount > 0,
+                            onClick = {
+                                showOverflow = false
+                                onExportZip()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -664,11 +736,14 @@ fun MoveToFolderDialog(
 ) {
     var filterQuery by remember { mutableStateOf("") }
     var selectedDest by remember { mutableStateOf("") }
-    val filteredFolders = remember(allFolderPaths, filterQuery) {
-        if (filterQuery.isBlank()) allFolderPaths
-        else allFolderPaths.filter {
-            val label = it.ifBlank { projectName }
-            label.contains(filterQuery.trim(), ignoreCase = true)
+    val orderedFolders = remember(allFolderPaths, filterQuery) {
+        if (filterQuery.isBlank()) {
+            allFolderPaths.sortedWith(compareBy<String> { it.isNotEmpty() }.thenBy { it.lowercase() })
+        } else {
+            allFolderPaths.filter {
+                val label = it.ifBlank { projectName }
+                label.contains(filterQuery.trim(), ignoreCase = true)
+            }
         }
     }
 
@@ -696,14 +771,25 @@ fun MoveToFolderDialog(
                         .heightIn(max = 280.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(filteredFolders, key = { it.ifEmpty { "__root__" } }) { folderPath ->
+                    items(orderedFolders, key = { it.ifEmpty { "__root__" } }) { folderPath ->
                         val isDisabled = disallowedSourcePaths.any { src ->
                             ProjectFileOpsEngine.isSelfOrDescendant(src, folderPath)
                         }
                         val isChosen = selectedDest == folderPath && !isDisabled
+                        val depth = when {
+                            filterQuery.isNotBlank() -> 0
+                            folderPath.isEmpty() -> 0
+                            else -> (folderPath.count { it == '/' } + 1).coerceAtMost(6)
+                        }
+                        val displayLabel = when {
+                            folderPath.isEmpty() -> "$projectName (root)"
+                            filterQuery.isNotBlank() -> folderPath
+                            else -> folderPath.substringAfterLast('/')
+                        }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(enabled = !isDisabled) { selectedDest = folderPath },
                             color = when {
@@ -712,7 +798,12 @@ fun MoveToFolderDialog(
                             }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(
+                                    start = (12 + depth * 14).dp,
+                                    end = 12.dp,
+                                    top = 11.dp,
+                                    bottom = 11.dp
+                                ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -723,7 +814,7 @@ fun MoveToFolderDialog(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = if (folderPath.isEmpty()) "$projectName (root)" else folderPath,
+                                    text = displayLabel,
                                     style = AtonMonoTypography.small,
                                     color = if (isDisabled) LocalAtonColors.current.mutedText else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -750,22 +841,45 @@ fun MoveToFolderDialog(
 @Composable
 fun ConflictResolutionDialog(
     destName: String,
-    onResolve: (ConflictResolution) -> Unit
+    onResolve: (resolution: ConflictResolution, applyToAll: Boolean) -> Unit
 ) {
+    var applyToAll by remember(destName) { mutableStateOf(false) }
+
     AlertDialog(
-        onDismissRequest = { onResolve(ConflictResolution.SKIP) },
+        onDismissRequest = { onResolve(ConflictResolution.SKIP, false) },
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Item already exists", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Text("'$destName' already exists in the destination folder. Choose how to proceed:")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("'$destName' already exists in the destination folder. Choose how to proceed:")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { applyToAll = !applyToAll }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = applyToAll,
+                        onCheckedChange = { applyToAll = it }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Apply to all conflicts",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = { onResolve(ConflictResolution.SKIP) }) { Text("Skip") }
-                TextButton(onClick = { onResolve(ConflictResolution.KEEP_BOTH) }) { Text("Keep both") }
+                TextButton(onClick = { onResolve(ConflictResolution.SKIP, applyToAll) }) { Text("Skip") }
+                TextButton(onClick = { onResolve(ConflictResolution.KEEP_BOTH, applyToAll) }) { Text("Keep both") }
                 Button(
-                    onClick = { onResolve(ConflictResolution.REPLACE) },
+                    onClick = { onResolve(ConflictResolution.REPLACE, applyToAll) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError

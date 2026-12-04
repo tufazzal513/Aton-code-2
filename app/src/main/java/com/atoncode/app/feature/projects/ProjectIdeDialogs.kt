@@ -21,10 +21,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.FindReplace
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -41,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +57,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.files.ProjectSearchFileResult
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.StatusChip
@@ -74,14 +83,69 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class SearchEverywhereScope(val label: String) {
+    ALL("All"),
+    FILES("Files"),
+    SYMBOLS("Symbols"),
+    ACTIONS("Actions"),
+    TEXT("Text")
+}
+
+data class SearchEverywhereAction(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val onExecute: () -> Unit
+)
+
 @Composable
 fun SearchEverywhereDialog(
     query: String,
     results: List<FileNode>,
+    openSymbols: List<Pair<String, OutlineSymbol>> = emptyList(),
+    actions: List<SearchEverywhereAction> = emptyList(),
+    textResults: List<ProjectSearchFileResult> = emptyList(),
+    isSearchingText: Boolean = false,
     onQueryChange: (String) -> Unit,
+    onSearchText: (String) -> Unit = {},
     onSelectFile: (FileNode) -> Unit,
+    onSelectLine: (relativePath: String, lineNumber: Int) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
+    var localQuery by remember { mutableStateOf(query) }
+    var scope by remember { mutableStateOf(SearchEverywhereScope.ALL) }
+
+    LaunchedEffect(localQuery, scope) {
+        delay(150)
+        onQueryChange(localQuery)
+        if (scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.TEXT) {
+            onSearchText(localQuery)
+        }
+    }
+
+    val trimmedQ = localQuery.trim()
+    val filteredSymbols = remember(openSymbols, trimmedQ) {
+        val base = if (trimmedQ.isEmpty()) openSymbols
+        else openSymbols.filter { (path, sym) ->
+            sym.name.contains(trimmedQ, ignoreCase = true) ||
+                path.contains(trimmedQ, ignoreCase = true)
+        }
+        base.take(30)
+    }
+    val filteredActions = remember(actions, trimmedQ) {
+        val base = if (trimmedQ.isEmpty()) actions
+        else actions.filter {
+            it.label.contains(trimmedQ, ignoreCase = true) ||
+                it.subtitle.contains(trimmedQ, ignoreCase = true)
+        }
+        base.take(20)
+    }
+
+    val showFiles = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.FILES
+    val showSymbols = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.SYMBOLS
+    val showActions = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.ACTIONS
+    val showText = scope == SearchEverywhereScope.ALL || scope == SearchEverywhereScope.TEXT
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
@@ -89,15 +153,15 @@ fun SearchEverywhereDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.TravelExplore, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Go to file", style = MaterialTheme.typography.titleLarge)
+                Text("Search everywhere", style = MaterialTheme.typography.titleLarge)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    placeholder = { Text("Type file name or path…") },
+                    value = localQuery,
+                    onValueChange = { localQuery = it },
+                    placeholder = { Text("Files, symbols, actions, text…") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -105,9 +169,33 @@ fun SearchEverywhereDialog(
                         .fillMaxWidth()
                         .testTag("search_everywhere_input")
                 )
-                if (results.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SearchEverywhereScope.entries.forEach { tab ->
+                        FilterChip(
+                            selected = scope == tab,
+                            onClick = { scope = tab },
+                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+                if (isSearchingText && showText) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                val hasAnyResult =
+                    (showFiles && results.isNotEmpty()) ||
+                        (showSymbols && filteredSymbols.isNotEmpty()) ||
+                        (showActions && filteredActions.isNotEmpty()) ||
+                        (showText && textResults.isNotEmpty())
+
+                if (!hasAnyResult) {
                     Text(
-                        text = if (query.isBlank()) "No files indexed yet." else "No files matching \"$query\".",
+                        text = if (trimmedQ.isBlank()) "Start typing to search files, symbols, actions, or project text."
+                        else "No matches for \"$trimmedQ\".",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -118,40 +206,205 @@ fun SearchEverywhereDialog(
                             .heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(results, key = { it.relativePath }) { node ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        onSelectFile(node)
-                                        onDismiss()
-                                    },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        if (showFiles && results.isNotEmpty()) {
+                            item(key = "__hdr_files") {
+                                Text(
+                                    text = "Files",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            items(results.take(if (scope == SearchEverywhereScope.ALL) 10 else 40), key = { "file_${it.relativePath}" }) { node ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onSelectFile(node)
+                                            onDismiss()
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
-                                    TintedIconTile(
-                                        icon = iconForFileNode(node),
-                                        tint = tileTintForFileNode(node),
-                                        size = 28.dp,
-                                        iconSize = 16.dp
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        TintedIconTile(
+                                            icon = iconForFileNode(node),
+                                            tint = tileTintForFileNode(node),
+                                            size = 28.dp,
+                                            iconSize = 16.dp
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = node.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = node.relativePath,
+                                                style = AtonMonoTypography.small,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showSymbols && filteredSymbols.isNotEmpty()) {
+                            item(key = "__hdr_symbols") {
+                                Text(
+                                    text = "Symbols in open files",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                filteredSymbols.take(if (scope == SearchEverywhereScope.ALL) 8 else 30),
+                                key = { (path, sym) -> "sym_${path}_${sym.lineNumber}_${sym.name}" }
+                            ) { (path, sym) ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onSelectLine(path, sym.lineNumber)
+                                            onDismiss()
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        StatusChip(text = sym.kind, tone = StatusChipTone.INFO)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = sym.name,
+                                                style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Medium),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "$path · Ln ${sym.lineNumber}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showActions && filteredActions.isNotEmpty()) {
+                            item(key = "__hdr_actions") {
+                                Text(
+                                    text = "Actions",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                filteredActions.take(if (scope == SearchEverywhereScope.ALL) 6 else 20),
+                                key = { "act_${it.id}" }
+                            ) { action ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onDismiss()
+                                            action.onExecute()
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Bolt,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = action.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = action.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showText && textResults.isNotEmpty()) {
+                            item(key = "__hdr_text") {
+                                Text(
+                                    text = "Project text",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                            val flatHits = textResults.flatMap { fileRes ->
+                                fileRes.matches.take(3).map { m -> fileRes to m }
+                            }.take(if (scope == SearchEverywhereScope.ALL) 10 else 40)
+                            items(
+                                flatHits,
+                                key = { (f, m) -> "txt_${f.relativePath}_${m.lineNumber}_${m.matchStartCol}" }
+                            ) { (fileRes, match) ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onSelectLine(fileRes.relativePath, match.lineNumber)
+                                            onDismiss()
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                         Text(
-                                            text = node.name,
-                                            style = MaterialTheme.typography.titleSmall,
+                                            text = "${fileRes.relativePath}:${match.lineNumber}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = node.relativePath,
+                                            text = match.lineText,
                                             style = AtonMonoTypography.small,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -170,6 +423,46 @@ fun SearchEverywhereDialog(
 }
 
 @Composable
+private fun buildHighlightedSnippet(
+    lineText: String,
+    query: String,
+    matchCase: Boolean,
+    wholeWord: Boolean,
+    isRegex: Boolean
+): AnnotatedString {
+    val highlightBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    val highlightFg = MaterialTheme.colorScheme.primary
+    if (query.isEmpty() || lineText.isEmpty()) return AnnotatedString(lineText)
+    val ranges = ProjectSearchEngine.findAllInText(
+        text = lineText,
+        query = query,
+        matchCase = matchCase,
+        wholeWord = wholeWord,
+        isRegex = isRegex,
+        maxMatches = 20
+    ).matches
+    if (ranges.isEmpty()) return AnnotatedString(lineText)
+    return buildAnnotatedString {
+        append(lineText)
+        for (r in ranges) {
+            val start = r.first.coerceIn(0, lineText.length)
+            val end = (r.last + 1).coerceIn(start, lineText.length)
+            if (start < end) {
+                addStyle(
+                    SpanStyle(
+                        background = highlightBg,
+                        color = highlightFg,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    start,
+                    end
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun FindReplaceInFilesDialog(
     initialReplaceMode: Boolean,
     query: String,
@@ -181,6 +474,7 @@ fun FindReplaceInFilesDialog(
     isSearching: Boolean,
     scannedCount: Int,
     results: List<ProjectSearchFileResult>,
+    skippedIgnoredCount: Int = 0,
     errorMessage: String?,
     onQueryChange: (String) -> Unit,
     onReplaceTextChange: (String) -> Unit,
@@ -195,6 +489,9 @@ fun FindReplaceInFilesDialog(
 ) {
     var replaceMode by remember(initialReplaceMode) { mutableStateOf(initialReplaceMode) }
     var showConfirmReplaceAll by remember { mutableStateOf(false) }
+    var expandedFiles by remember(results) {
+        mutableStateOf(results.take(6).map { it.relativePath }.toSet())
+    }
 
     val totalMatches = remember(results) { results.sumOf { it.matches.size } }
 
@@ -303,20 +600,31 @@ fun FindReplaceInFilesDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                } else if (!isSearching && results.isNotEmpty()) {
+                } else if (!isSearching && (results.isNotEmpty() || skippedIgnoredCount > 0)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "$totalMatches match(es) in ${results.size} file(s)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        if (replaceMode) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (results.isNotEmpty()) {
+                                Text(
+                                    text = "$totalMatches match(es) in ${results.size} file(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (skippedIgnoredCount > 0) {
+                                Text(
+                                    text = "Skipped $skippedIgnoredCount ignored folder(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (replaceMode && results.isNotEmpty()) {
                             TextButton(onClick = { showConfirmReplaceAll = true }) {
-                                Text("Replace all")
+                                Text("Replace all ($totalMatches)")
                             }
                         }
                     }
@@ -328,44 +636,90 @@ fun FindReplaceInFilesDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(results, key = { it.relativePath }) { fileRes ->
+                        val isExpanded = fileRes.relativePath in expandedFiles
+                        val ext = fileRes.fileName.substringAfterLast('.', "")
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(8.dp)) {
-                                Text(
-                                    text = "${fileRes.relativePath} (${fileRes.matches.size})",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                fileRes.matches.take(8).forEach { match ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                onOpenMatch(fileRes.relativePath, match.lineNumber)
-                                                onDismiss()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            expandedFiles = if (isExpanded) {
+                                                expandedFiles - fileRes.relativePath
+                                            } else {
+                                                expandedFiles + fileRes.relativePath
                                             }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${match.lineNumber}:",
-                                            style = AtonMonoTypography.small,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = if (isExpanded) "Collapse file matches" else "Expand file matches",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    TintedIconTile(
+                                        icon = iconForExtension(ext),
+                                        tint = tileTintForExtension(ext),
+                                        size = 24.dp,
+                                        iconSize = 14.dp
+                                    )
+                                    Text(
+                                        text = fileRes.relativePath,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatusChip(
+                                        text = "${fileRes.matches.size}",
+                                        tone = StatusChipTone.INFO
+                                    )
+                                }
+                                if (isExpanded) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    fileRes.matches.take(8).forEach { match ->
+                                        val highlightedLine = buildHighlightedSnippet(
+                                            lineText = match.lineText,
+                                            query = query,
+                                            matchCase = matchCase,
+                                            wholeWord = wholeWord,
+                                            isRegex = isRegex
                                         )
-                                        Text(
-                                            text = match.lineText,
-                                            style = AtonMonoTypography.small,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    onOpenMatch(fileRes.relativePath, match.lineNumber)
+                                                    onDismiss()
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${match.lineNumber}:",
+                                                style = AtonMonoTypography.small,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = highlightedLine,
+                                                style = AtonMonoTypography.small,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -385,7 +739,59 @@ fun FindReplaceInFilesDialog(
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Replace in ${results.size} file(s)?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("Replace $totalMatches occurrence(s) across ${results.size} matched file(s)? Backups will be saved to Local History.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Replace $totalMatches occurrence(s) across ${results.size} file(s). Backups will be saved to Local History.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "- $query",
+                                style = AtonMonoTypography.small,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "+ $replaceText",
+                                style = AtonMonoTypography.small,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                color = LocalAtonColors.current.subtleBorder
+                            )
+                            results.take(6).forEach { fileRes ->
+                                Text(
+                                    text = "• ${fileRes.relativePath} (${fileRes.matches.size})",
+                                    style = AtonMonoTypography.small,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (results.size > 6) {
+                                Text(
+                                    text = "…and ${results.size - 6} more file(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
             dismissButton = {
                 TextButton(onClick = { showConfirmReplaceAll = false }) { Text("Cancel") }
             },
@@ -501,7 +907,7 @@ fun CodeStructureBottomSheet(
                     EmptyState(
                         icon = Icons.Rounded.Code,
                         title = "No symbols found",
-                        subtitle = "Structure supports Kotlin, Java, Python, JS/TS, HTML, CSS, and Markdown."
+                        subtitle = "Structure supports Kotlin, Java, Python, JS/TS, HTML, CSS, JSON, and Markdown."
                     )
                 }
             } else {

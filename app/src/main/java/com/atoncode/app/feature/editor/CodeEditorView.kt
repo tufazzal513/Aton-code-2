@@ -53,18 +53,19 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -99,6 +101,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.ui.components.EmptyState
@@ -112,6 +115,14 @@ import com.atoncode.app.feature.projects.GoToLineDialog
 import com.atoncode.app.feature.projects.MarkdownPreviewPane
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+enum class EditorMenuCommand {
+    UNDO,
+    REDO,
+    FIND,
+    REPLACE,
+    GO_TO_LINE
+}
 
 @Composable
 fun FilePreviewPane(
@@ -258,6 +269,7 @@ fun FilePreviewPane(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CodeEditorPane(
     fileKey: String,
@@ -298,6 +310,10 @@ fun CodeEditorPane(
     onToggleIndentStyle: () -> Unit = {},
     onAskAtonSelection: ((actionLabel: String?, selectedCode: String, startLine: Int, endLine: Int) -> Unit)? = null,
     onCursorOrScrollChange: (cursorIndex: Int, scrollOffset: Int) -> Unit = { _, _ -> },
+    lineChangeMarkers: Map<Int, GitFileStatus> = emptyMap(),
+    externalCommand: Pair<EditorMenuCommand, Int>? = null,
+    onExternalCommandConsumed: () -> Unit = {},
+    showInlineTopToolbar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val atonColors = LocalAtonColors.current
@@ -321,6 +337,7 @@ fun CodeEditorPane(
     }
 
     var showFindReplace by remember { mutableStateOf(false) }
+    var showReplaceField by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var replaceQuery by remember { mutableStateOf("") }
     var matchCase by remember { mutableStateOf(false) }
@@ -416,6 +433,40 @@ fun CodeEditorPane(
         onCursorOrScrollChange(textFieldValue.selection.start, vScroll.value)
     }
 
+    LaunchedEffect(externalCommand) {
+        val cmd = externalCommand?.first ?: return@LaunchedEffect
+        when (cmd) {
+            EditorMenuCommand.UNDO -> {
+                if (!isReadOnly && !isMarkdownPreview) {
+                    historyManager.undo()?.let { snap ->
+                        textFieldValue = TextFieldValue(snap.text, snap.selection)
+                        onContentChange(snap.text)
+                    }
+                }
+            }
+            EditorMenuCommand.REDO -> {
+                if (!isReadOnly && !isMarkdownPreview) {
+                    historyManager.redo()?.let { snap ->
+                        textFieldValue = TextFieldValue(snap.text, snap.selection)
+                        onContentChange(snap.text)
+                    }
+                }
+            }
+            EditorMenuCommand.FIND -> {
+                showFindReplace = true
+                showReplaceField = false
+            }
+            EditorMenuCommand.REPLACE -> {
+                showFindReplace = true
+                showReplaceField = true
+            }
+            EditorMenuCommand.GO_TO_LINE -> {
+                showGoToLineDialog = true
+            }
+        }
+        onExternalCommandConsumed()
+    }
+
     val lineStarts = remember(textFieldValue.text) {
         val text = textFieldValue.text
         val starts = ArrayList<Int>(64)
@@ -441,6 +492,7 @@ fun CodeEditorPane(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        if (showInlineTopToolbar) {
         // Editor Toolbar
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -627,22 +679,26 @@ fun CodeEditorPane(
                 }
             }
         }
+        }
 
-        // Selection Action Bar (Cut / Copy / Ask ATON / Explain / Fix / Refactor) when user selects text
+        // Selection Action Pill (Cut / Copy / Paste / Ask ATON / Explain / Fix / Refactor / More)
         if (!textFieldValue.selection.collapsed && !isMarkdownPreview) {
             val sel = textFieldValue.selection
             val selCode = textFieldValue.text.substring(sel.min, sel.max)
             val startLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, sel.min).first
             val endLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, sel.max).first
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -664,6 +720,19 @@ fun CodeEditorPane(
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         label = { Text("Copy", style = MaterialTheme.typography.labelSmall) }
                     )
+                    if (!isReadOnly) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val pasted = clipboard.getText()?.text ?: return@FilterChip
+                                val updated = textFieldValue.text.substring(0, sel.min) +
+                                    pasted + textFieldValue.text.substring(sel.max)
+                                applyTransformedEdit(updated, TextRange(sel.min + pasted.length))
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            label = { Text("Paste", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
                     if (onAskAtonSelection != null) {
                         Icon(
                             Icons.Rounded.AutoAwesome,
@@ -684,6 +753,12 @@ fun CodeEditorPane(
                             )
                         }
                     }
+                    IconButton(
+                        onClick = { showTextOpsMenu = true },
+                        modifier = Modifier.testTag("selection_more_actions")
+                    ) {
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "More editor actions")
+                    }
                 }
             }
         }
@@ -700,7 +775,7 @@ fun CodeEditorPane(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         OutlinedTextField(
                             value = searchQuery,
@@ -719,7 +794,8 @@ fun CodeEditorPane(
                         Text(
                             text = if (matches.isEmpty()) "0" else "${safeMatchIdx + 1}/${matches.size}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
                         IconButton(
                             onClick = {
@@ -752,6 +828,24 @@ fun CodeEditorPane(
                             enabled = matches.isNotEmpty()
                         ) {
                             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match")
+                        }
+                        if (!isReadOnly) {
+                            IconButton(
+                                onClick = { showReplaceField = !showReplaceField },
+                                modifier = Modifier.testTag("editor_find_replace_toggle")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.FindReplace,
+                                    contentDescription = if (showReplaceField) "Hide replace" else "Show replace",
+                                    tint = if (showReplaceField) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showFindReplace = false },
+                            modifier = Modifier.testTag("editor_find_close_button")
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close find and replace")
                         }
                     }
 
@@ -804,7 +898,7 @@ fun CodeEditorPane(
                         )
                     }
 
-                    if (!isReadOnly) {
+                    if (!isReadOnly && showReplaceField) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -904,10 +998,12 @@ fun CodeEditorPane(
                 if (showLineNumbers) {
                     val gutterColor = atonColors.mutedText
                     val activeGutterColor = MaterialTheme.colorScheme.primary
+                    val addedBarColor = if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF16A34A)
+                    val modifiedBarColor = if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFF2563EB)
                     Column(
                         modifier = Modifier
-                            .widthIn(min = 42.dp)
-                            .padding(horizontal = 8.dp),
+                            .widthIn(min = 44.dp)
+                            .padding(start = 8.dp, end = 6.dp),
                         horizontalAlignment = Alignment.End
                     ) {
                         val layout = textLayoutResult
@@ -932,6 +1028,7 @@ fun CodeEditorPane(
                                 "${idx + 1}" + "\n".repeat(visualRows - 1)
                             }
                             val isActiveLine = idx == activeLogicalLine
+                            val marker = lineChangeMarkers[idx]
                             Text(
                                 text = label,
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -939,7 +1036,20 @@ fun CodeEditorPane(
                                 lineHeight = codeLineHeight,
                                 fontWeight = if (isActiveLine) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isActiveLine) activeGutterColor else gutterColor,
-                                textAlign = TextAlign.End
+                                textAlign = TextAlign.End,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .drawBehind {
+                                        if (marker != null) {
+                                            val barColor = if (marker == GitFileStatus.NEW) addedBarColor else modifiedBarColor
+                                            val barWidth = 2.5.dp.toPx()
+                                            drawRect(
+                                                color = barColor,
+                                                topLeft = Offset(size.width + 2.dp.toPx(), 1f),
+                                                size = Size(barWidth, (size.height - 2f).coerceAtLeast(1f))
+                                            )
+                                        }
+                                    }
                             )
                         }
                     }
@@ -1050,14 +1160,34 @@ fun CodeEditorPane(
                                         true
                                     }
                                     evt.key == Key.Tab && !evt.isCtrlPressed && !evt.isAltPressed && !isReadOnly -> {
-                                        val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
-                                            text = textFieldValue.text,
-                                            selStart = textFieldValue.selection.start,
-                                            selEnd = textFieldValue.selection.end,
-                                            tabSize = tabSize,
-                                            insertSpaces = insertSpaces
-                                        )
-                                        applyTransformedEdit(updated, TextRange(cursor))
+                                        val sel = textFieldValue.selection
+                                        if (evt.isShiftPressed) {
+                                            val (updated, range) = EditorTextTransforms.unindentLines(
+                                                text = textFieldValue.text,
+                                                selStart = sel.start,
+                                                selEnd = sel.end,
+                                                tabSize = tabSize
+                                            )
+                                            applyTransformedEdit(updated, range)
+                                        } else if (!sel.collapsed && textFieldValue.text.substring(sel.min, sel.max).contains('\n')) {
+                                            val (updated, range) = EditorTextTransforms.indentLines(
+                                                text = textFieldValue.text,
+                                                selStart = sel.start,
+                                                selEnd = sel.end,
+                                                tabSize = tabSize,
+                                                insertSpaces = insertSpaces
+                                            )
+                                            applyTransformedEdit(updated, range)
+                                        } else {
+                                            val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
+                                                text = textFieldValue.text,
+                                                selStart = sel.start,
+                                                selEnd = sel.end,
+                                                tabSize = tabSize,
+                                                insertSpaces = insertSpaces
+                                            )
+                                            applyTransformedEdit(updated, TextRange(cursor))
+                                        }
                                         true
                                     }
                                     else -> false
@@ -1122,14 +1252,35 @@ fun CodeEditorPane(
                         }
                     }
                     KeyChip("Tab") {
-                        val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
+                        val sel = textFieldValue.selection
+                        if (!sel.collapsed && textFieldValue.text.substring(sel.min, sel.max).contains('\n')) {
+                            val (updated, range) = EditorTextTransforms.indentLines(
+                                textFieldValue.text,
+                                sel.start,
+                                sel.end,
+                                tabSize,
+                                insertSpaces
+                            )
+                            applyTransformedEdit(updated, range)
+                        } else {
+                            val (updated, cursor) = EditorInputProcessor.insertTabAtCursor(
+                                textFieldValue.text,
+                                sel.start,
+                                sel.end,
+                                tabSize,
+                                insertSpaces
+                            )
+                            applyTransformedEdit(updated, TextRange(cursor))
+                        }
+                    }
+                    KeyChip("<-Tab") {
+                        val (updated, range) = EditorTextTransforms.unindentLines(
                             textFieldValue.text,
                             textFieldValue.selection.start,
                             textFieldValue.selection.end,
-                            tabSize,
-                            insertSpaces
+                            tabSize
                         )
-                        applyTransformedEdit(updated, TextRange(cursor))
+                        applyTransformedEdit(updated, range)
                     }
                     KeyChip("( )") {
                         val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, "(", ")")
@@ -1193,203 +1344,20 @@ fun CodeEditorPane(
                         applyTransformedEdit(u, r)
                     }
 
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { showTextOpsMenu = true }
-                                .testTag("editor_actions_more")
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showTextOpsMenu = true }
+                            .testTag("editor_actions_more")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                            ) {
-                                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More editor actions", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = showTextOpsMenu,
-                            onDismissRequest = { showTextOpsMenu = false }
-                        ) {
-                            if (!textFieldValue.selection.collapsed) {
-                                DropdownMenuItem(
-                                    text = { Text("Cut selection") },
-                                    onClick = {
-                                        showTextOpsMenu = false
-                                        val sel = textFieldValue.selection
-                                        clipboard.setText(AnnotatedString(textFieldValue.text.substring(sel.min, sel.max)))
-                                        val updated = textFieldValue.text.removeRange(sel.min, sel.max)
-                                        applyTransformedEdit(updated, TextRange(sel.min))
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Select word") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val r = EditorTextTransforms.selectWordAt(textFieldValue.text, textFieldValue.selection.start)
-                                    textFieldValue = textFieldValue.copy(selection = r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Select line") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val r = EditorTextTransforms.selectLineAt(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    textFieldValue = textFieldValue.copy(selection = r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Select all") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    textFieldValue = textFieldValue.copy(selection = TextRange(0, textFieldValue.text.length))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Expand selection") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val nextSel = EditorTextTransforms.expandSelection(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    textFieldValue = textFieldValue.copy(selection = nextSel)
-                                }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Wrap in ( )") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, "(", ")")
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Wrap in { }") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, "{", "}")
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Wrap in [ ]") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, "[", "]")
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Wrap in \" \"") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, "\"", "\"")
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Wrap in ' '") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, "'", "'")
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Toggle line comment") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.toggleLineComment(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, extension)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Duplicate line") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.duplicateLine(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete line") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.deleteLine(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Move line up") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.moveLineUp(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Move line down") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.moveLineDown(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Join lines") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.joinLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Indent lines") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.indentLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, tabSize, insertSpaces)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Unindent lines") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.unindentLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, tabSize)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Sort lines") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    val (u, r) = EditorTextTransforms.sortLinesAscending(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
-                                    applyTransformedEdit(u, r)
-                                }
-                            )
-                            HorizontalDivider()
-                            CaseTransformMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = { Text(mode.label) },
-                                    onClick = {
-                                        showTextOpsMenu = false
-                                        val (u, r) = EditorTextTransforms.transformCase(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, mode)
-                                        applyTransformedEdit(u, r)
-                                    }
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Go to line…") },
-                                onClick = {
-                                    showTextOpsMenu = false
-                                    showGoToLineDialog = true
-                                }
-                            )
+                            Icon(Icons.Rounded.MoreHoriz, contentDescription = "More editor actions", modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -1406,11 +1374,308 @@ fun CodeEditorPane(
             indentLabel = if (insertSpaces) "Spaces: $tabSize" else "Tabs",
             languageLabel = language.label,
             isReadOnly = isReadOnly,
+            isModified = isModified,
             onLineColumnClick = { showGoToLineDialog = true },
             onEncodingClick = onToggleEncodingBom,
             onLineEndingClick = onToggleLineEnding,
             onIndentClick = onToggleIndentStyle
         )
+    }
+
+    if (showTextOpsMenu) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showTextOpsMenu = false },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Editor actions",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Text(
+                    text = "Selection",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!textFieldValue.selection.collapsed && !isReadOnly) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                showTextOpsMenu = false
+                                val sel = textFieldValue.selection
+                                clipboard.setText(AnnotatedString(textFieldValue.text.substring(sel.min, sel.max)))
+                                val updated = textFieldValue.text.removeRange(sel.min, sel.max)
+                                applyTransformedEdit(updated, TextRange(sel.min))
+                            },
+                            label = { Text("Cut") }
+                        )
+                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            val r = EditorTextTransforms.selectWordAt(textFieldValue.text, textFieldValue.selection.start)
+                            textFieldValue = textFieldValue.copy(selection = r)
+                        },
+                        label = { Text("Select word") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            val r = EditorTextTransforms.selectLineAt(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            textFieldValue = textFieldValue.copy(selection = r)
+                        },
+                        label = { Text("Select line") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            val nextSel = EditorTextTransforms.expandSelection(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            textFieldValue = textFieldValue.copy(selection = nextSel)
+                        },
+                        label = { Text("Expand selection") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            textFieldValue = textFieldValue.copy(selection = TextRange(0, textFieldValue.text.length))
+                        },
+                        label = { Text("Select all") }
+                    )
+                }
+
+                if (!isReadOnly) {
+                    HorizontalDivider(color = atonColors.subtleBorder)
+                    Text(
+                        text = "Line actions",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val lineActions: List<Pair<String, () -> Unit>> = listOf(
+                        "Duplicate line" to {
+                            val (u, r) = EditorTextTransforms.duplicateLine(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Delete line" to {
+                            val (u, r) = EditorTextTransforms.deleteLine(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Move line up" to {
+                            val (u, r) = EditorTextTransforms.moveLineUp(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Move line down" to {
+                            val (u, r) = EditorTextTransforms.moveLineDown(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Join lines" to {
+                            val (u, r) = EditorTextTransforms.joinLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Toggle comment" to {
+                            val (u, r) = EditorTextTransforms.toggleLineComment(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, extension)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Indent" to {
+                            val (u, r) = EditorTextTransforms.indentLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, tabSize, insertSpaces)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Unindent" to {
+                            val (u, r) = EditorTextTransforms.unindentLines(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, tabSize)
+                            applyTransformedEdit(u, r)
+                        },
+                        "Sort lines" to {
+                            val (u, r) = EditorTextTransforms.sortLinesAscending(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end)
+                            applyTransformedEdit(u, r)
+                        }
+                    )
+                    lineActions.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { (label, action) ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            showTextOpsMenu = false
+                                            action()
+                                        }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(3 - rowItems.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = atonColors.subtleBorder)
+                    Text(
+                        text = "Case & wrap",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CaseTransformMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    showTextOpsMenu = false
+                                    val (u, r) = EditorTextTransforms.transformCase(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, mode)
+                                    applyTransformedEdit(u, r)
+                                },
+                                label = { Text(mode.label) }
+                            )
+                        }
+                        listOf(
+                            "( )" to ("(" to ")"),
+                            "{ }" to ("{" to "}"),
+                            "[ ]" to ("[" to "]"),
+                            "\" \"" to ("\"" to "\""),
+                            "' '" to ("'" to "'")
+                        ).forEach { (label, pair) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    showTextOpsMenu = false
+                                    val (u, r) = EditorTextTransforms.wrapSelectionWith(textFieldValue.text, textFieldValue.selection.start, textFieldValue.selection.end, pair.first, pair.second)
+                                    applyTransformedEdit(u, r)
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+
+                if (onAskAtonSelection != null) {
+                    HorizontalDivider(color = atonColors.subtleBorder)
+                    Text(
+                        text = "Ask ATON",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            null to "Ask ATON",
+                            "Explain" to "Explain",
+                            "Fix" to "Fix",
+                            "Refactor" to "Refactor",
+                            "Add comments" to "Add comments"
+                        ).forEach { (action, label) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    showTextOpsMenu = false
+                                    val sel = textFieldValue.selection
+                                    val targetRange = if (!sel.collapsed) sel else EditorTextTransforms.selectLineAt(
+                                        textFieldValue.text,
+                                        sel.start,
+                                        sel.end
+                                    )
+                                    val snippet = if (!targetRange.collapsed) {
+                                        textFieldValue.text.substring(targetRange.min, targetRange.max)
+                                    } else ""
+                                    val sLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.min).first
+                                    val eLn = EditorTextTransforms.computeLineAndColumn(textFieldValue.text, targetRange.max).first
+                                    onAskAtonSelection(action, snippet, sLn, eLn)
+                                },
+                                leadingIcon = if (action == null) {
+                                    { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                } else null,
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = atonColors.subtleBorder)
+                Text(
+                    text = "Jump & tools",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            showGoToLineDialog = true
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Go to line…") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            onOpenOutline()
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Structure") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            showTextOpsMenu = false
+                            onOpenLocalHistory()
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Local history") }
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
     }
 
     if (showGoToLineDialog) {

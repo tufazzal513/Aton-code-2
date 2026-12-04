@@ -276,9 +276,15 @@ fun ExternalChangeBanner(
             }
         }
         tab.updatedByAtonToolName != null -> {
+            val isDark = LocalAtonColors.current.isDark
+            val bannerBg = if (isDark) androidx.compose.ui.graphics.Color(0xFF33220B) else androidx.compose.ui.graphics.Color(0xFFFEF3C7)
+            val bannerFg = if (isDark) androidx.compose.ui.graphics.Color(0xFFFCD34D) else androidx.compose.ui.graphics.Color(0xFF92400E)
+            val accentColor = if (isDark) androidx.compose.ui.graphics.Color(0xFFFBBF24) else androidx.compose.ui.graphics.Color(0xFFD97706)
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                modifier = Modifier.fillMaxWidth()
+                color = bannerBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_aton_updated_banner")
             ) {
                 Row(
                     modifier = Modifier
@@ -294,27 +300,37 @@ fun ExternalChangeBanner(
                         Icon(
                             Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Updated by ATON (${tab.updatedByAtonToolName})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = bannerFg
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onShowDiff) {
-                            Icon(Icons.Rounded.Difference, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(
+                                Icons.Rounded.Difference,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Show diff")
+                            Text("Show diff", color = bannerFg)
                         }
                         IconButton(
                             onClick = onDismissAtonBanner,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Dismiss",
+                                tint = bannerFg,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -461,6 +477,7 @@ fun EditorStatusBar(
     indentLabel: String,
     languageLabel: String,
     isReadOnly: Boolean,
+    isModified: Boolean = false,
     onLineColumnClick: () -> Unit,
     onEncodingClick: () -> Unit,
     onLineEndingClick: () -> Unit,
@@ -549,6 +566,30 @@ fun EditorStatusBar(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (!isReadOnly) {
+                    val statusTint = if (isModified) {
+                        if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFFFBBF24) else androidx.compose.ui.graphics.Color(0xFFD97706)
+                    } else {
+                        if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF16A34A)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.testTag("status_bar_modified_state")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(statusTint)
+                        )
+                        Text(
+                            text = if (isModified) "Modified" else "Saved",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = statusTint
+                        )
+                    }
+                }
                 if (isReadOnly) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,27 +25,33 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Visibility
@@ -57,6 +65,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -70,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,6 +87,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.files.ProjectTreeEngine
 import com.atoncode.app.core.files.TreeFileCategory
@@ -84,7 +96,6 @@ import com.atoncode.app.core.files.TreeNodeRow
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.LoadingIndicator
-import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileNode
@@ -131,6 +142,34 @@ fun tileTintForExtension(extension: String): AtonTileTint {
     }
 }
 
+@Composable
+fun treeIconColorForNode(node: FileNode, isIgnored: Boolean): Color {
+    val isDark = LocalAtonColors.current.isDark || isSystemInDarkTheme()
+    if (node.isDirectory) {
+        return if (isIgnored) {
+            if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+        } else {
+            if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+        }
+    }
+    if (isIgnored) {
+        return if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+    }
+    return when (node.extension.lowercase()) {
+        "html", "htm" -> if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+        "css", "scss", "sass", "less" -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+        "js", "mjs", "cjs", "jsx", "ts", "tsx" -> if (isDark) Color(0xFFFACC15) else Color(0xFFCA8A04)
+        "md", "markdown", "mdx" -> if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+        "json" -> if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+        "svg" -> if (isDark) Color(0xFFC084FC) else Color(0xFF9333EA)
+        "kt", "kts", "java" -> if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+        "py", "pyw" -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+        "xml", "yaml", "yml", "toml", "properties", "gradle" -> if (isDark) Color(0xFF22D3EE) else Color(0xFF0891B2)
+        "png", "jpg", "jpeg", "webp", "gif", "ico" -> if (isDark) Color(0xFFF472B6) else Color(0xFFDB2777)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectToolWindowPanel(
@@ -149,6 +188,17 @@ fun ProjectToolWindowPanel(
     selectedPaths: Set<String>,
     isMultiSelectMode: Boolean,
     listState: LazyListState = rememberLazyListState(),
+    gitBranch: String? = null,
+    gitStatuses: Map<String, GitFileStatus> = emptyMap(),
+    totalFileCount: Int = 0,
+    totalSizeBytes: Long = 0L,
+    isRootExpanded: Boolean = true,
+    onToggleRootExpanded: () -> Unit = {},
+    onNewFile: (() -> Unit)? = null,
+    onNewFolder: (() -> Unit)? = null,
+    onExportZip: (() -> Unit)? = null,
+    onOpenProjectInfo: (() -> Unit)? = null,
+    onOpenProjectSessions: (() -> Unit)? = null,
     onChangeViewMode: (ProjectTreeViewMode) -> Unit,
     onChangeSortOrder: (FileSortOrder) -> Unit,
     onToggleShowHidden: () -> Unit,
@@ -168,6 +218,7 @@ fun ProjectToolWindowPanel(
 ) {
     val atonColors = LocalAtonColors.current
     var showViewMenu by remember { mutableStateOf(false) }
+    var showCreateMenu by remember { mutableStateOf(false) }
     var showOptionsMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
 
@@ -180,7 +231,7 @@ fun ProjectToolWindowPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -190,17 +241,10 @@ fun ProjectToolWindowPanel(
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { showViewMenu = true }
                         .minimumInteractiveComponentSize()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("project_tree_view_mode_button"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = viewMode.label,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -208,6 +252,7 @@ fun ProjectToolWindowPanel(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    Spacer(modifier = Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Switch view mode",
@@ -236,6 +281,47 @@ fun ProjectToolWindowPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
+                if (onNewFile != null || onNewFolder != null) {
+                    Box {
+                        IconButton(
+                            onClick = { showCreateMenu = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("tree_new_entry_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "New file or folder",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showCreateMenu,
+                            onDismissRequest = { showCreateMenu = false }
+                        ) {
+                            onNewFile?.let { createFile ->
+                                DropdownMenuItem(
+                                    text = { Text("New file") },
+                                    leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+                                    onClick = {
+                                        showCreateMenu = false
+                                        createFile()
+                                    }
+                                )
+                            }
+                            onNewFolder?.let { createFolder ->
+                                DropdownMenuItem(
+                                    text = { Text("New folder") },
+                                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                                    onClick = {
+                                        showCreateMenu = false
+                                        createFolder()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 IconButton(
                     onClick = onLocateOpenedFile,
                     enabled = activeFilePath != null && viewMode == ProjectTreeViewMode.PROJECT,
@@ -245,23 +331,11 @@ fun ProjectToolWindowPanel(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MyLocation,
-                        contentDescription = "Select opened file",
+                        contentDescription = "Locate current file",
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 if (viewMode == ProjectTreeViewMode.PROJECT) {
-                    IconButton(
-                        onClick = onExpandAll,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("tree_expand_all")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.UnfoldMore,
-                            contentDescription = "Expand all folders",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                     IconButton(
                         onClick = onCollapseAll,
                         modifier = Modifier
@@ -283,8 +357,8 @@ fun ProjectToolWindowPanel(
                             .testTag("tree_options_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Tree view options",
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Project tool window menu",
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -292,15 +366,31 @@ fun ProjectToolWindowPanel(
                         expanded = showOptionsMenu,
                         onDismissRequest = { showOptionsMenu = false }
                     ) {
+                        onNewFile?.let { createFile ->
+                            DropdownMenuItem(
+                                text = { Text("New file") },
+                                leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    createFile()
+                                }
+                            )
+                        }
+                        onNewFolder?.let { createFolder ->
+                            DropdownMenuItem(
+                                text = { Text("New folder") },
+                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    createFolder()
+                                }
+                            )
+                        }
+                        if (onNewFile != null || onNewFolder != null) {
+                            HorizontalDivider()
+                        }
                         DropdownMenuItem(
-                            text = { Text("Sort (${sortOrder.label})") },
-                            onClick = {
-                                showOptionsMenu = false
-                                showSortMenu = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (showHidden) "Hide dotfiles & ignored" else "Show hidden/ignored files") },
+                            text = { Text(if (showHidden) "Hide ignored files" else "Show ignored files") },
                             leadingIcon = {
                                 Icon(
                                     if (showHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -312,21 +402,72 @@ fun ProjectToolWindowPanel(
                                 onToggleShowHidden()
                             }
                         )
+                        if (viewMode == ProjectTreeViewMode.PROJECT) {
+                            DropdownMenuItem(
+                                text = { Text("Expand all") },
+                                leadingIcon = { Icon(Icons.Rounded.UnfoldMore, contentDescription = null) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    onExpandAll()
+                                }
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(if (showDetails) "Hide size & modified time" else "Show size & modified time") },
+                            text = { Text("Sort (${sortOrder.label})") },
+                            leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null) },
+                            onClick = {
+                                showOptionsMenu = false
+                                showSortMenu = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (showDetails) "Compact rows (34dp)" else "Show size & time") },
                             onClick = {
                                 showOptionsMenu = false
                                 onToggleShowDetails()
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Refresh tree") },
+                            text = { Text("Reload from disk") },
                             leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                             onClick = {
                                 showOptionsMenu = false
                                 onRefresh()
                             }
                         )
+                        if (onExportZip != null || onOpenProjectInfo != null || onOpenProjectSessions != null) {
+                            HorizontalDivider()
+                        }
+                        onExportZip?.let { exportZip ->
+                            DropdownMenuItem(
+                                text = { Text("Export ZIP") },
+                                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    exportZip()
+                                }
+                            )
+                        }
+                        onOpenProjectInfo?.let { openInfo ->
+                            DropdownMenuItem(
+                                text = { Text("Project info") },
+                                leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    openInfo()
+                                }
+                            )
+                        }
+                        onOpenProjectSessions?.let { openSessions ->
+                            DropdownMenuItem(
+                                text = { Text("Project sessions") },
+                                leadingIcon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    openSessions()
+                                }
+                            )
+                        }
                     }
                     DropdownMenu(
                         expanded = showSortMenu,
@@ -347,7 +488,45 @@ fun ProjectToolWindowPanel(
                 }
             }
         }
-        HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+
+        // Segmented Project / Recent mode strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ProjectTreeViewMode.entries.forEach { mode ->
+                val selected = mode == viewMode
+                val label = if (mode == ProjectTreeViewMode.RECENT_FILES) "Recent" else mode.label
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                        )
+                        .clickable { onChangeViewMode(mode) }
+                        .testTag("tree_segment_${mode.name}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
 
         // Tree body
         PullToRefreshBox(
@@ -394,7 +573,7 @@ fun ProjectToolWindowPanel(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 6.dp)
+                            contentPadding = PaddingValues(vertical = 4.dp)
                         ) {
                             items(recentFiles, key = { "recent:${it.relativePath}" }) { node ->
                                 val isActive = node.relativePath == activeFilePath
@@ -408,6 +587,7 @@ fun ProjectToolWindowPanel(
                                     isSelected = isSelected,
                                     isMultiSelectMode = isMultiSelectMode,
                                     showDetails = showDetails,
+                                    gitStatus = gitStatuses[node.relativePath],
                                     subtitleOverride = node.relativePath.substringBeforeLast('/', "").ifBlank { projectName },
                                     guideColor = atonColors.subtleBorder,
                                     onClick = {
@@ -421,72 +601,200 @@ fun ProjectToolWindowPanel(
                         }
                     }
                 }
-                treeRows.isEmpty() -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        EmptyState(
-                            icon = Icons.Rounded.Folder,
-                            title = "Project folder is empty",
-                            subtitle = "Create a new file or folder from the toolbar menu."
-                        )
-                    }
-                }
                 else -> {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("project_tree_list"),
-                        contentPadding = PaddingValues(vertical = 6.dp)
+                        contentPadding = PaddingValues(vertical = 4.dp)
                     ) {
-                        items(treeRows, key = { it.key }) { row ->
-                            if (row.isMorePlaceholder) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = (12 + row.depth * 14).dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    TextButton(
-                                        onClick = { onShowMoreInFolder(row.parentPath) },
-                                        modifier = Modifier.testTag("tree_show_more_${row.parentPath}")
-                                    ) {
-                                        Text(
-                                            text = "Show more (${row.remainingCount} hidden)",
-                                            style = MaterialTheme.typography.labelMedium
+                        item(key = "__project_root__") {
+                            ProjectRootTreeRow(
+                                projectName = projectName,
+                                gitBranch = gitBranch,
+                                isExpanded = isRootExpanded,
+                                onClick = onToggleRootExpanded
+                            )
+                        }
+                        if (isRootExpanded) {
+                            if (treeRows.isEmpty()) {
+                                item(key = "__empty_tree__") {
+                                    Text(
+                                        text = "Empty folder — tap + to create a file",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = atonColors.mutedText,
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                                    )
+                                }
+                            } else {
+                                items(treeRows, key = { it.key }) { row ->
+                                    if (row.isMorePlaceholder) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = (14 + (row.depth + 1) * 14).dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            TextButton(
+                                                onClick = { onShowMoreInFolder(row.parentPath) },
+                                                modifier = Modifier.testTag("tree_show_more_${row.parentPath}")
+                                            ) {
+                                                Text(
+                                                    text = "Show more (${row.remainingCount} hidden)",
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        val node = row.node ?: return@items
+                                        val isActive = !node.isDirectory && node.relativePath == activeFilePath
+                                        val isSelected = node.relativePath in selectedPaths
+                                        TreeFileRowItem(
+                                            node = node,
+                                            depth = row.depth + 1,
+                                            isExpanded = row.isExpanded,
+                                            isLoadingChildren = row.isLoadingChildren,
+                                            isActive = isActive,
+                                            isSelected = isSelected,
+                                            isMultiSelectMode = isMultiSelectMode,
+                                            showDetails = showDetails,
+                                            gitStatus = if (node.isDirectory) null else gitStatuses[node.relativePath],
+                                            subtitleOverride = null,
+                                            guideColor = atonColors.subtleBorder,
+                                            onClick = {
+                                                if (isMultiSelectMode) {
+                                                    onToggleSelectNode(node)
+                                                } else if (node.isDirectory) {
+                                                    onToggleFolder(node)
+                                                } else {
+                                                    onOpenFile(node)
+                                                }
+                                            },
+                                            onLongClick = { onNodeLongPress(node) },
+                                            onMenuClick = { onNodeMenuClick(node) }
                                         )
                                     }
                                 }
-                            } else {
-                                val node = row.node ?: return@items
-                                val isActive = !node.isDirectory && node.relativePath == activeFilePath
-                                val isSelected = node.relativePath in selectedPaths
-                                TreeFileRowItem(
-                                    node = node,
-                                    depth = row.depth,
-                                    isExpanded = row.isExpanded,
-                                    isLoadingChildren = row.isLoadingChildren,
-                                    isActive = isActive,
-                                    isSelected = isSelected,
-                                    isMultiSelectMode = isMultiSelectMode,
-                                    showDetails = showDetails,
-                                    subtitleOverride = null,
-                                    guideColor = atonColors.subtleBorder,
-                                    onClick = {
-                                        if (isMultiSelectMode) {
-                                            onToggleSelectNode(node)
-                                        } else if (node.isDirectory) {
-                                            onToggleFolder(node)
-                                        } else {
-                                            onOpenFile(node)
-                                        }
-                                    },
-                                    onLongClick = { onNodeLongPress(node) },
-                                    onMenuClick = { onNodeMenuClick(node) }
-                                )
                             }
                         }
                     }
                 }
+            }
+        }
+
+        // Footer bar: file count, total size, Show ignored switch
+        HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (totalFileCount > 0 || totalSizeBytes > 0L) {
+                    "$totalFileCount files · ${ProjectFileManager.formatFileSize(totalSizeBytes)}"
+                } else {
+                    "${treeRows.count { it.node?.isDirectory == false }} items"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = atonColors.mutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleShowHidden)
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Show ignored",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Switch(
+                    checked = showHidden,
+                    onCheckedChange = { onToggleShowHidden() },
+                    modifier = Modifier
+                        .scale(0.72f)
+                        .testTag("tree_show_ignored_switch")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectRootTreeRow(
+    projectName: String,
+    gitBranch: String?,
+    isExpanded: Boolean,
+    onClick: () -> Unit
+) {
+    val isDark = LocalAtonColors.current.isDark || isSystemInDarkTheme()
+    val folderTint = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .heightIn(min = 34.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag("tree_project_root_row"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = if (isExpanded) "Collapse project" else "Expand project",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = if (isExpanded) Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
+            contentDescription = null,
+            tint = folderTint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = projectName,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!gitBranch.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest
+            ) {
+                Text(
+                    text = gitBranch,
+                    style = AtonMonoTypography.small.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
             }
         }
     }
@@ -503,6 +811,7 @@ private fun TreeFileRowItem(
     isSelected: Boolean,
     isMultiSelectMode: Boolean,
     showDetails: Boolean,
+    gitStatus: GitFileStatus?,
     subtitleOverride: String?,
     guideColor: Color,
     onClick: () -> Unit,
@@ -510,9 +819,12 @@ private fun TreeFileRowItem(
     onMenuClick: () -> Unit
 ) {
     val atonColors = LocalAtonColors.current
+    val isDark = atonColors.isDark || isSystemInDarkTheme()
     val indentWidthDp = 14.dp
     val startPadDp = 8.dp
-    val isIgnored = remember(node.name, node.isDirectory) { ProjectTreeEngine.isHiddenOrIgnored(node) }
+    val isIgnored = remember(node.name, node.isDirectory, node.relativePath) {
+        ProjectTreeEngine.isHiddenOrIgnored(node) || ProjectTreeEngine.isHiddenOrIgnoredPath(node.relativePath)
+    }
     val modifiedText = remember(node.lastModified, showDetails) {
         if (!showDetails || node.lastModified <= 0L) "" else {
             DateUtils.getRelativeTimeSpanString(
@@ -525,24 +837,28 @@ private fun TreeFileRowItem(
     }
 
     val rowBackground = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        isActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        isActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
         else -> Color.Transparent
     }
+    val iconColor = treeIconColorForNode(node = node, isIgnored = isIgnored)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(rowBackground)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
+            .heightIn(min = 34.dp)
             .drawBehind {
                 if (depth > 0) {
                     val baseOffsetPx = startPadDp.toPx()
                     val stepPx = indentWidthDp.toPx()
-                    val strokeColor = guideColor.copy(alpha = 0.45f)
+                    val strokeColor = guideColor.copy(alpha = 0.4f)
                     for (level in 0 until depth) {
                         val x = baseOffsetPx + level * stepPx + stepPx * 0.5f
                         drawLine(
@@ -557,8 +873,8 @@ private fun TreeFileRowItem(
             .padding(
                 start = startPadDp + (indentWidthDp * depth),
                 end = 2.dp,
-                top = if (showDetails) 5.dp else 4.dp,
-                bottom = if (showDetails) 5.dp else 4.dp
+                top = if (showDetails) 4.dp else 2.dp,
+                bottom = if (showDetails) 4.dp else 2.dp
             )
             .testTag("tree_entry_${node.relativePath}"),
         verticalAlignment = Alignment.CenterVertically
@@ -569,51 +885,51 @@ private fun TreeFileRowItem(
                 contentDescription = if (isSelected) "Selected" else "Not selected",
                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(18.dp)
+                    .padding(end = 4.dp)
+                    .size(16.dp)
             )
         } else if (node.isDirectory) {
             Box(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (isLoadingChildren) {
                     CircularProgressIndicator(
                         strokeWidth = 1.5.dp,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 } else {
                     Icon(
                         imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = if (isExpanded) "Collapse folder" else "Expand folder",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
         } else {
-            Spacer(modifier = Modifier.width(20.dp))
+            Spacer(modifier = Modifier.width(18.dp))
         }
 
-        TintedIconTile(
-            icon = iconForFileNode(node, isExpanded = isExpanded),
-            tint = tileTintForFileNode(node),
-            size = 26.dp,
-            iconSize = 15.dp,
-            cornerRadius = 7.dp
+        Icon(
+            imageVector = iconForFileNode(node, isExpanded = isExpanded),
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(17.dp)
         )
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(7.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = node.name,
                 style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp,
                     fontWeight = if (isActive || node.isDirectory) FontWeight.Medium else FontWeight.Normal
                 ),
                 color = when {
                     !node.canRead -> MaterialTheme.colorScheme.error
-                    isIgnored -> atonColors.mutedText
+                    isIgnored -> atonColors.mutedText.copy(alpha = 0.72f)
                     isActive -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurface
                 },
@@ -641,7 +957,7 @@ private fun TreeFileRowItem(
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = if (node.canRead) atonColors.mutedText else MaterialTheme.colorScheme.error,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -650,18 +966,35 @@ private fun TreeFileRowItem(
             }
         }
 
-        if (!isMultiSelectMode) {
-            IconButton(
-                onClick = onMenuClick,
+        if (gitStatus != null) {
+            val dotColor = when (gitStatus) {
+                GitFileStatus.MODIFIED -> if (isDark) Color(0xFF38BDF8) else Color(0xFF2563EB)
+                GitFileStatus.NEW -> if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+            }
+            Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("tree_entry_more_${node.relativePath}")
+                    .padding(horizontal = 4.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+                    .testTag("tree_git_status_${node.relativePath}")
+            )
+        }
+
+        if (!isMultiSelectMode) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onMenuClick)
+                    .size(width = 30.dp, height = 30.dp)
+                    .testTag("tree_entry_more_${node.relativePath}"),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "More actions for ${node.name}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -672,8 +1005,10 @@ private fun TreeFileRowItem(
 fun EditorBreadcrumbBar(
     projectName: String,
     relativePath: String,
+    currentSymbolName: String? = null,
     onRevealFolderInTree: (folderPath: String) -> Unit,
     onLocateCurrentFile: (() -> Unit)? = null,
+    onSymbolClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val atonColors = LocalAtonColors.current
@@ -715,13 +1050,14 @@ fun EditorBreadcrumbBar(
                     modifier = Modifier.size(14.dp)
                 )
                 val targetPath = segments.take(index + 1).joinToString("/")
-                val isLast = index == segments.lastIndex
+                val isFileSegment = index == segments.lastIndex
+                val highlightSegment = isFileSegment && currentSymbolName.isNullOrBlank()
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
-                            if (isLast && onLocateCurrentFile != null) {
+                            if (isFileSegment && onLocateCurrentFile != null) {
                                 onLocateCurrentFile()
                             } else {
                                 onRevealFolderInTree(targetPath)
@@ -733,9 +1069,34 @@ fun EditorBreadcrumbBar(
                     Text(
                         text = segment,
                         style = AtonMonoTypography.small.copy(
-                            fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (highlightSegment) FontWeight.SemiBold else FontWeight.Normal
                         ),
-                        color = if (isLast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (highlightSegment) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (!currentSymbolName.isNullOrBlank()) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = atonColors.mutedText,
+                    modifier = Modifier.size(14.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = onSymbolClick != null) { onSymbolClick?.invoke() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .testTag("editor_breadcrumb_symbol"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = currentSymbolName,
+                        style = AtonMonoTypography.small.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

@@ -2,6 +2,8 @@ package com.example
 
 import com.atoncode.app.core.agent.DiffEngine
 import com.atoncode.app.core.files.ConflictResolution
+import com.atoncode.app.core.files.GitFileStatus
+import com.atoncode.app.core.files.GitLightInspector
 import com.atoncode.app.core.files.LocalDirectoryFileStore
 import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.PathSanitizer
@@ -18,6 +20,7 @@ import com.atoncode.app.domain.model.LineEnding
 import com.atoncode.app.feature.editor.CaseTransformMode
 import com.atoncode.app.feature.editor.CodeOutlineParser
 import com.atoncode.app.feature.editor.EditorInputProcessor
+import com.atoncode.app.feature.editor.EditorRecoveryStore
 import com.atoncode.app.feature.editor.EditorTabManager
 import com.atoncode.app.feature.editor.EditorTabState
 import com.atoncode.app.feature.editor.EditorTextTransforms
@@ -34,7 +37,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.zip.DeflaterOutputStream
 import kotlin.system.measureTimeMillis
 
 class IdeUpgradeTests {
@@ -502,5 +509,174 @@ class IdeUpgradeTests {
             listOf("@@ -1,2 +1,2 @@", "-val a = 1", "+val a = 2"),
             preview
         )
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 7: GitLightInspector, EditorRecoveryStore, HTML/Shift+Tab, JSON outline, Search stats
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `git light inspector reads branch index status dots loose object and line change markers`() = runTest {
+        val repoRoot = tempFolder.newFolder("git_repo")
+        val gitDir = File(repoRoot, ".git").apply { mkdirs() }
+        File(gitDir, "HEAD").writeText("ref: refs/heads/feature/ide-polish\n")
+        File(repoRoot, ".gitignore").writeText("*.log\n")
+
+        val baseText = "line1\nline2\nline3\n"
+        val baseBytes = baseText.toByteArray(StandardCharsets.UTF_8)
+        val blobRaw = ("blob ${baseBytes.size}\u0000".toByteArray(StandardCharsets.UTF_8)) + baseBytes
+        val sha1Bytes = MessageDigest.getInstance("SHA-1").digest(blobRaw)
+        val shaHex = sha1Bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+        val objDir = File(gitDir, "objects/${shaHex.substring(0, 2)}").apply { mkdirs() }
+        val objFile = File(objDir, shaHex.substring(2))
+        ByteArrayOutputStream().use { compressed ->
+            DeflaterOutputStream(compressed).use { it.write(blobRaw) }
+            objFile.writeBytes(compressed.toByteArray())
+        }
+
+        // Write a minimal v2 git index with 1 entry for tracked.kt
+        val pathBytes = "tracked.kt".toByteArray(StandardCharsets.UTF_8)
+        val rawEntryLen = 62 + pathBytes.size + 1
+        val paddedEntryLen = maxOf((rawEntryLen + 7) and 7.inv(), 64)
+        val indexBytes = ByteArray(12 + paddedEntryLen)
+        val buf = ByteBuffer.wrap(indexBytes).order(ByteOrder.BIG_ENDIAN)
+        buf.put('D'.code.toByte())
+        buf.put('I'.code.toByte())
+        buf.put('R'.code.toByte())
+        buf.put('C'.code.toByte())
+        buf.putInt(2) // version 2
+        buf.putInt(1) // numEntries
+        buf.position(12 + 8)
+        buf.putInt(123456) // mtimeSeconds
+        buf.position(12 + 36)
+        buf.putInt(baseBytes.size) // fileSize
+        System.arraycopy(sha1Bytes, 0, indexBytes, 12 + 40, 20)
+        buf.putShort(12 + 60, (pathBytes.size and 0xFFF).toShort())
+        System.arraycopy(pathBytes, 0, indexBytes, 12 + 62, pathBytes.size)
+        File(gitDir, "index").writeBytes(indexBytes)
+
+        // Modified tracked file, untracked new file, and ignored log file on disk
+        val modifiedContent = "line1\nline2_changed\nline3\nline4_added\n"
+        File(repoRoot, "tracked.kt").writeText(modifiedContent)
+        File(repoRoot, "new_file.kt").writeText("fun fresh() = 1\n")
+        File(repoRoot, "debug.log").writeText("ignored\n")
+
+        val knownNodes = listOf(
+            fakeNode("tracked.kt"),
+            fakeNode("new_file.kt"),
+            fakeNode("debug.log")
+        )
+        val snapshot = GitLightInspector.inspectLocalRepo(repoRoot, knownNodes)
+        assertTrue(snapshot.isGitRepo)
+        assertEquals("feature/ide-polish", snapshot.branch)
+        assertEquals(GitFileStatus.MODIFIED, snapshot.fileStatuses["tracked.kt"])
+        assertEquals(GitFileStatus.NEW, snapshot.fileStatuses["new_file.kt"])
+        assertFalse("debug.log" in snapshot.fileStatuses)
+
+        val recoveredBase = GitLightInspector.readIndexBaseContent(repoRoot, "tracked.kt")
+        assertEquals(baseText, recoveredBase)
+
+        val markers = GitLightInspector.computeLineChangeMarkers(baseText, modifiedContent)
+        assertEquals(GitFileStatus.MODIFIED, markers[1])
+        assertEquals(GitFileStatus.NEW, markers[3])
+    }
+
+    @Test
+    fun `html enter auto-indent void tag skip and multi-line unindent work accurately`() {
+        val (expandedDiv, divCursor) = EditorInputProcessor.processTextEdit(
+            prevText = "  <div></div>",
+            prevCursor = 7,
+            nextText = "  <div>\n</div>",
+            nextCursor = 8,
+            autoCloseBrackets = true,
+            tabSize = 4,
+            insertSpaces = true
+        )
+        assertEquals("  <div>\n      \n  </div>", expandedDiv)
+        assertEquals(14, divCursor)
+
+        val (openTagEnter, openCursor) = EditorInputProcessor.processTextEdit(
+            prevText = "  <section>",
+            prevCursor = 11,
+            nextText = "  <section>\n",
+            nextCursor = 12,
+            autoCloseBrackets = true,
+            tabSize = 4,
+            insertSpaces = true
+        )
+        assertEquals("  <section>\n      ", openTagEnter)
+        assertEquals(18, openCursor)
+
+        val (voidTagEnter, _) = EditorInputProcessor.processTextEdit(
+            prevText = "  <br>",
+            prevCursor = 6,
+            nextText = "  <br>\n",
+            nextCursor = 7,
+            autoCloseBrackets = true,
+            tabSize = 4,
+            insertSpaces = true
+        )
+        assertEquals("  <br>\n  ", voidTagEnter)
+
+        val (indented, iRange) = EditorTextTransforms.indentLines("alpha\nbeta", 0, 10, tabSize = 4, insertSpaces = true)
+        assertEquals("    alpha\n    beta", indented)
+        val (unindented, _) = EditorTextTransforms.unindentLines(indented, iRange.start, iRange.end, tabSize = 4)
+        assertEquals("alpha\nbeta", unindented)
+    }
+
+    @Test
+    fun `code outline parser extracts json nested keys and web python symbols linearly`() {
+        val jsonOutline = CodeOutlineParser.parse(
+            """
+            {
+              "name": "aton",
+              "server": {
+                "port": 8080
+              }
+            }
+            """.trimIndent(),
+            "json"
+        )
+        assertEquals(listOf("name", "server", "port"), jsonOutline.map { it.name })
+        assertEquals(listOf(0, 0, 1), jsonOutline.map { it.depth })
+        assertTrue(jsonOutline.all { it.kind == "key" })
+
+        val htmlOutline = CodeOutlineParser.parse("<section id=\"hero\">\n  <div></div>\n</section>", "html")
+        assertEquals(listOf("<section #hero>", "<div>"), htmlOutline.map { it.name })
+
+        val pyOutline = CodeOutlineParser.parse("class Worker:\n    async def run(self):\n        pass", "py")
+        assertEquals(listOf("Worker", "run()"), pyOutline.map { it.name })
+
+        val jsOutline = CodeOutlineParser.parse("export const boot = () => {}\nexport function main() {}", "ts")
+        assertEquals(listOf("boot()", "main()"), jsOutline.map { it.name })
+    }
+
+    @Test
+    fun `editor recovery store saves loads and clears drafts and search engine counts skipped ignored folders`() = runTest {
+        val recoveryDir = tempFolder.newFolder("recovery_store")
+        val recovery = EditorRecoveryStore(recoveryDir)
+        recovery.saveDraft("proj_1", "src/App.kt", "unsaved buffer", cursorIndex = 7)
+        val loaded = recovery.loadDraft("proj_1", "src/App.kt")
+        assertNotNull(loaded)
+        assertEquals("unsaved buffer", loaded?.content)
+        assertEquals(7, loaded?.cursorIndex)
+        recovery.clearDraft("proj_1", "src/App.kt")
+        assertNull(recovery.loadDraft("proj_1", "src/App.kt"))
+
+        val searchRoot = tempFolder.newFolder("search_proj")
+        val store = LocalDirectoryFileStore(searchRoot)
+        store.createDirectory("src").getOrThrow()
+        store.createDirectory("node_modules/pkg").getOrThrow()
+        store.createFile("src/App.kt", "val targetToken = 42\n").getOrThrow()
+        store.createFile("node_modules/pkg/index.js", "const targetToken = 99;\n").getOrThrow()
+
+        val outcome = ProjectSearchEngine.searchInProjectFilesWithStats(
+            storage = store,
+            query = "targetToken",
+            includeIgnored = false
+        ).getOrThrow()
+        assertEquals(listOf("src/App.kt"), outcome.files.map { it.relativePath })
+        assertEquals(1, outcome.skippedIgnoredFolders)
     }
 }

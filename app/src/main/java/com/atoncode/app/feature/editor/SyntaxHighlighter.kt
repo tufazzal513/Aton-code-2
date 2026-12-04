@@ -89,14 +89,34 @@ class SyntaxVisualTransformation(
     private val searchMatchesOverride: List<IntRange>? = null,
     private val matchedBrackets: Pair<Int, Int>? = null
 ) : VisualTransformation {
+    private var cachedRawText: String? = null
+    private var cachedBaseHighlighted: AnnotatedString? = null
+
     override fun filter(text: AnnotatedString): TransformedText {
-        val highlighted = SyntaxHighlighter.highlight(
-            code = text.text,
-            language = language,
-            palette = palette,
-            searchQuery = searchQuery,
+        val raw = text.text
+        val base = if (cachedRawText == raw && cachedBaseHighlighted != null) {
+            cachedBaseHighlighted!!
+        } else {
+            SyntaxHighlighter.highlight(
+                code = raw,
+                language = language,
+                palette = palette,
+                searchQuery = "",
+                activeMatchIndex = -1,
+                showWhitespace = showWhitespace,
+                searchMatchesOverride = emptyList(),
+                matchedBrackets = null
+            ).also {
+                cachedRawText = raw
+                cachedBaseHighlighted = it
+            }
+        }
+        val highlighted = SyntaxHighlighter.applyOverlaysOnly(
+            base = base,
+            code = raw,
+            query = searchQuery,
             activeMatchIndex = activeMatchIndex,
-            showWhitespace = showWhitespace,
+            palette = palette,
             searchMatchesOverride = searchMatchesOverride,
             matchedBrackets = matchedBrackets
         )
@@ -357,6 +377,24 @@ object SyntaxHighlighter {
         }
         return ranges
     }
+
+    fun applyOverlaysOnly(
+        base: AnnotatedString,
+        code: String,
+        query: String,
+        activeMatchIndex: Int,
+        palette: SyntaxThemePalette,
+        searchMatchesOverride: List<IntRange>?,
+        matchedBrackets: Pair<Int, Int>?
+    ): AnnotatedString = applyOverlayHighlights(
+        base = base,
+        code = code,
+        query = query,
+        activeMatchIndex = activeMatchIndex,
+        palette = palette,
+        searchMatchesOverride = searchMatchesOverride,
+        matchedBrackets = matchedBrackets
+    )
 
     private fun applyOverlayHighlights(
         base: AnnotatedString,

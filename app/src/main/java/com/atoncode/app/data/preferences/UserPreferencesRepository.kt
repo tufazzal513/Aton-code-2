@@ -125,6 +125,7 @@ data class UserPreferences(
     val editorShowWhitespace: Boolean = false,
     val projectTreeShowHidden: Boolean = false,
     val projectTreeShowDetails: Boolean = true,
+    val projectTreePaneWidthDp: Float = 280f,
     val projectTreeExpandedByProject: Map<String, List<String>> = emptyMap(),
     val projectEditorTabsByProject: Map<String, PersistedProjectTabsState> = emptyMap()
 )
@@ -201,6 +202,7 @@ class UserPreferencesRepository internal constructor(
         val EDITOR_SHOW_WHITESPACE = booleanPreferencesKey("editor_show_whitespace")
         val PROJECT_TREE_SHOW_HIDDEN = booleanPreferencesKey("project_tree_show_hidden")
         val PROJECT_TREE_SHOW_DETAILS = booleanPreferencesKey("project_tree_show_details")
+        val PROJECT_TREE_PANE_WIDTH_DP = floatPreferencesKey("project_tree_pane_width_dp")
         val PROJECT_TREE_EXPANDED_JSON = stringPreferencesKey("project_tree_expanded_json")
         val PROJECT_EDITOR_TABS_JSON = stringPreferencesKey("project_editor_tabs_json")
     }
@@ -261,7 +263,7 @@ class UserPreferencesRepository internal constructor(
             legacyMigrationDismissed = prefs[Keys.LEGACY_MIGRATION_DISMISSED] ?: false,
             aiResponseLanguage = AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE]),
             editorFontSizeSp = (prefs[Keys.EDITOR_FONT_SIZE_SP] ?: 13).coerceIn(10, 24),
-            editorTabSize = (prefs[Keys.EDITOR_TAB_SIZE] ?: 4).let { if (it in setOf(2, 4)) it else 4 },
+            editorTabSize = (prefs[Keys.EDITOR_TAB_SIZE] ?: 4).let { if (it in setOf(2, 4, 8)) it else 4 },
             editorInsertSpaces = prefs[Keys.EDITOR_INSERT_SPACES] ?: true,
             editorWordWrap = prefs[Keys.EDITOR_WORD_WRAP] ?: false,
             editorShowLineNumbers = prefs[Keys.EDITOR_SHOW_LINE_NUMBERS] ?: true,
@@ -272,6 +274,7 @@ class UserPreferencesRepository internal constructor(
             editorShowWhitespace = prefs[Keys.EDITOR_SHOW_WHITESPACE] ?: false,
             projectTreeShowHidden = prefs[Keys.PROJECT_TREE_SHOW_HIDDEN] ?: false,
             projectTreeShowDetails = prefs[Keys.PROJECT_TREE_SHOW_DETAILS] ?: true,
+            projectTreePaneWidthDp = (prefs[Keys.PROJECT_TREE_PANE_WIDTH_DP] ?: 280f).coerceIn(200f, 520f),
             projectTreeExpandedByProject = decodeExpandedPathsMap(prefs[Keys.PROJECT_TREE_EXPANDED_JSON]),
             projectEditorTabsByProject = decodeProjectTabsMap(prefs[Keys.PROJECT_EDITOR_TABS_JSON])
         )
@@ -549,7 +552,12 @@ class UserPreferencesRepository internal constructor(
     }
 
     suspend fun setEditorTabSize(tabSize: Int) {
-        dataStore.edit { it[Keys.EDITOR_TAB_SIZE] = if (tabSize <= 2) 2 else 4 }
+        val normalized = when {
+            tabSize <= 2 -> 2
+            tabSize >= 8 -> 8
+            else -> 4
+        }
+        dataStore.edit { it[Keys.EDITOR_TAB_SIZE] = normalized }
     }
 
     suspend fun setEditorInsertSpaces(insertSpaces: Boolean) {
@@ -582,6 +590,10 @@ class UserPreferencesRepository internal constructor(
 
     suspend fun setProjectTreeShowDetails(showDetails: Boolean) {
         dataStore.edit { it[Keys.PROJECT_TREE_SHOW_DETAILS] = showDetails }
+    }
+
+    suspend fun setProjectTreePaneWidthDp(widthDp: Float) {
+        dataStore.edit { it[Keys.PROJECT_TREE_PANE_WIDTH_DP] = widthDp.coerceIn(200f, 520f) }
     }
 
     suspend fun setExpandedFoldersForProject(projectId: String, expandedPaths: List<String>) {

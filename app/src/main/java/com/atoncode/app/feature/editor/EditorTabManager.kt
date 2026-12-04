@@ -26,7 +26,8 @@ data class EditorTabState(
     val hasExternalConflict: Boolean = false,
     val externalDiskContent: String? = null,
     val updatedByAtonToolName: String? = null,
-    val isMarkdownPreview: Boolean = false
+    val isMarkdownPreview: Boolean = false,
+    val gitBaseContent: String? = null
 )
 
 object EditorTabManager {

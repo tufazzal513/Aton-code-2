@@ -961,7 +961,10 @@ fun ToolExecutionCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Open in editor", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = if (editorTargetLine != null) "Open in editor · L$editorTargetLine" else "Open in editor",
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }

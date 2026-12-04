@@ -32,6 +32,11 @@ data class ProjectReplaceSummary(
     val errors: List<String> = emptyList()
 )
 
+data class ProjectSearchOutcome(
+    val files: List<ProjectSearchFileResult> = emptyList(),
+    val skippedIgnoredFolders: Int = 0
+)
+
 object ProjectSearchEngine {
 
     const val DEFAULT_MAX_FILE_MATCHES = 2000
@@ -202,8 +207,31 @@ object ProjectSearchEngine {
         includeIgnored: Boolean = false,
         maxFileResults: Int = DEFAULT_MAX_PROJECT_RESULTS,
         onProgress: (scannedFiles: Int) -> Unit = {}
-    ): Result<List<ProjectSearchFileResult>> = withContext(Dispatchers.IO) {
-        if (query.isEmpty()) return@withContext Result.success(emptyList())
+    ): Result<List<ProjectSearchFileResult>> =
+        searchInProjectFilesWithStats(
+            storage = storage,
+            query = query,
+            matchCase = matchCase,
+            wholeWord = wholeWord,
+            isRegex = isRegex,
+            fileFilterGlobs = fileFilterGlobs,
+            includeIgnored = includeIgnored,
+            maxFileResults = maxFileResults,
+            onProgress = onProgress
+        ).map { it.files }
+
+    suspend fun searchInProjectFilesWithStats(
+        storage: ProjectStorageOperations,
+        query: String,
+        matchCase: Boolean = false,
+        wholeWord: Boolean = false,
+        isRegex: Boolean = false,
+        fileFilterGlobs: String = "",
+        includeIgnored: Boolean = false,
+        maxFileResults: Int = DEFAULT_MAX_PROJECT_RESULTS,
+        onProgress: (scannedFiles: Int) -> Unit = {}
+    ): Result<ProjectSearchOutcome> = withContext(Dispatchers.IO) {
+        if (query.isEmpty()) return@withContext Result.success(ProjectSearchOutcome())
         val compiled = compilePattern(query, matchCase, wholeWord, isRegex)
         if (compiled.isFailure) {
             return@withContext Result.failure(compiled.exceptionOrNull() ?: IllegalArgumentException("Invalid pattern"))
@@ -214,6 +242,7 @@ object ProjectSearchEngine {
         val stack = ArrayDeque<String>()
         stack.addLast("")
         var scanned = 0
+        var skippedIgnoredFolders = 0
 
         while (stack.isNotEmpty() &&
             results.size < maxFileResults &&
@@ -224,7 +253,10 @@ object ProjectSearchEngine {
             val children = storage.listFiles(dir, FileSortOrder.NAME_ASC).getOrNull().orEmpty()
             for (child in children) {
                 coroutineContext.ensureActive()
-                if (!includeIgnored && ProjectTreeEngine.isHiddenOrIgnored(child)) continue
+                if (!includeIgnored && ProjectTreeEngine.isHiddenOrIgnored(child)) {
+                    if (child.isDirectory) skippedIgnoredFolders++
+                    continue
+                }
                 if (child.isDirectory) {
                     stack.addLast(child.relativePath)
                     continue
@@ -259,7 +291,7 @@ object ProjectSearchEngine {
             }
         }
         onProgress(scanned)
-        Result.success(results)
+        Result.success(ProjectSearchOutcome(files = results, skippedIgnoredFolders = skippedIgnoredFolders))
     }
 
     suspend fun replaceInProjectFiles(
