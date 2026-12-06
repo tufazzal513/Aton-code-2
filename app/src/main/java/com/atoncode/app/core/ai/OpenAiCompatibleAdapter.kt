@@ -725,4 +725,3 @@ class OpenAiCompatibleAdapter(
 }
 
 class ProviderException(val error: ProviderError) : Exception(error.message)
-{­r‡^

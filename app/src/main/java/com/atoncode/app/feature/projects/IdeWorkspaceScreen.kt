@@ -1948,4 +1948,3 @@ private fun IdeTabletStructurePane(
         }
     }
 }
-{­r‡^

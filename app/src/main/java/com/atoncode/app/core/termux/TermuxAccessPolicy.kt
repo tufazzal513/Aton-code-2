@@ -1309,4 +1309,3 @@ object TermuxAccessPolicy {
         return normalizedAbsPath
     }
 }
-{­r‡^

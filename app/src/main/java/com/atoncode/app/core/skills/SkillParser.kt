@@ -104,4 +104,3 @@ object SkillParser {
             .filter { it.isNotBlank() }
     }
 }
-{­r‡^
