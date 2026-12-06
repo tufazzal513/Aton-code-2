@@ -85,6 +85,12 @@ object ProotCommandBuilder {
         "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     /**
+     * Default interactive shell inside the guest. Debian slim ships bash, so
+     * `-lc` gives login-shell PATH handling for `apt`/`pip` wrapper scripts.
+     */
+    const val DEFAULT_GUEST_SHELL = "/bin/bash"
+
+    /**
      * Builds an invocation that runs [command] non-interactively.
      *
      * @param extraBinds project folders, the CA bundle, etc.
@@ -95,7 +101,8 @@ object ProotCommandBuilder {
         command: String,
         binds: List<BindMount> = emptyList(),
         env: Map<String, String> = emptyMap(),
-        guestWorkingDir: String = "/root"
+        guestWorkingDir: String = "/root",
+        guestShell: String = DEFAULT_GUEST_SHELL
     ): ProotInvocation {
         val argv = mutableListOf<String>()
 
@@ -142,7 +149,7 @@ object ProotCommandBuilder {
         val guestEnv = linkedMapOf(
             "HOME" to "/root",
             "PATH" to GUEST_PATH,
-            "SHELL" to "/bin/bash",
+            "SHELL" to guestShell,
             "TERM" to "xterm-256color",
             "LANG" to "C.UTF-8",
             "LC_ALL" to "C.UTF-8",
@@ -158,7 +165,8 @@ object ProotCommandBuilder {
         return ProotInvocation(
             argv = argv,
             environment = processEnvironment(paths),
-            workingDir = paths.baseDir
+            workingDir = paths.baseDir,
+            guestShell = guestShell
         )
     }
 
