@@ -268,12 +268,13 @@ for rootfs_arch in $ROOTFS_ARCHES; do
   # Sanity-check the instruction set before packaging. A wrong-architecture
   # rootfs is not a build error — it builds fine and then fails on the phone
   # with "cannot execute binary file", so this must be fatal here instead.
-  # Debian bookworm and later merge /bin, /sbin and /lib into /usr via
-  # symlinks, so extracting `./bin` from a docker export yields nothing.
-  # Extract ./usr and ./etc only, which is where the real files live.
+  # `docker export` writes member names without a leading "./" (e.g. "usr/",
+  # not "./usr/"), so a `tar -xf ... ./usr` pattern matches nothing. Extract
+  # the whole archive instead — it is a few tens of MB and avoids depending on
+  # tar's pattern-matching rules at all.
   sample="$ASSET_DIR/_probe-$$"
   rm -rf "$sample"; mkdir -p "$sample"
-  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$sample" ./usr ./bin ./sbin 2>/dev/null || true
+  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$sample"
   probe=""
   for candidate in "$sample/usr/bin/dash" "$sample/bin/dash" "$sample/usr/bin/ls" "$sample/bin/ls"; do
     [ -f "$candidate" ] && { probe="$candidate"; break; }
