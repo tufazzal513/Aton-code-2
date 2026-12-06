@@ -81,7 +81,7 @@ class LinuxEnvironmentTests {
     fun `reports completion exactly once`() = runBlocking {
         val target = tempFolder.newFolder("rootfs-progress")
         val archive = gzipTar(
-            (1..8).map { "f$it" to Entry("f$it", content = "content-$it") }.toTypedArray()
+            *(1..8).map { "f$it" to Entry("f$it", content = "content-$it") }.toTypedArray()
         )
 
         val snapshots = mutableListOf<RootfsProgress>()
