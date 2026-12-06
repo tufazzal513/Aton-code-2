@@ -268,14 +268,21 @@ for rootfs_arch in $ROOTFS_ARCHES; do
   # Sanity-check the instruction set before packaging. A wrong-architecture
   # rootfs is not a build error — it builds fine and then fails on the phone
   # with "cannot execute binary file", so this must be fatal here instead.
+  # Debian bookworm and later merge /bin, /sbin and /lib into /usr via
+  # symlinks, so extracting `./bin` from a docker export yields nothing.
+  # Extract ./usr and ./etc only, which is where the real files live.
   sample="$ASSET_DIR/_probe-$$"
   rm -rf "$sample"; mkdir -p "$sample"
-  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$sample" ./bin ./usr/bin 2>/dev/null || true
+  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$sample" ./usr ./bin ./sbin 2>/dev/null || true
   probe=""
-  for candidate in "$sample/bin/dash" "$sample/usr/bin/dash" "$sample/bin/sh" "$sample/bin/ls"; do
+  for candidate in "$sample/usr/bin/dash" "$sample/bin/dash" "$sample/usr/bin/ls" "$sample/bin/ls"; do
     [ -f "$candidate" ] && { probe="$candidate"; break; }
   done
-  [ -n "$probe" ] || die "could not find a binary to verify inside the $rootfs_arch rootfs"
+  [ -n "$probe" ] || {
+    printf '  ! no dash/ls found; first entries of the rootfs:\n' >&2
+    tar -tf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" 2>/dev/null | head -n 30 | sed 's/^/    /' >&2 || true
+    die "could not find a binary to verify inside the $rootfs_arch rootfs"
+  }
   # ELF e_machine lives at byte offset 18 and is big-endian.
   machine="$(od -An -tx1 -j18 -N2 "$probe" | tr -d ' \n')"
   case "$rootfs_arch:$machine" in
