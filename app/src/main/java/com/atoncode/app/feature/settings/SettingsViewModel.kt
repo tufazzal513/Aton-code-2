@@ -41,6 +41,7 @@ import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
+import com.atoncode.app.domain.model.TerminalApprovalMode
 import com.atoncode.app.domain.model.ThemeMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,12 +86,16 @@ data class SettingsUiState(
     val isPollingGitHubDevice: Boolean = false,
     val gitHubAuthError: String? = null,
     val storageStatus: com.atoncode.app.data.repository.WorkspaceStorageStatus =
-        com.atoncode.app.data.repository.WorkspaceStorageStatus()
+        com.atoncode.app.data.repository.WorkspaceStorageStatus(),
+    /** Bundled Debian/PRoot environment. Null until the manager is reachable. */
+    val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentState =
+        com.atoncode.app.core.linux.LinuxEnvironmentState()
 )
 
 class SettingsViewModel(
     private val repository: AtonRepository,
-    private val preferencesRepository: UserPreferencesRepository
+    private val preferencesRepository: UserPreferencesRepository,
+    private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null
 ) : ViewModel() {
 
     private val asyncState = MutableStateFlow(Pair<Boolean, String?>(false, null))
@@ -100,7 +105,11 @@ class SettingsViewModel(
     private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
     private val termuxBundleState = MutableStateFlow(TermuxSettingsBundle())
     private val githubAuthBundleState = MutableStateFlow(GitHubSettingsBundle())
+    private val linuxDiagnostics = MutableStateFlow<String?>(null)
     private var gitHubDevicePollJob: Job? = null
+
+    /** Output of the last [runLinuxDiagnostics] call, shown on the settings card. */
+    val linuxDiagnosticsState: StateFlow<String?> = linuxDiagnostics
 
     init {
         viewModelScope.launch {
@@ -169,13 +178,21 @@ class SettingsViewModel(
         ExtraMetaBundle(projCfg, importProgress, termuxBundle, ghPair.first, ghPair.second, termuxRuntime)
     }
 
+    /** Bundled Linux environment state; a static value when unavailable. */
+    private val linuxStateFlow: kotlinx.coroutines.flow.Flow<com.atoncode.app.core.linux.LinuxEnvironmentState> =
+        linuxEnvironment?.state ?: kotlinx.coroutines.flow.flowOf(com.atoncode.app.core.linux.LinuxEnvironmentState())
+
     val uiState: StateFlow<SettingsUiState> = combine(
         configFlows,
         toolFlows,
         phase7RuntimeFlows,
-        extraMetaFlow,
+        // Nested so the outer combine stays at five sources, which is the
+        // largest overload kotlinx.coroutines provides with typed lambdas.
+        combine(extraMetaFlow, linuxStateFlow) { extra, linux -> extra to linux },
         repository.workspaceStorageStatus
-    ) { cfg, tools, p7, extra, storageStatus ->
+    ) { cfg, tools, p7, extraAndLinux, storageStatus ->
+        val extra = extraAndLinux.first
+        val linuxState = extraAndLinux.second
         val termux = extra.termux
         val termuxRuntime = extra.termuxRuntime
         val ghBundle = extra.gitHubBundle
@@ -212,7 +229,8 @@ class SettingsViewModel(
             gitHubDeviceCode = ghBundle.deviceCode,
             isPollingGitHubDevice = ghBundle.isPollingDevice,
             gitHubAuthError = ghBundle.authError,
-            storageStatus = storageStatus
+            storageStatus = storageStatus,
+            linuxEnvironment = linuxState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -917,6 +935,86 @@ class SettingsViewModel(
         }
     }
 
+    // --- Bundled Linux environment -----------------------------------------
+
+    /**
+     * Unpacks the Debian rootfs. Progress is published through
+     * [LinuxEnvironmentManager.state], so the UI needs no polling.
+     */
+    fun installLinuxEnvironment() {
+        val manager = linuxEnvironment ?: run {
+            asyncState.value = asyncState.value.copy(second = "Linux environment is unavailable in this build.")
+            return
+        }
+        viewModelScope.launch {
+            manager.refresh()
+            val result = manager.install()
+            if (result.isFailure) {
+                asyncState.value = asyncState.value.copy(
+                    second = "Linux setup failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
+                )
+            } else {
+                asyncState.value = asyncState.value.copy(second = "Linux environment installed")
+            }
+        }
+    }
+
+    fun resetLinuxEnvironment() {
+        val manager = linuxEnvironment ?: return
+        viewModelScope.launch {
+            val result = manager.reset()
+            asyncState.value = asyncState.value.copy(
+                second = if (result.isSuccess) "Linux filesystem removed" else "Could not remove the Linux filesystem"
+            )
+        }
+    }
+
+    fun refreshLinuxEnvironment() {
+        val manager = linuxEnvironment ?: return
+        viewModelScope.launch { manager.refresh() }
+    }
+
+    /** Runs the environment's self-check and shows the output on the card. */
+    fun runLinuxDiagnostics() {
+        val manager = linuxEnvironment ?: return
+        viewModelScope.launch {
+            val report = manager.diagnose()
+            linuxDiagnostics.value = report
+        }
+    }
+
+    fun clearLinuxDiagnostics() {
+        linuxDiagnostics.value = null
+    }
+
+    // --- Terminal behaviour -------------------------------------------------
+    // These six values were already read by TerminalEngineConfig and the
+    // terminal screen, but nothing could change them from the UI.
+
+    fun setTerminalApprovalMode(mode: TerminalApprovalMode) {
+        viewModelScope.launch { preferencesRepository.setTerminalApprovalMode(mode) }
+    }
+
+    fun setTerminalAutoScroll(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setTerminalAutoScroll(enabled) }
+    }
+
+    fun setTerminalFontSizeSp(sizeSp: Int) {
+        viewModelScope.launch { preferencesRepository.setTerminalFontSizeSp(sizeSp) }
+    }
+
+    fun setTerminalHistoryEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setTerminalHistoryEnabled(enabled) }
+    }
+
+    fun setTerminalOutputLineLimit(limit: Int) {
+        viewModelScope.launch { preferencesRepository.setTerminalOutputLineLimit(limit) }
+    }
+
+    fun setTerminalTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesRepository.setTerminalTimeoutSeconds(seconds) }
+    }
+
     fun saveCustomCommand(id: String?, name: String, desc: String, instructions: String, enabled: Boolean) {
         viewModelScope.launch {
             val cleanName = CommandTemplateParser.normalizeCommandName(name)
@@ -1104,11 +1202,13 @@ class SettingsViewModel(
 
     class Factory(
         private val repository: AtonRepository,
-        private val preferencesRepository: UserPreferencesRepository
+        private val preferencesRepository: UserPreferencesRepository,
+        private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(repository, preferencesRepository) as T
+            return SettingsViewModel(repository, preferencesRepository, linuxEnvironment) as T
         }
     }
 }
+{­r‡^

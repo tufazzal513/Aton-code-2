@@ -849,8 +849,8 @@ object TermuxAccessPolicy {
                 if (exe == "xargs") {
                     val invoked = args.dropWhile { it.startsWith("-") }
                     val subExe = invoked.firstOrNull()?.substringAfterLast('/')?.lowercase()
-                    if (subExe in mutatingFileCommands) {
-                        val targets = extractMutatingTargetArgs(subExe!!, invoked.drop(1))
+                    if (subExe != null && subExe in mutatingFileCommands) {
+                        val targets = extractMutatingTargetArgs(subExe, invoked.drop(1))
                         if (targets.any { classifyPath(it, currentDir, projectRoot) == PathScope.OUTSIDE_PROJECT }) {
                             return AccessLimitOutcome(
                                 allowed = false,
@@ -1309,3 +1309,4 @@ object TermuxAccessPolicy {
         return normalizedAbsPath
     }
 }
+{­r‡^

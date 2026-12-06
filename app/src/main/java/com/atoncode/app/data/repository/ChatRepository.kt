@@ -25,6 +25,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ContextStrategy
+import com.atoncode.app.domain.model.ReasoningEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -145,7 +146,8 @@ class ChatRepository(
         maxHistoryMessages: Int = 12,
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
         maxOutputTokens: Int = 1024,
-        temperature: Float? = 0.2f
+        temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO
     ): Flow<SessionStreamUpdate> = flow {
         val now = System.currentTimeMillis()
         val computedSummary = attachmentSummary ?: formatAttachmentSummary(attachments)
@@ -168,7 +170,8 @@ class ChatRepository(
             maxHistoryMessages = maxHistoryMessages,
             contextStrategy = contextStrategy,
             maxOutputTokens = maxOutputTokens,
-            temperature = temperature
+            temperature = temperature,
+            reasoningEffort = reasoningEffort
         ).collect { emit(it) }
     }
 
@@ -178,7 +181,8 @@ class ChatRepository(
         maxHistoryMessages: Int = 12,
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
         maxOutputTokens: Int = 1024,
-        temperature: Float? = 0.2f
+        temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO
     ): Flow<SessionStreamUpdate> = flow {
         val all = store.getMessagesForSession(sessionId)
         val lastUser = all.lastOrNull { it.role == "user" }
@@ -197,7 +201,8 @@ class ChatRepository(
             maxHistoryMessages = maxHistoryMessages,
             contextStrategy = contextStrategy,
             maxOutputTokens = maxOutputTokens,
-            temperature = temperature
+            temperature = temperature,
+            reasoningEffort = reasoningEffort
         ).collect { emit(it) }
     }
 
@@ -208,7 +213,8 @@ class ChatRepository(
         maxHistoryMessages: Int = 12,
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
         maxOutputTokens: Int = 1024,
-        temperature: Float? = 0.2f
+        temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO
     ): Flow<SessionStreamUpdate> = flow {
         val all = store.getMessagesForSession(sessionId)
         val failedMsg = all.firstOrNull { it.id == failedMessageId }
@@ -235,7 +241,8 @@ class ChatRepository(
             maxHistoryMessages = maxHistoryMessages,
             contextStrategy = contextStrategy,
             maxOutputTokens = maxOutputTokens,
-            temperature = temperature
+            temperature = temperature,
+            reasoningEffort = reasoningEffort
         ).collect { emit(it) }
     }
 
@@ -246,7 +253,8 @@ class ChatRepository(
         maxHistoryMessages: Int = 12,
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
         maxOutputTokens: Int = 1024,
-        temperature: Float? = 0.2f
+        temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO
     ): Flow<SessionStreamUpdate> = flow {
         val all = store.getMessagesForSession(sessionId)
         val targetMsg = all.firstOrNull { it.id == messageId }
@@ -278,6 +286,7 @@ class ChatRepository(
             contextStrategy = contextStrategy,
             maxOutputTokens = maxOutputTokens,
             temperature = temperature,
+            reasoningEffort = reasoningEffort,
             continueTargetMessage = targetMsg
         ).collect { emit(it) }
     }
@@ -293,7 +302,8 @@ class ChatRepository(
         sessionId: String,
         keepRecentCount: Int = 6,
         maxOutputTokens: Int = 1024,
-        temperature: Float? = 0.2f
+        temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO
     ): Result<MessageEntity> {
         val session = store.getSession(sessionId) ?: return Result.failure(IllegalStateException("Session not found."))
         val provider = store.getProvider(session.providerId)
@@ -347,7 +357,8 @@ class ChatRepository(
                 systemPrompt = AgentPromptBuilder.buildSummarySystemPrompt(responseLanguage),
                 stream = false,
                 temperature = effectiveTemperature,
-                maxTokens = effectiveMaxTokens
+                maxTokens = effectiveMaxTokens,
+                reasoningEffort = reasoningEffort
             )
         ).getOrElse { return Result.failure(it) }
 
@@ -383,6 +394,7 @@ class ChatRepository(
         contextStrategy: ContextStrategy,
         maxOutputTokens: Int,
         temperature: Float?,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
         continueTargetMessage: MessageEntity? = null
     ): Flow<SessionStreamUpdate> = flow {
         val session = store.getSession(sessionId) ?: return@flow
@@ -543,7 +555,8 @@ class ChatRepository(
             systemPrompt = systemPrompt,
             stream = provider.supportsStreaming,
             temperature = effectiveTemperature,
-            maxTokens = effectiveMaxTokens
+            maxTokens = effectiveMaxTokens,
+            reasoningEffort = reasoningEffort
         )
 
         val attemptedKeyIds = mutableSetOf<String>()

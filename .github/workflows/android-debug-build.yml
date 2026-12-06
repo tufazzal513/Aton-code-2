@@ -62,6 +62,14 @@ jobs:
             fi
           fi
 
+      # The bundled Linux environment ships PRoot binaries and a Debian rootfs.
+      # Both are fetched/staged here instead of being committed, so the repo
+      # stays small and every build gets a freshly verified runtime.
+      - name: Fetch in-app Linux runtime (PRoot + Debian rootfs)
+        run: |
+          chmod +x .github/workflows/fetch-linux-runtime.sh
+          .github/workflows/fetch-linux-runtime.sh "$GITHUB_WORKSPACE"
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 

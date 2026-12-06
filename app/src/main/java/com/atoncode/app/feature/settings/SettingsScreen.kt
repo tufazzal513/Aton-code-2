@@ -119,6 +119,7 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = uiState.preferences
+    val linuxDiagnostics by viewModel.linuxDiagnosticsState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val atonColors = LocalAtonColors.current
@@ -279,6 +280,13 @@ fun SettingsScreen(
     val showAutoApprove = matches("auto-approve", "permissions", "full project access", "risky")
     val showPermissionRules = matches("permission rules", "wildcard", "allow", "ask", "deny")
     val showTermux = matches("termux", "terminal", "shell", "external apps", "run commands")
+    val showLinux = matches(
+        "linux", "debian", "proot", "rootfs", "environment", "apt", "python", "node", "gcc"
+    )
+    val showTerminalBehaviour = matches(
+        "terminal", "approval mode", "timeout", "font size", "auto-scroll",
+        "auto scroll", "history", "output lines"
+    )
     val showMcp = matches(
         "mcp", "servers", "tools", "http",
         *uiState.mcpServers.map { it.name }.toTypedArray()
@@ -302,7 +310,8 @@ fun SettingsScreen(
     val showAbout = matches("about", "version", "privacy", "keystore", "open-source")
 
     val showAiHeader = showProviders || showAutoSwitch || showReasoning || showSkills
-    val showAgentHeader = showAutoApprove || showPermissionRules || showTermux || showMcp ||
+    val showAgentHeader = showAutoApprove || showPermissionRules || showTermux || showLinux ||
+        showTerminalBehaviour || showMcp ||
         showCustomCommands || showBackgroundWork || showCommandsExec
     val showWorkspaceHeader = showStorage || showEditorFiles || showGitHub || showConnection
     val showAppHeader = showAppearance || showAbout
@@ -1021,6 +1030,38 @@ fun SettingsScreen(
                         rules = mergedRules,
                         onDeleteRule = viewModel::deletePermissionRule,
                         onAddRuleClick = { showAddPermRuleDialog = true }
+                    )
+                }
+            }
+
+            if (showLinux) {
+                item(key = "linux_section") {
+                    LinuxEnvironmentSectionCard(
+                        state = uiState.linuxEnvironment,
+                        diagnostics = linuxDiagnostics,
+                        onInstall = viewModel::installLinuxEnvironment,
+                        onReset = viewModel::resetLinuxEnvironment,
+                        onDiagnose = viewModel::runLinuxDiagnostics,
+                        onClearDiagnostics = viewModel::clearLinuxDiagnostics
+                    )
+                }
+            }
+
+            if (showTerminalBehaviour) {
+                item(key = "terminal_behaviour_section") {
+                    TerminalBehaviourSectionCard(
+                        approvalMode = prefs.terminalApprovalMode,
+                        timeoutSeconds = prefs.terminalTimeoutSeconds,
+                        outputLineLimit = prefs.terminalOutputLineLimit,
+                        historyEnabled = prefs.terminalHistoryEnabled,
+                        autoScroll = prefs.terminalAutoScroll,
+                        fontSizeSp = prefs.terminalFontSizeSp,
+                        onApprovalModeChange = viewModel::setTerminalApprovalMode,
+                        onTimeoutChange = viewModel::setTerminalTimeoutSeconds,
+                        onLineLimitChange = viewModel::setTerminalOutputLineLimit,
+                        onHistoryEnabledChange = viewModel::setTerminalHistoryEnabled,
+                        onAutoScrollChange = viewModel::setTerminalAutoScroll,
+                        onFontSizeChange = viewModel::setTerminalFontSizeSp
                     )
                 }
             }

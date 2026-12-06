@@ -60,6 +60,23 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+  // --- In-app Linux environment -------------------------------------------
+  // The only location an app may execute from on Android 10+ is
+  // nativeLibraryDir, which is populated from jniLibs/. That extraction only
+  // happens when legacy packaging is on; with the modern default the libraries
+  // stay compressed inside the APK and execve() fails.
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
+  }
+  androidResources {
+    // The Debian rootfs is a ~30 MB gzip stream that must reach the app
+    // byte-for-byte. It is stored as .bin (not .gz) because AGP would
+    // auto-decompress a .gz asset, and it is added to noCompress so it is not
+    // re-compressed into the APK either.
+    noCompress += listOf("bin")
+  }
   buildFeatures {
     compose = true
     buildConfig = true
@@ -116,6 +133,10 @@ dependencies {
   implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Rootfs extraction happens in-process: Android answers raw fork() with
+  // ENOSYS for app processes, so shelling out to tar is not an option.
+  implementation(libs.commons.compress)
+  implementation(libs.xz)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

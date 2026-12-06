@@ -48,8 +48,9 @@ object SkillParser {
         headerBlock.lines().forEach { line ->
             val trimmed = line.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
-            if (trimmed.startsWith("- ") && currentListKey != null) {
-                listAccumulator.getOrPut(currentListKey!!) { mutableListOf() }
+            val listKey = currentListKey
+            if (trimmed.startsWith("- ") && listKey != null) {
+                listAccumulator.getOrPut(listKey) { mutableListOf() }
                     .add(trimmed.removePrefix("- ").trim().trim('"', '\''))
                 return@forEach
             }
@@ -103,3 +104,4 @@ object SkillParser {
             .filter { it.isNotBlank() }
     }
 }
+{­r‡^

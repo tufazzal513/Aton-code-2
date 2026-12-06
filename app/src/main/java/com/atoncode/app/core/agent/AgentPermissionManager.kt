@@ -173,7 +173,7 @@ class AgentPermissionManager(
         val category = kind.defaultCategory
         val combinedRules = projectRulesProvider(projectId) + rulesProvider()
 
-        // 1. Shell command execution rules & legacy Phase 5 command lock
+        // 1. Shell command execution rules
         if (kind == ToolOperationKind.COMMAND || category == PermissionCategory.EXECUTE_COMMANDS) {
             val shellCandidates = (listOfNotNull(commandText?.trim()?.takeIf { it.isNotEmpty() }) + targetPaths).distinct()
             val shellRule = findLastMatchingWildcardRule(combinedRules, "shell", shellCandidates, isPath = false)
@@ -214,7 +214,7 @@ class AgentPermissionManager(
                 return PermissionEvaluation(
                     outcome = PermissionCheckOutcome.DENY,
                     category = category,
-                    reason = "Command execution is disabled until Phase 6."
+                    reason = "No command text was provided to execute (${tool.name})."
                 )
             }
             if (agentMode == AgentMode.PLAN) {

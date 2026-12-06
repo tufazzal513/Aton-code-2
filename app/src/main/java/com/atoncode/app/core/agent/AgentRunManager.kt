@@ -21,6 +21,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -162,6 +163,7 @@ class AgentRunManager(
         contextStrategy: ContextStrategy = ContextStrategy.SLIDING_WINDOW,
         maxOutputTokens: Int = 1024,
         temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
         visibleUserMessage: String? = null,
         resolvedCommand: ResolvedCommandContext? = null,
         insertUserMessage: Boolean = true
@@ -195,6 +197,7 @@ class AgentRunManager(
                 contextStrategy = contextStrategy,
                 maxOutputTokens = maxOutputTokens,
                 temperature = temperature,
+                reasoningEffort = reasoningEffort,
                 resolvedCommand = resolvedCommand
             )
         }
@@ -241,6 +244,7 @@ class AgentRunManager(
         contextStrategy: ContextStrategy,
         maxOutputTokens: Int = 1024,
         temperature: Float? = 0.2f,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
         forcedMode: AgentMode? = null,
         resolvedCommand: ResolvedCommandContext? = null
     ) {
@@ -321,6 +325,7 @@ class AgentRunManager(
             maxHistoryMessages = maxHistoryMessages,
             maxOutputTokens = maxOutputTokens,
             temperature = temperature,
+            reasoningEffort = reasoningEffort,
             commandTimeoutSeconds = commandTimeoutSeconds,
             autoApproveCommands = autoApproveCommands,
             termuxToolsEnabled = termuxAgentEnabled,

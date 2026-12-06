@@ -8,7 +8,9 @@ import com.atoncode.app.core.background.AndroidBackgroundPlatformBridge
 import com.atoncode.app.core.background.BackgroundExecutionCoordinator
 import com.atoncode.app.core.database.AtonDatabase
 import com.atoncode.app.core.files.ProjectFileManager
+import com.atoncode.app.core.linux.LinuxEnvironmentManager
 import com.atoncode.app.core.security.SecureKeyStore
+import com.atoncode.app.core.terminal.ProotTerminalBackend
 import com.atoncode.app.core.terminal.TerminalEngineConfig
 import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.data.preferences.UserPreferencesRepository
@@ -27,6 +29,26 @@ class AppContainer(application: Application) {
     val preferencesRepository: UserPreferencesRepository = UserPreferencesRepository(application)
     val termuxBridge: TermuxBridge = TermuxBridge(application)
     private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The bundled Debian environment. PRoot's binaries live in
+     * `nativeLibraryDir` (the only place Android still allows exec from) and
+     * the rootfs lives in app-private storage.
+     */
+    val linuxEnvironment: LinuxEnvironmentManager = LinuxEnvironmentManager(
+        appFilesDir = application.filesDir,
+        nativeLibDir = java.io.File(application.applicationInfo.nativeLibraryDir),
+        assetOpener = { name ->
+            runCatching { application.assets.open(name) }.getOrNull()
+        },
+        caBundleText = {
+            runCatching {
+                application.assets.open("linux/ca-certificates.crt")
+                    .bufferedReader()
+                    .use { it.readText() }
+            }.getOrNull()
+        }
+    )
 
     init {
         containerScope.launch {
@@ -63,7 +85,8 @@ class AppContainer(application: Application) {
         },
         preferencesRepository = preferencesRepository,
         backgroundPlatformBridge = backgroundPlatformBridge,
-        termuxBridge = termuxBridge
+        termuxBridge = termuxBridge,
+        terminalBackend = ProotTerminalBackend(environmentManager = linuxEnvironment)
     )
     val backgroundExecutionCoordinator: BackgroundExecutionCoordinator?
         get() = repository.backgroundCoordinator
@@ -84,6 +107,9 @@ class AtonCodeApplication : Application() {
             container.repository.refreshWorkspaceStorageStatus()
             container.backgroundExecutionCoordinator?.reconcileInterruptedOnStartup()
             container.repository.mcpServerManager.refreshToolIndex()
+            // Recompute the Linux environment's stage and disk usage so the
+            // settings card is accurate without the user opening it first.
+            container.linuxEnvironment.refresh()
         }
     }
 }

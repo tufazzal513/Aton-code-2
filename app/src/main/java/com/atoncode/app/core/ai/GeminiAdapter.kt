@@ -312,13 +312,24 @@ class GeminiAdapter(
                 })
             })
         }
-        if (request.temperature != null || request.maxTokens != null) {
+        if (request.temperature != null || request.maxTokens != null || request.effectiveReasoningEffort != null) {
             put("generationConfig", buildJsonObject {
                 request.temperature?.let { put("temperature", it) }
                 request.maxTokens?.let { put("maxOutputTokens", it) }
+                // thinkingConfig is a Gemini 2.5+ feature; older models reject the whole config.
+                request.thinkingBudgetTokens?.takeIf { supportsThinking(request.modelId) }?.let { budget ->
+                    put("thinkingConfig", buildJsonObject {
+                        put("thinkingBudget", budget)
+                        put("includeThoughts", true)
+                    })
+                }
             })
         }
     }.toString()
+
+    /** `thinkingConfig` is only understood by Gemini 2.5 and newer. */
+    private fun supportsThinking(modelId: String): Boolean =
+        modelId.lowercase().let { it.contains("gemini-2.5") || it.contains("gemini-3") }
 
     fun parseGenerateResponse(providerId: String, modelId: String, bodyText: String): Result<ChatStreamEvent.Completed> = runCatching {
         val root = json.decodeFromString(JsonObject.serializer(), bodyText)
@@ -331,6 +342,9 @@ class GeminiAdapter(
 
         parts.forEachIndexed { idx, el ->
             val part = el as? JsonObject ?: return@forEachIndexed
+            val isThought = part["thought"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
+                ?: (part["thought"]?.toString() == "true")
+            if (isThought) return@forEachIndexed
             part["text"]?.jsonPrimitive?.contentOrNull?.let { sb.append(it) }
             (part["functionCall"] as? JsonObject)?.let { fc ->
                 calls.add(
@@ -364,3 +378,4 @@ class GeminiAdapter(
         )
     }
 }
+{­r‡^

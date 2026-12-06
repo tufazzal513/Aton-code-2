@@ -2,6 +2,7 @@ package com.atoncode.app.core.ai
 
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
+import com.atoncode.app.domain.model.ReasoningEffort
 import kotlinx.serialization.json.JsonObject
 
 enum class ProviderErrorType(val connectionStatus: ConnectionStatus, val userTitle: String) {
@@ -117,8 +118,29 @@ data class ChatCompletionRequest(
     val tools: List<ProviderToolDefinition> = emptyList(),
     val stream: Boolean = true,
     val temperature: Double? = null,
-    val maxTokens: Int? = null
-)
+    val maxTokens: Int? = null,
+    /**
+     * User-selected reasoning depth. `null` and [ReasoningEffort.AUTO] both mean
+     * "do not send any thinking/reasoning parameter", so non-reasoning models keep working.
+     */
+    val reasoningEffort: ReasoningEffort? = null
+) {
+    /** Effort to actually send on the wire; `AUTO` is omitted entirely. */
+    val effectiveReasoningEffort: ReasoningEffort?
+        get() = reasoningEffort?.takeIf { it != ReasoningEffort.AUTO }
+
+    /**
+     * Token budget hinted to providers that take an explicit thinking budget
+     * (Anthropic `thinking.budget_tokens`, Gemini `thinkingConfig.thinkingBudget`).
+     */
+    val thinkingBudgetTokens: Int?
+        get() = when (effectiveReasoningEffort) {
+            ReasoningEffort.LOW -> 1_024
+            ReasoningEffort.MEDIUM -> 4_096
+            ReasoningEffort.HIGH -> 16_384
+            else -> null
+        }
+}
 
 sealed interface ChatStreamEvent {
     data class TextDelta(val text: String) : ChatStreamEvent

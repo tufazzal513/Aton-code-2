@@ -13,6 +13,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.serialization.json.JsonObject
 
@@ -110,6 +111,7 @@ data class AgentExecutionContext(
     val maxHistoryMessages: Int = 12,
     val maxOutputTokens: Int = 1024,
     val temperature: Float? = 0.2f,
+    val reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
     val commandTimeoutSeconds: Int = 60,
     val toolTimeoutMs: Long = 30_000L,
     val autoApproveCommands: Boolean = false,

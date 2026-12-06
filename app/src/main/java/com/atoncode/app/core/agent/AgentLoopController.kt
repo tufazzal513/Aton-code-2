@@ -335,7 +335,8 @@ class AgentLoopController(
                         stream = activeProvider.supportsStreaming,
                         tools = activeProviderToolDefs,
                         temperature = effectiveTemperature,
-                        maxTokens = effectiveMaxTokens
+                        maxTokens = effectiveMaxTokens,
+                        reasoningEffort = context.reasoningEffort
                     )
 
                     val accumText = StringBuilder()
@@ -1027,3 +1028,4 @@ class AgentLoopController(
         }
     }
 }
+{­r‡^

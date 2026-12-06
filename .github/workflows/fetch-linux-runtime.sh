@@ -1,0 +1,294 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# Fetches the PRoot runtime binaries and a Debian rootfs for the in-app Linux
+# environment, then places them where Gradle will package them.
+#
+# Runs on the GitHub Actions runner (Ubuntu) — nothing has to be done on a PC
+# or on the phone. Invoked by .github/workflows/android-debug-build.yml.
+#
+# Why these binaries and not plain executables:
+#   Android 10+ forbids execve() of files in app-writable storage. The only
+#   location an app may execute from is nativeLibraryDir, which the platform
+#   populates from jniLibs/ and *only* for files named lib*.so. So every
+#   executable is staged as a fake shared library.
+#
+# Usage:  fetch-linux-runtime.sh <repo-root>
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+REPO_ROOT="${1:-.}"
+ABIS="${ABIS:-arm64-v8a x86_64}"
+DISTRO_IMAGE="${DISTRO_IMAGE:-debian:trixie-slim}"
+
+log() { printf '\n=== %s\n' "$*"; }
+die() { printf '\n!!! ERROR: %s\n' "$*" >&2; exit 1; }
+
+NATIVE_DIR="$REPO_ROOT/app/src/main/jniLibs"
+ASSET_DIR="$REPO_ROOT/app/src/main/assets/linux"
+mkdir -p "$ASSET_DIR"
+
+# ---------------------------------------------------------------------------
+# 1. Make sure the tools we need are present
+# ---------------------------------------------------------------------------
+log "Installing build helpers"
+if ! command -v patchelf >/dev/null 2>&1 || ! command -v ar >/dev/null 2>&1; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq patchelf binutils xz-utils zstd >/dev/null
+fi
+command -v patchelf >/dev/null || die "patchelf missing"
+command -v ar       >/dev/null || die "binutils (ar) missing"
+
+# ---------------------------------------------------------------------------
+# 2. Helper: pull one .deb for a package name out of the Termux apt repo
+# ---------------------------------------------------------------------------
+TERMUX_BASE="${TERMUX_BASE:-https://packages-cf.termux.dev/apt/termux-main}"
+
+# termux/Android arch name -> apt repo architecture
+repo_arch_for_abi() {
+  case "$1" in
+    arm64-v8a)   echo "aarch64" ;;
+    armeabi-v7a) echo "arm" ;;
+    x86_64)      echo "x86_64" ;;
+    x86)         echo "i686" ;;
+    *) die "unknown ABI $1" ;;
+  esac
+}
+
+fetch_deb() {  # <repo-arch> <package-name> <out-dir>
+  local arch="$1" pkg="$2" out="$3"
+  local index="$out/Packages.$arch"
+
+  if [ ! -s "$index" ]; then
+    local url ok=0
+    for ext in xz gz ""; do
+      local suffix=""; [ -n "$ext" ] && suffix=".$ext"
+      url="$TERMUX_BASE/dists/stable/main/binary-$arch/Packages$suffix"
+      if curl -fsSL --retry 3 --max-time 120 "$url" -o "$index.compressed" 2>/dev/null; then
+        case "$ext" in
+          xz) xz -dc "$index.compressed" > "$index" ;;
+          gz) gzip -dc "$index.compressed" > "$index" ;;
+          "") mv "$index.compressed" "$index" ;;
+        esac
+        rm -f "$index.compressed"
+        ok=1
+        break
+      fi
+    done
+    [ "$ok" = 1 ] || die "could not download the $arch package index"
+  fi
+
+  # Each stanza starts with "Package: <name>"; grab that stanza's Filename:.
+  local filename
+  filename="$(awk -v want="$pkg" '
+      /^Package: / { hit = ($2 == want) }
+      hit && /^Filename: / { print $2; exit }
+  ' "$index")"
+
+  if [ -z "$filename" ]; then
+    printf '  - %s: not present in repo (%s)\n' "$pkg" "$arch"
+    return 1
+  fi
+
+  local deb="$out/${pkg}_${arch}.deb"
+  curl -fsSL --retry 3 --max-time 300 "$TERMUX_BASE/$filename" -o "$deb" \
+    || die "failed downloading $pkg"
+  printf '  - %s: %s\n' "$pkg" "$(basename "$filename")"
+  printf '%s\n' "$deb"
+}
+
+# Extract a .deb (ar archive holding data.tar.{xz,zst,gz}) into a directory.
+extract_deb() {  # <deb> <out-dir>
+  local deb="$1" out="$2"
+  mkdir -p "$out"
+  ( cd "$out"
+    ar x "$deb"
+    local data
+    data="$(ls data.tar.* 2>/dev/null | head -n 1)"
+    [ -n "$data" ] || die "no data.tar.* inside $deb"
+    case "$data" in
+      *.xz)  tar -xJf "$data" ;;
+      *.gz)  tar -xzf "$data" ;;
+      *.zst) unzstd -c "$data" | tar -xf - ;;
+      *)     tar -xf "$data" ;;
+    esac
+    rm -f data.tar.* control.tar.* debian-binary
+  )
+}
+
+# ---------------------------------------------------------------------------
+# 3. Build jniLibs for every ABI
+# ---------------------------------------------------------------------------
+for abi in $ABIS; do
+  arch="$(repo_arch_for_abi "$abi")"
+  work="$(mktemp -d)"
+  dest="$NATIVE_DIR/$abi"
+
+  log "PRoot runtime for $abi ($arch)"
+  mkdir -p "$dest"
+
+  proot_deb="$(fetch_deb "$arch" proot "$work")" || die "proot package missing for $arch"
+  extract_deb "$proot_deb" "$work/proot"
+
+  # proot's own dependencies. Not fatal on their own — some are linked straight
+  # into proot — but we report what we found so a build failure is diagnosable.
+  for dep in libtalloc libandroid-shmem; do
+    if dep_deb="$(fetch_deb "$arch" "$dep" "$work")"; then
+      extract_deb "$dep_deb" "$work/$dep"
+      cp -a "$work/$dep/usr/lib/." "$work/proot/usr/lib/" 2>/dev/null || true
+    fi
+  done
+
+  PROOT_BIN="$work/proot/usr/bin/proot"
+  [ -f "$PROOT_BIN" ] || die "proot binary not found after extracting the .deb"
+
+  loader=""
+  for candidate in \
+      "$work/proot/usr/libexec/proot/loader" \
+      "$work/proot/usr/lib/proot/loader" \
+      "$work/proot/usr/libexec/proot/loader-android"; do
+    [ -f "$candidate" ] && { loader="$candidate"; break; }
+  done
+  [ -n "$loader" ] || die "proot loader stub not found (this is required, see PROOT_LOADER)"
+  printf '  - loader stub: %s\n' "${loader#$work/}"
+
+  loader32=""
+  for candidate in \
+      "$work/proot/usr/libexec/proot/loader32" \
+      "$work/proot/usr/lib/proot/loader32"; do
+    [ -f "$candidate" ] && { loader32="$candidate"; break; }
+  done
+
+  # --- stage the executables under the lib*.so names Android will extract ----
+  cp -fL "$PROOT_BIN" "$dest/libproot.so"
+  cp -fL "$loader"    "$dest/libproot-loader.so"
+  [ -n "$loader32" ] && cp -fL "$loader32" "$dest/libproot-loader32.so"
+  chmod 0755 "$dest"/libproot*.so
+
+  # --- shared library dependencies -----------------------------------------
+  # Android only extracts files matching lib*.so, so libtalloc.so.2 would be
+  # silently dropped. Stage it as libtalloc.so and rewrite proot's DT_NEEDED
+  # entry so it actually resolves. The replacement string is shorter, so no
+  # ELF section offset moves.
+  talloc_src=""
+  for candidate in \
+      "$work/proot/usr/lib/libtalloc.so.2" \
+      "$work/proot/usr/lib/libtalloc.so"; do
+    [ -f "$candidate" ] && { talloc_src="$candidate"; break; }
+  done
+  if [ -n "$talloc_src" ]; then
+    cp -fL "$talloc_src" "$dest/libtalloc.so"
+    chmod 0755 "$dest/libtalloc.so"
+    if patchelf --print-needed "$dest/libproot.so" | grep -q '^libtalloc\.so\.2$'; then
+      patchelf --replace-needed libtalloc.so.2 libtalloc.so "$dest/libproot.so"
+      printf '  - patched DT_NEEDED: libtalloc.so.2 -> libtalloc.so\n'
+    fi
+  else
+    printf '  ! libtalloc not found — proot may fail to start\n'
+  fi
+
+  for lib in libandroid-shmem libtalloc; do
+    if [ -f "$work/proot/usr/lib/$lib.so" ] && [ ! -f "$dest/$lib.so" ]; then
+      cp -fL "$work/proot/usr/lib/$lib.so" "$dest/$lib.so"
+      chmod 0755 "$dest/$lib.so"
+    fi
+  done
+
+  log "DT_NEEDED of libproot.so ($abi)"
+  patchelf --print-needed "$dest/libproot.so" || true
+
+  rm -rf "$work"
+done
+
+# ---------------------------------------------------------------------------
+# 4. Debian rootfs, exported from a Docker image
+# ---------------------------------------------------------------------------
+# Two things matter here and both are easy to get wrong:
+#
+#  - The rootfs is architecture-specific. `docker pull` on the runner would
+#    default to linux/amd64 and produce a filesystem full of x86_64 binaries
+#    that cannot run on a phone, so the platform is requested explicitly.
+#  - Only the *filesystem* is needed, never execution, so no qemu/binfmt is
+#    involved: `docker export` just reads the image layers.
+#
+# The Mozilla CA bundle is dropped into the image at the standard OpenSSL path
+# because `debian:trixie-slim` ships no certificates, and without them the very
+# first `apt-get update` fails with "Certificate verification failed" — a dead
+# end, since installing `ca-certificates` is what needed TLS in the first place.
+log "Debian rootfs from $DISTRO_IMAGE"
+
+CA_URL="${CA_URL:-https://curl.se/ca/cacert.pem}"
+mkdir -p "$ASSET_DIR"
+if [ -s "$ASSET_DIR/ca-certificates.crt" ]; then
+  printf '  - CA bundle already present\n'
+else
+  curl -fsSL --retry 3 --max-time 120 "$CA_URL" -o "$ASSET_DIR/ca-certificates.crt" \
+    || die "could not download the CA bundle"
+  printf '  - CA bundle: %s\n' "$(wc -l < "$ASSET_DIR/ca-certificates.crt") lines"
+fi
+
+# arch (package format) -> docker platform
+docker_platform_for_arch() {
+  case "$1" in
+    arm64) echo "linux/arm64" ;;
+    arm)   echo "linux/arm/v7" ;;
+    amd64) echo "linux/amd64" ;;
+    386)   echo "linux/386" ;;
+    *) die "unknown rootfs arch $1" ;;
+  esac
+}
+
+# Only arm64 is produced by default: it covers essentially every phone, and a
+# second rootfs would roughly double the APK. Set ROOTFS_ARCHES="arm64 amd64"
+# to also ship an emulator-compatible one.
+ROOTFS_ARCHES="${ROOTFS_ARCHES:-arm64}"
+
+for rootfs_arch in $ROOTFS_ARCHES; do
+  platform="$(docker_platform_for_arch "$rootfs_arch")"
+  out="$ASSET_DIR/debian-rootfs-$rootfs_arch.tar.gz.bin"
+
+  if [ -s "$out" ]; then
+    printf '  - %s already present (%s), skipping\n' "$(basename "$out")" "$(du -h "$out" | cut -f1)"
+    continue
+  fi
+
+  printf '  - pulling %s (%s)\n' "$DISTRO_IMAGE" "$platform"
+  docker pull --quiet --platform "$platform" "$DISTRO_IMAGE" >/dev/null
+  cid="$(docker create --platform "$platform" "$DISTRO_IMAGE")"
+  docker export "$cid" -o "$ASSET_DIR/_rootfs-$rootfs_arch.tar"
+  docker rm -f "$cid" >/dev/null 2>&1 || true
+
+  # Verify we really got the expected instruction set before packaging it.
+  sample="$ASSET_DIR/_probe-$$"
+  rm -rf "$sample"; mkdir -p "$sample"
+  ( cd "$sample" && tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" ./bin/sh ./bin/ls 2>/dev/null || true )
+  if [ -f "$sample/bin/sh" ]; then
+    magic="$(od -An -tx1 -N20 "$sample/bin/sh" | tr -d ' \n')"
+    case "$rootfs_arch:$magic" in
+      arm64:*b7*|arm64:*b6*) ;;
+      amd64:*3e*) ;;
+      *) printf '  ! unexpected binary, continuing anyway (magic %s)\n' "$magic" ;;
+    esac
+  fi
+  rm -rf "$sample"
+
+  mkdir -p "$ASSET_DIR/_ca"
+  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$ASSET_DIR/_ca" ./etc ./usr ./var 2>/dev/null || true
+  mkdir -p "$ASSET_DIR/_ca/etc/ssl/certs"
+  cp -f "$ASSET_DIR/ca-certificates.crt" "$ASSET_DIR/_ca/etc/ssl/certs/ca-certificates.crt"
+  ( cd "$ASSET_DIR/_ca" && tar -cf "$ASSET_DIR/_rootfs-patched.tar" . )
+  rm -rf "$ASSET_DIR/_ca"
+
+  # Stored as .bin on purpose: AGP auto-decompresses assets ending in .gz,
+  # which would hand the extractor a plain tar and break the contract.
+  gzip -9 -c "$ASSET_DIR/_rootfs-patched.tar" > "$out"
+  rm -f "$ASSET_DIR/_rootfs-$rootfs_arch.tar" "$ASSET_DIR/_rootfs-patched.tar"
+  printf '  - wrote %s (%s)\n' "$(basename "$out")" "$(du -h "$out" | cut -f1)"
+done
+
+# ---------------------------------------------------------------------------
+# 5. Summary
+# ---------------------------------------------------------------------------
+log "Staged runtime"
+find "$NATIVE_DIR" -type f -name '*.so' -printf '  %p  (%s bytes)\n' 2>/dev/null \
+  || ls -lR "$NATIVE_DIR"
+ls -lh "$ASSET_DIR"

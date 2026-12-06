@@ -311,18 +311,48 @@ class AnthropicAdapter(
         }
     }
 
+    /**
+     * Extended thinking (`thinking` request field) is only supported on Claude 3.7+ / Claude 4+ models.
+     * Sending it to older models (e.g. `claude-3-5-sonnet`) makes the API return HTTP 400.
+     */
+    private fun supportsExtendedThinking(modelId: String): Boolean {
+        val id = modelId.lowercase()
+        return id.contains("claude-3-7") ||
+            id.contains("claude-sonnet-4") ||
+            id.contains("claude-opus-4") ||
+            id.contains("claude-haiku-4") ||
+            id.contains("claude-4") ||
+            id.contains("claude-sonnet-4-5") ||
+            id.contains("claude-opus-4-5") ||
+            id.contains("claude-haiku-4-5")
+    }
+
     private fun buildMessagesBody(
         provider: ProviderEntity,
         request: ChatCompletionRequest,
         stream: Boolean
     ): String = buildJsonObject {
         put("model", request.modelId)
-        put("max_tokens", request.maxTokens ?: 4096)
+        // Extended thinking is only accepted by newer Claude models; older ones reject the field.
+        val thinkingBudget = request.thinkingBudgetTokens.takeIf { supportsExtendedThinking(request.modelId) }
+        // Anthropic rejects thinking requests whose max_tokens <= budget_tokens, so keep headroom.
+        val requestedMax = request.maxTokens ?: 4096
+        put(
+            "max_tokens",
+            if (thinkingBudget != null) maxOf(requestedMax, thinkingBudget + 1024) else requestedMax
+        )
         put("stream", stream)
         if (!request.systemPrompt.isNullOrBlank()) {
             put("system", request.systemPrompt)
         }
-        request.temperature?.let { put("temperature", it) }
+        if (thinkingBudget != null) {
+            // Extended thinking requires temperature to stay unset (or 1.0).
+            put("thinking", buildJsonObject {
+                put("type", "enabled")
+                put("budget_tokens", thinkingBudget)
+            })
+        }
+        if (thinkingBudget == null) request.temperature?.let { put("temperature", it) }
         put("messages", buildJsonArray {
             request.messages.filter { it.role != "system" }.forEach { msg ->
                 when {
@@ -444,3 +474,4 @@ class AnthropicAdapter(
         )
     }
 }
+{­r‡^

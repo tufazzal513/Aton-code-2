@@ -376,6 +376,10 @@ class OpenAiCompatibleAdapter(
             }
             request.temperature?.let { put("temperature", it) }
             request.maxTokens?.let { put("max_tokens", it) }
+            // OpenAI reasoning models expect a lowercase effort string; plain models reject it.
+            request.effectiveReasoningEffort?.let { effort ->
+                put("reasoning_effort", effort.name.lowercase())
+            }
             put("messages", buildJsonArray {
                 if (!request.systemPrompt.isNullOrBlank()) {
                     add(buildJsonObject {
@@ -454,6 +458,9 @@ class OpenAiCompatibleAdapter(
                 put("instructions", request.systemPrompt)
             }
             request.maxTokens?.let { put("max_output_tokens", it) }
+            request.effectiveReasoningEffort?.let { effort ->
+                put("reasoning", buildJsonObject { put("effort", effort.name.lowercase()) })
+            }
             put("input", buildJsonArray {
                 request.messages.forEach { msg ->
                     when {
@@ -718,3 +725,4 @@ class OpenAiCompatibleAdapter(
 }
 
 class ProviderException(val error: ProviderError) : Exception(error.message)
+{­r‡^

@@ -1435,10 +1435,11 @@ fun IdeWorkspaceScreen(
         )
     }
 
-    if (uiState.batchProgressTitle != null && uiState.batchProgress != null) {
+    val batchProgress = uiState.batchProgress
+    if (uiState.batchProgressTitle != null && batchProgress != null) {
         BatchFileOpProgressDialog(
             title = uiState.batchProgressTitle.orEmpty(),
-            progress = uiState.batchProgress!!,
+            progress = batchProgress,
             onCancel = viewModel::cancelBatchOperation
         )
     }
@@ -1947,3 +1948,4 @@ private fun IdeTabletStructurePane(
         }
     }
 }
+{­r‡^

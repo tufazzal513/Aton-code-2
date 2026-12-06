@@ -12,3 +12,8 @@ local.properties
 captures/
 debug.keystore
 debug.keystore.base64
+
+# In-app Linux runtime: fetched by .github/workflows/fetch-linux-runtime.sh
+# at build time, never committed (PRoot binaries + ~30 MB Debian rootfs).
+app/src/main/jniLibs/
+app/src/main/assets/linux/

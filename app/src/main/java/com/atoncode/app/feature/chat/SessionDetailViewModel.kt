@@ -36,6 +36,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
+import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -651,6 +652,7 @@ class SessionDetailViewModel(
                         contextStrategy = prefs.contextStrategy,
                         maxOutputTokens = prefs.maxOutputTokens,
                         temperature = prefs.temperature,
+                        reasoningEffort = prefs.reasoningEffort,
                         visibleUserMessage = dispatch.context.rawUserMessage,
                         resolvedCommand = dispatch.context
                     )
@@ -674,7 +676,8 @@ class SessionDetailViewModel(
                         maxHistoryMessages = prefs.contextCompactionLimit,
                         contextStrategy = prefs.contextStrategy,
                         maxOutputTokens = prefs.maxOutputTokens,
-                        temperature = prefs.temperature
+                        temperature = prefs.temperature,
+                        reasoningEffort = prefs.reasoningEffort
                     )
                 }
             }
@@ -713,6 +716,7 @@ class SessionDetailViewModel(
                         contextStrategy = prefs.contextStrategy,
                         maxOutputTokens = prefs.maxOutputTokens,
                         temperature = prefs.temperature,
+                        reasoningEffort = prefs.reasoningEffort,
                         insertUserMessage = false
                     )
                 },
@@ -766,7 +770,8 @@ class SessionDetailViewModel(
                 maxHistoryMessages = prefs.contextLimit,
                 contextStrategy = prefs.contextStrategy,
                 maxOutputTokens = prefs.maxOutputTokens,
-                temperature = prefs.temperature
+                temperature = prefs.temperature,
+                reasoningEffort = prefs.reasoningEffort
             )
         }
     }
@@ -789,7 +794,8 @@ class SessionDetailViewModel(
                     maxHistoryMessages = prefs.contextLimit,
                     contextStrategy = prefs.contextStrategy,
                     maxOutputTokens = prefs.maxOutputTokens,
-                    temperature = prefs.temperature
+                    temperature = prefs.temperature,
+                    reasoningEffort = prefs.reasoningEffort
                 )
             }
             return
@@ -812,6 +818,7 @@ class SessionDetailViewModel(
                 contextStrategy = prefs.contextStrategy,
                 maxOutputTokens = prefs.maxOutputTokens,
                 temperature = prefs.temperature,
+                reasoningEffort = prefs.reasoningEffort,
                 insertUserMessage = false
             )
         }
@@ -829,7 +836,8 @@ class SessionDetailViewModel(
                 maxHistoryMessages = prefs.contextLimit,
                 contextStrategy = prefs.contextStrategy,
                 maxOutputTokens = prefs.maxOutputTokens,
-                temperature = prefs.temperature
+                temperature = prefs.temperature,
+                reasoningEffort = prefs.reasoningEffort
             )
         }
     }
@@ -883,7 +891,8 @@ class SessionDetailViewModel(
         val contextLimit: Int,
         val contextStrategy: ContextStrategy,
         val maxOutputTokens: Int,
-        val temperature: Float
+        val temperature: Float,
+        val reasoningEffort: ReasoningEffort
     )
 
     private fun launchStream(
@@ -914,7 +923,8 @@ class SessionDetailViewModel(
                         contextLimit = prefs.contextCompactionLimit,
                         contextStrategy = prefs.contextStrategy,
                         maxOutputTokens = prefs.maxOutputTokens,
-                        temperature = prefs.temperature
+                        temperature = prefs.temperature,
+                        reasoningEffort = prefs.reasoningEffort
                     )
                 ).collect { update ->
                     when (update) {
@@ -1237,7 +1247,8 @@ class SessionDetailViewModel(
             repository.summarizeOlderContext(
                 sessionId = sessionId,
                 maxOutputTokens = prefs.maxOutputTokens,
-                temperature = prefs.temperature
+                temperature = prefs.temperature,
+                reasoningEffort = prefs.reasoningEffort
             ).fold(
                 onSuccess = {
                     runtimeState.value = runtimeState.value.copy(

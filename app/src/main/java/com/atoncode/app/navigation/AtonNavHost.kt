@@ -363,7 +363,11 @@ fun AtonNavHost(
 
                     composable<SettingsRoute> {
                         val vm: SettingsViewModel = viewModel(
-                            factory = SettingsViewModel.Factory(container.repository, container.preferencesRepository)
+                            factory = SettingsViewModel.Factory(
+                                container.repository,
+                                container.preferencesRepository,
+                                container.linuxEnvironment
+                            )
                         )
                         SettingsScreen(
                             viewModel = vm,
