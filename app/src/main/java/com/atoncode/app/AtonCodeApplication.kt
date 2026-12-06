@@ -37,7 +37,7 @@ class AppContainer(application: Application) {
      */
     val linuxEnvironment: LinuxEnvironmentManager = LinuxEnvironmentManager(
         appFilesDir = application.filesDir,
-        nativeLibDir = java.io.File(application.applicationInfo.nativeLibraryDir),
+        nativeLibDir = resolveNativeLibDir(application),
         assetOpener = { name ->
             runCatching { application.assets.open(name) }.getOrNull()
         },
@@ -49,6 +49,21 @@ class AppContainer(application: Application) {
             }.getOrNull()
         }
     )
+
+    /**
+     * `applicationInfo.nativeLibraryDir` is documented as nullable and is in
+     * fact null under Robolectric, so wrapping it straight in `File(...)` threw
+     * a NullPointerException at `File.java:278` from `Application.onCreate`.
+     * That crashed the whole application class and failed every Robolectric
+     * test with an unrelated-looking error. Fall back to a non-existent
+     * directory: `runtimeIsUsable()` then correctly reports the PRoot runtime
+     * as missing instead of crashing.
+     */
+    private fun resolveNativeLibDir(app: Application): java.io.File {
+        val declared = runCatching { app.applicationInfo?.nativeLibraryDir }.getOrNull()
+        if (!declared.isNullOrBlank()) return java.io.File(declared)
+        return java.io.File(app.filesDir, "no-native-libs")
+    }
 
     init {
         containerScope.launch {

@@ -62,6 +62,26 @@ class LinuxEnvironmentTests {
     }
 
     @Test
+    fun `keeps directories traversable even when the archive says 0644`() = runBlocking {
+        // Real tar archives (docker export, dpkg) often carry 0644 on directory
+        // entries. Turning the execute bit off on a directory makes it
+        // untraversable, so every file written inside it afterwards fails.
+        val target = tempFolder.newFolder("rootfs-dir-modes")
+        val result = RootfsExtractor.extract(
+            gzipTar(
+                "var" to Entry("var", isDir = true, mode = 0b110_100_100),
+                "var/lib" to Entry("var/lib", isDir = true, mode = 0b110_100_100),
+                "var/lib/state" to Entry("var/lib/state", content = "hi\n", mode = 0b110_100_100)
+            ).inputStream(),
+            target
+        )
+
+        assertTrue("extraction failed: ${result.exceptionOrNull()?.message}", result.isSuccess)
+        assertTrue("directory with mode 0644 must stay traversable", File(target, "var/lib").canExecute())
+        assertEquals("nested file must be written", "hi\n", File(target, "var/lib/state").readText())
+    }
+
+    @Test
     fun `refuses entries that escape the target directory`() = runBlocking {
         val root = tempFolder.newFolder("sandbox")
         val target = File(root, "rootfs")

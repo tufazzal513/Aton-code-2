@@ -74,7 +74,7 @@ object RootfsExtractor {
                                         IllegalStateException("Cannot create directory $target")
                                     )
                                 }
-                                applyMode(target, entry.mode)
+                                applyMode(target, entry.mode, isDirectory = true)
                             }
                             entry.isSymbolicLink -> {
                                 // Symlinks are recreated by name; the link itself is
@@ -175,9 +175,16 @@ object RootfsExtractor {
      * Applies the archive's permission bits. Only `setExecutable` is used:
      * `setReadable`/`setWritable` throw "Bad access mode" on Android, and every
      * extracted file already belongs to the app's UID anyway.
+     *
+     * Directories are special-cased. A directory needs at least one execute bit
+     * or it cannot be traversed at all, so `setExecutable(false)` on a directory
+     * makes everything inside it unreachable — including the files this same
+     * extraction creates next, which then fail with EACCES. Tar archives
+     * routinely carry `0644` for directories, so honouring the mode verbatim
+     * breaks the install.
      */
-    private fun applyMode(file: File, mode: Int) {
-        val executable = (mode and 0b001_001_001) != 0
+    private fun applyMode(file: File, mode: Int, isDirectory: Boolean = false) {
+        val executable = isDirectory || (mode and 0b001_001_001) != 0
         runCatching { file.setExecutable(executable, false) }
     }
 
