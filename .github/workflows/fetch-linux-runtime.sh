@@ -54,6 +54,9 @@ repo_arch_for_abi() {
   esac
 }
 
+# Prints ONLY the path of the downloaded .deb on stdout, because callers do
+# `deb="$(fetch_deb ...)"`. Every human-readable message therefore goes to
+# stderr — mixing them in silently corrupts the captured path.
 fetch_deb() {  # <repo-arch> <package-name> <out-dir>
   local arch="$1" pkg="$2" out="$3"
   local index="$out/Packages.$arch"
@@ -85,14 +88,14 @@ fetch_deb() {  # <repo-arch> <package-name> <out-dir>
   ' "$index")"
 
   if [ -z "$filename" ]; then
-    printf '  - %s: not present in repo (%s)\n' "$pkg" "$arch"
+    printf '  - %s: not present in repo (%s)\n' "$pkg" "$arch" >&2
     return 1
   fi
 
   local deb="$out/${pkg}_${arch}.deb"
   curl -fsSL --retry 3 --max-time 300 "$TERMUX_BASE/$filename" -o "$deb" \
     || die "failed downloading $pkg"
-  printf '  - %s: %s\n' "$pkg" "$(basename "$filename")"
+  printf '  - %s: %s\n' "$pkg" "$(basename "$filename")" >&2
   printf '%s\n' "$deb"
 }
 
@@ -100,10 +103,16 @@ fetch_deb() {  # <repo-arch> <package-name> <out-dir>
 extract_deb() {  # <deb> <out-dir>
   local deb="$1" out="$2"
   mkdir -p "$out"
-  ( cd "$out"
+  (
+    cd "$out" || return 1
     ar x "$deb"
-    local data
-    data="$(ls data.tar.* 2>/dev/null | head -n 1)"
+    # `ls data.tar.*` must not be fatal when it matches nothing: the script
+    # runs under `set -e` and a failing command substitution would exit here
+    # with a confusing message instead of the real error below.
+    local data=""
+    for candidate in data.tar.xz data.tar.zst data.tar.gz data.tar; do
+      [ -f "$candidate" ] && { data="$candidate"; break; }
+    done
     [ -n "$data" ] || die "no data.tar.* inside $deb"
     case "$data" in
       *.xz)  tar -xJf "$data" ;;
@@ -257,24 +266,37 @@ for rootfs_arch in $ROOTFS_ARCHES; do
   docker export "$cid" -o "$ASSET_DIR/_rootfs-$rootfs_arch.tar"
   docker rm -f "$cid" >/dev/null 2>&1 || true
 
-  # Verify we really got the expected instruction set before packaging it.
+  # Sanity-check the instruction set before packaging. A wrong-architecture
+  # rootfs is not a build error — it builds fine and then fails on the phone
+  # with "cannot execute binary file", so this must be fatal here instead.
   sample="$ASSET_DIR/_probe-$$"
   rm -rf "$sample"; mkdir -p "$sample"
-  ( cd "$sample" && tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" ./bin/sh ./bin/ls 2>/dev/null || true )
-  if [ -f "$sample/bin/sh" ]; then
-    magic="$(od -An -tx1 -N20 "$sample/bin/sh" | tr -d ' \n')"
-    case "$rootfs_arch:$magic" in
-      arm64:*b7*|arm64:*b6*) ;;
-      amd64:*3e*) ;;
-      *) printf '  ! unexpected binary, continuing anyway (magic %s)\n' "$magic" ;;
-    esac
-  fi
+  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$sample" ./bin ./usr/bin 2>/dev/null || true
+  probe=""
+  for candidate in "$sample/bin/dash" "$sample/usr/bin/dash" "$sample/bin/sh" "$sample/bin/ls"; do
+    [ -f "$candidate" ] && { probe="$candidate"; break; }
+  done
+  [ -n "$probe" ] || die "could not find a binary to verify inside the $rootfs_arch rootfs"
+  # ELF e_machine lives at byte offset 18 and is big-endian.
+  machine="$(od -An -tx1 -j18 -N2 "$probe" | tr -d ' \n')"
+  case "$rootfs_arch:$machine" in
+    arm64:b700) ;;                              # EM_AARCH64
+    amd64:3e00) ;;                              # EM_X86_64
+    *) die "rootfs architecture mismatch: expected $rootfs_arch, got e_machine=$machine" ;;
+  esac
+  printf '  - verified e_machine=%s (%s)\n' "$machine" "$rootfs_arch"
   rm -rf "$sample"
 
+  # Unpack the WHOLE filesystem, add the CA bundle, and repack. An earlier
+  # version extracted only ./etc ./usr ./var and repacked just those, which
+  # silently produced a rootfs with no /bin or /lib at all.
+  rm -rf "$ASSET_DIR/_ca"
   mkdir -p "$ASSET_DIR/_ca"
-  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$ASSET_DIR/_ca" ./etc ./usr ./var 2>/dev/null || true
+  tar -xf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" -C "$ASSET_DIR/_ca"
   mkdir -p "$ASSET_DIR/_ca/etc/ssl/certs"
   cp -f "$ASSET_DIR/ca-certificates.crt" "$ASSET_DIR/_ca/etc/ssl/certs/ca-certificates.crt"
+  # Some tools read /etc/ssl/cert.pem instead of the hashed directory.
+  ln -sf /etc/ssl/certs/ca-certificates.crt "$ASSET_DIR/_ca/etc/ssl/cert.pem"
   ( cd "$ASSET_DIR/_ca" && tar -cf "$ASSET_DIR/_rootfs-patched.tar" . )
   rm -rf "$ASSET_DIR/_ca"
 
