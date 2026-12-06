@@ -138,34 +138,31 @@ for abi in $ABIS; do
   proot_deb="$(fetch_deb "$arch" proot "$work")" || die "proot package missing for $arch"
   extract_deb "$proot_deb" "$work/proot"
 
-  # proot's own dependencies. Not fatal on their own — some are linked straight
-  # into proot — but we report what we found so a build failure is diagnosable.
-  for dep in libtalloc libandroid-shmem; do
-    if dep_deb="$(fetch_deb "$arch" "$dep" "$work")"; then
-      extract_deb "$dep_deb" "$work/$dep"
-      cp -a "$work/$dep/usr/lib/." "$work/proot/usr/lib/" 2>/dev/null || true
-    fi
-  done
+  # Termux packages are built with their own prefix baked in, so the payload
+  # usually lands under data/data/com.termux/files/usr/... rather than usr/.
+  # The layout is not a stable contract, so locate the files instead of
+  # assuming any single path.
+  find_in() {  # <search-root> <file-name>
+    find "$1" -type f -name "$2" 2>/dev/null | head -n 1
+  }
 
-  PROOT_BIN="$work/proot/usr/bin/proot"
-  [ -f "$PROOT_BIN" ] || die "proot binary not found after extracting the .deb"
+  PROOT_BIN="$(find_in "$work/proot" proot)"
+  [ -n "$PROOT_BIN" ] || {
+    printf '  ! no file named proot in the package; tree:\n' >&2
+    find "$work/proot" -maxdepth 6 -type f 2>/dev/null | sed 's/^/    /' >&2 || true
+    die "proot binary not found after extracting the .deb"
+  }
+  printf '  - proot: %s\n' "${PROOT_BIN#$work/}"
 
-  loader=""
-  for candidate in \
-      "$work/proot/usr/libexec/proot/loader" \
-      "$work/proot/usr/lib/proot/loader" \
-      "$work/proot/usr/libexec/proot/loader-android"; do
-    [ -f "$candidate" ] && { loader="$candidate"; break; }
-  done
-  [ -n "$loader" ] || die "proot loader stub not found (this is required, see PROOT_LOADER)"
+  loader="$(find_in "$work/proot" loader)"
+  [ -n "$loader" ] || {
+    printf '  ! no file named loader in the package; tree:\n' >&2
+    find "$work/proot" -maxdepth 6 -type f 2>/dev/null | sed 's/^/    /' >&2 || true
+    die "proot loader stub not found (this is required, see PROOT_LOADER)"
+  }
   printf '  - loader stub: %s\n' "${loader#$work/}"
 
-  loader32=""
-  for candidate in \
-      "$work/proot/usr/libexec/proot/loader32" \
-      "$work/proot/usr/lib/proot/loader32"; do
-    [ -f "$candidate" ] && { loader32="$candidate"; break; }
-  done
+  loader32="$(find_in "$work/proot" loader32)"
 
   # --- stage the executables under the lib*.so names Android will extract ----
   cp -fL "$PROOT_BIN" "$dest/libproot.so"
@@ -174,32 +171,34 @@ for abi in $ABIS; do
   chmod 0755 "$dest"/libproot*.so
 
   # --- shared library dependencies -----------------------------------------
-  # Android only extracts files matching lib*.so, so libtalloc.so.2 would be
-  # silently dropped. Stage it as libtalloc.so and rewrite proot's DT_NEEDED
-  # entry so it actually resolves. The replacement string is shorter, so no
-  # ELF section offset moves.
-  talloc_src=""
-  for candidate in \
-      "$work/proot/usr/lib/libtalloc.so.2" \
-      "$work/proot/usr/lib/libtalloc.so"; do
-    [ -f "$candidate" ] && { talloc_src="$candidate"; break; }
-  done
-  if [ -n "$talloc_src" ]; then
-    cp -fL "$talloc_src" "$dest/libtalloc.so"
-    chmod 0755 "$dest/libtalloc.so"
-    if patchelf --print-needed "$dest/libproot.so" | grep -q '^libtalloc\.so\.2$'; then
-      patchelf --replace-needed libtalloc.so.2 libtalloc.so "$dest/libproot.so"
-      printf '  - patched DT_NEEDED: libtalloc.so.2 -> libtalloc.so\n'
-    fi
-  else
-    printf '  ! libtalloc not found — proot may fail to start\n'
-  fi
 
-  for lib in libandroid-shmem libtalloc; do
-    if [ -f "$work/proot/usr/lib/$lib.so" ] && [ ! -f "$dest/$lib.so" ]; then
-      cp -fL "$work/proot/usr/lib/$lib.so" "$dest/$lib.so"
-      chmod 0755 "$dest/$lib.so"
+
+  for dep in libtalloc libandroid-shmem; do
+    if dep_deb="$(fetch_deb "$arch" "$dep" "$work")"; then
+      extract_deb "$dep_deb" "$work/$dep"
+      # Termux prefixes the payload with data/data/com.termux/files/usr/lib,
+      # so a hard-coded usr/lib copy would silently copy nothing. Stage every
+      # lib*.so* the package ships under an Android-safe name (libX.so), since
+      # Android only extracts files matching lib*.so.
+      for lib in $(find "$work/$dep" -type f -name 'lib*.so*' 2>/dev/null); do
+        base="$(basename "$lib")"
+        # libtalloc.so.2        -> libtalloc.so
+        # libandroid-shmem.so.1 -> libandroid-shmem.so
+        safe="$(printf '%s' "$base" | sed -E 's/\.so\..*$/.so/')"
+        [ "$safe" = "$base" ] || printf '  - renamed %s -> %s\n' "$base" "$safe"
+        cp -fL "$lib" "$dest/$safe"
+        chmod 0755 "$dest/$safe"
+      done
     fi
+  done
+
+  # Rewrite DT_NEEDED so the versioned sonames above resolve. The replacements
+  # are shorter than the originals, so no ELF section offset moves.
+  for soname in $(patchelf --print-needed "$dest/libproot.so" 2>/dev/null | grep -E '\.so\.[0-9]' || true); do
+    safe="$(printf '%s' "$soname" | sed -E 's/\.so\..*$/.so/')"
+    [ "$safe" = "$soname" ] && continue
+    patchelf --replace-needed "$soname" "$safe" "$dest/libproot.so"
+    printf '  - patched DT_NEEDED: %s -> %s\n' "$soname" "$safe"
   done
 
   log "DT_NEEDED of libproot.so ($abi)"
