@@ -199,6 +199,42 @@ object ProotCommandBuilder {
         if (!paths.prootLoader.exists()) add("proot loader stub (libproot-loader.so)")
     }
 
+    /**
+     * A one-block explanation of what the runtime check actually looked at.
+     *
+     * The build log proves the libraries are staged and merged, so when the app
+     * reports them missing the useful question is no longer "did the build
+     * include them" but "where is the app looking, and what is there". Without
+     * that, the only available report is a false-looking "rebuild the APK".
+     */
+    fun runtimeDiagnostics(paths: LinuxPaths): String = buildString {
+        appendLine("nativeLibraryDir = ${paths.nativeLibDir.absolutePath}")
+        appendLine("nativeLibraryDir exists = ${paths.nativeLibDir.isDirectory}")
+        val listing = runCatching {
+            paths.nativeLibDir.list()?.sorted().orEmpty()
+        }.getOrDefault(emptyList())
+        appendLine("entries = ${listing.size}")
+        if (listing.isEmpty()) {
+            appendLine("  (empty or unreadable)")
+        } else {
+            listing.take(40).forEach { name ->
+                val f = File(paths.nativeLibDir, name)
+                val size = runCatching { f.length() }.getOrDefault(-1L)
+                appendLine("  $name  ${size}B  exec=${f.canExecute()}")
+            }
+            if (listing.size > 40) appendLine("  … ${listing.size - 40} more")
+        }
+        appendLine(
+            "prootBinary  exists=${paths.prootBinary.exists()} " +
+                "path=${paths.prootBinary.absolutePath}"
+        )
+        appendLine(
+            "prootLoader  exists=${paths.prootLoader.exists()} " +
+                "path=${paths.prootLoader.absolutePath}"
+        )
+        append("hostAbis = ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
+    }
+
     fun runtimeIsUsable(paths: LinuxPaths): Boolean = missingRuntimeComponents(paths).isEmpty()
 
     /**

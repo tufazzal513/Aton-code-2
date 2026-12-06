@@ -90,6 +90,47 @@ jobs:
             exit 1
           fi
 
+      # The app reports "PRoot runtime missing" from nativeLibraryDir at
+      # runtime. Whether the libraries are actually inside the APK is a
+      # different question, and it must be answered here rather than guessed
+      # from the build log: mergeDebugNativeLibs succeeding says nothing about
+      # what packageDebug decided to store. If this step fails, the problem is
+      # the build; if it passes and the device still reports missing files, the
+      # problem is the path the app looks in.
+      - name: Verify PRoot runtime is inside the APK
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          LISTING="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep '^lib/' || true)"
+          echo "--- native libraries in the APK ---"
+          printf '%s\n' "$LISTING"
+          echo "-----------------------------------"
+
+          missing=0
+          for abi in arm64-v8a x86_64; do
+            for lib in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+              if ! printf '%s\n' "$LISTING" | grep -qx "lib/$abi/$lib"; then
+                echo "::error::lib/$abi/$lib is NOT packaged in the APK"
+                missing=1
+              fi
+            done
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "The PRoot staging step ran but its output did not reach the APK."
+            exit 1
+          fi
+          echo "All expected PRoot libraries are packaged."
+
+      - name: Verify the Debian rootfs is inside the APK
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if ! unzip -l "$APK_PATH" | grep -q 'assets/linux/debian-rootfs'; then
+            echo "::error::The Debian rootfs asset is not packaged in the APK"
+            exit 1
+          fi
+          echo "Rootfs asset present."
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:

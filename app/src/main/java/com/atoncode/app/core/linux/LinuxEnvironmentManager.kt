@@ -228,11 +228,26 @@ class LinuxEnvironmentManager(
 
     /** Runs a diagnostic and returns the raw text, for the settings screen. */
     suspend fun diagnose(): String {
+        // Report the probe even when it fails: "which directory did you look
+        // in" is the only way to tell a packaging problem from a path problem.
+        val runtimeReport = ProotCommandBuilder.runtimeDiagnostics(paths)
         if (!ProotCommandBuilder.runtimeIsUsable(paths)) {
-            return "PRoot runtime missing: " +
-                ProotCommandBuilder.missingRuntimeComponents(paths).joinToString(", ")
+            return buildString {
+                appendLine("PRoot runtime missing: " +
+                    ProotCommandBuilder.missingRuntimeComponents(paths).joinToString(", "))
+                appendLine()
+                appendLine("--- runtime probe ---")
+                append(runtimeReport)
+            }
         }
-        if (!isInstalled()) return "Linux environment is not installed."
+        if (!isInstalled()) {
+            return buildString {
+                appendLine("Linux environment is not installed.")
+                appendLine()
+                appendLine("--- runtime probe ---")
+                append(runtimeReport)
+            }
+        }
         val result = runner.run(
             command = "uname -a; echo '---'; cat /etc/os-release 2>/dev/null | head -3; echo '---'; command -v apt-get python3 git node 2>/dev/null",
             guestWorkingDir = "/",
@@ -242,6 +257,9 @@ class LinuxEnvironmentManager(
             appendLine("exit=${result.exitCode} time=${result.durationMs}ms")
             if (result.stdout.isNotBlank()) appendLine(result.stdout.trim())
             if (result.stderr.isNotBlank()) appendLine("STDERR: ${result.stderr.trim()}")
+            appendLine()
+            appendLine("--- runtime probe ---")
+            append(runtimeReport)
         }.trim()
     }
 
