@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Memory
@@ -28,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.linux.LinuxEnvironmentState
 import com.atoncode.app.core.linux.LinuxInstallStage
@@ -51,6 +55,7 @@ fun LinuxEnvironmentSectionCard(
     onClearDiagnostics: () -> Unit
 ) {
     val atonColors = LocalAtonColors.current
+    val clipboard = LocalClipboardManager.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -183,6 +188,21 @@ fun LinuxEnvironmentSectionCard(
                             else "Install Linux environment"
                         )
                     }
+                    // A failed runtime check is precisely when the self-check is
+                    // worth running, but it used to be hidden behind READY,
+                    // leaving "Retry setup" greyed out and no way to find out
+                    // why. Keep it reachable in the failure state too.
+                    if (state.stage == LinuxInstallStage.FAILED) {
+                        OutlinedButton(
+                            onClick = onDiagnose,
+                            enabled = !state.isBusy,
+                            modifier = Modifier.testTag("settings_linux_diagnose_button")
+                        ) {
+                            Icon(Icons.Rounded.BugReport, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Run self-check")
+                        }
+                    }
                 }
             }
 
@@ -190,7 +210,8 @@ fun LinuxEnvironmentSectionCard(
                 HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Self-check output",
@@ -198,16 +219,23 @@ fun LinuxEnvironmentSectionCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(report)) }) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Copy")
+                    }
                     OutlinedButton(onClick = onClearDiagnostics) { Text("Clear") }
                 }
-                Text(
-                    text = report,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_linux_diagnostics")
-                )
+                SelectionContainer {
+                    Text(
+                        text = report,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_linux_diagnostics")
+                    )
+                }
             }
         }
     }
