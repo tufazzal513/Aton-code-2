@@ -175,7 +175,7 @@ class ProotTerminalBackend(
             devTools = devTools,
             limitations = listOf(
                 "This is a Debian userland running under PRoot, not a virtual machine: binary emulation " +
-                    "is the host CPU's own ABI ($architectureSummary()), so it is native speed minus " +
+                    "is the host CPU's own ABI (${architectureSummary()}), so it is native speed minus " +
                     "PRoot's syscall interception (typically 2-10x slower than bare metal).",
                 "There is no real root: uid 0 inside the guest is emulated by PRoot. Kernel modules, " +
                     "mounting, and ring-0 operations are unavailable.",
@@ -287,7 +287,11 @@ class ProotTerminalBackend(
 
         var timedOut = false
         var wasCancelled = false
-        try {
+        // This is the last expression of the function, so it has to be
+        // returned explicitly. Written as a bare statement it compiled to
+        // Unit, and the declared TerminalBackendOutcome return type then had
+        // no value to give back on any path that reached here.
+        return try {
             coroutineScope {
                 val stdoutJob = async(Dispatchers.IO) {
                     readLines(process.inputStream.bufferedReader(StandardCharsets.UTF_8)) { line ->

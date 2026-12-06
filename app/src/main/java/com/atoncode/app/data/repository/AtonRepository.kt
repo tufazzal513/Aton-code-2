@@ -2011,4 +2011,433 @@ class AtonRepository(
                         id = "${entry.id}_$modelId",
                         providerId = entry.id,
                         modelId = modelId,
-(more lines available, use offset=2001)
+                        displayName = prevModel?.displayName?.ifBlank { modelId } ?: modelId,
+                        isCustom = true,
+                        isDefault = modelId == effectiveDefaultModel,
+                        contextWindow = prevModel?.contextWindow,
+                        supportsText = true
+                    )
+                }
+
+                val providerEntity = ProviderEntity(
+                    id = entry.id,
+                    name = entry.name.ifBlank { existing?.name ?: "Imported Provider" },
+                    category = existing?.category ?: preset?.category ?: "Custom",
+                    baseUrl = entry.baseUrl.ifBlank { existing?.baseUrl.orEmpty() },
+                    protocol = entry.protocol.name,
+                    defaultModelId = effectiveDefaultModel.ifBlank { existing?.defaultModelId.orEmpty() },
+                    customModelId = entry.customModelId.ifBlank { effectiveDefaultModel.ifBlank { existing?.customModelId.orEmpty() } },
+                    customHeadersJson = existing?.customHeadersJson.orEmpty(),
+                    isEnabled = entry.isEnabled,
+                    isCustom = entry.isCustom || preset == null || preset.isCustom,
+                    isLocal = entry.isLocal,
+                    supportsModelDiscovery = existing?.supportsModelDiscovery ?: preset?.supportsModelDiscovery ?: true,
+                    supportsStreaming = existing?.supportsStreaming ?: true,
+                    supportsToolCalling = existing?.supportsToolCalling ?: true,
+                    allowInsecureHttp = entry.allowInsecureHttp || entry.baseUrl.startsWith("http://", ignoreCase = true),
+                    capabilitiesNotes = existing?.capabilitiesNotes.orEmpty(),
+                    connectionStatus = if (newKeyEntities.isNotEmpty() || existingKeys.isNotEmpty() || entry.isLocal) {
+                        ConnectionStatus.CONFIGURED.name
+                    } else {
+                        existing?.connectionStatus ?: ConnectionStatus.CONFIGURED.name
+                    },
+                    lastTestedAt = existing?.lastTestedAt
+                )
+
+                db.withTransaction {
+                    db.providerDao().upsert(providerEntity)
+                    if (newKeyEntities.isNotEmpty()) {
+                        db.apiKeyMetadataDao().upsertAll(newKeyEntities)
+                        val defaultKey = newKeyEntities.firstOrNull { it.isDefault }
+                        if (defaultKey != null) {
+                            db.apiKeyMetadataDao().setDefaultKey(entry.id, defaultKey.id)
+                        }
+                    }
+                    if (modelEntities.isNotEmpty()) {
+                        db.modelDao().upsertAll(modelEntities)
+                        if (effectiveDefaultModel.isNotBlank()) {
+                            db.modelDao().setDefaultModel(entry.id, effectiveDefaultModel)
+                        }
+                    }
+                }
+
+                totalKeysImported += newKeyEntities.size
+                totalModelsImported += modelEntities.size
+                onProgress(idx + 1, totalProviders)
+            }
+
+            ProviderImportResult(
+                providersImported = parsed.providers.size,
+                keysImported = totalKeysImported,
+                modelsImported = totalModelsImported,
+                formatDetected = parsed.formatDetected,
+                fallbackOrder = parsed.fallbackOrder,
+                activeProviderId = parsed.activeProviderId,
+                activeModelId = parsed.activeModelId,
+                autoSwitch = parsed.autoSwitch
+            )
+        }
+    }
+
+    companion object {
+        private val companionBackupJson = Json {
+            ignoreUnknownKeys = true
+            prettyPrint = true
+            encodeDefaults = true
+        }
+
+        internal fun parseBackupPayloadInternal(rawJson: String): ParsedBackupPayload {
+            val root = companionBackupJson.parseToJsonElement(rawJson)
+            require(root is JsonObject) { "Backup JSON must be an object." }
+
+            val declaredFormat = root["format"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val providersArr = root["providers"] as? JsonArray
+            val hasNonEmptyProvidersArray = providersArr != null && providersArr.isNotEmpty()
+            val hasCustomArray = root["custom"] is JsonArray
+
+            val detectedFormat = when {
+                hasNonEmptyProvidersArray -> "aton"
+                declaredFormat.equals("clozed-providers", ignoreCase = true) || hasCustomArray -> "clozed-providers"
+                providersArr != null -> "aton"
+                declaredFormat.isNotBlank() -> declaredFormat
+                else -> "unknown"
+            }
+
+            return when (detectedFormat) {
+                "aton" -> {
+                    val payload = companionBackupJson.decodeFromString<ProvidersBackupPayload>(rawJson)
+                    val providers = payload.providers.map { entry ->
+                        val protocol = runCatching { ApiProtocol.valueOf(entry.protocol) }
+                            .getOrDefault(ApiProtocol.OPENAI_CHAT_COMPLETIONS)
+                        val preset = ProviderCatalog.findPreset(entry.id)
+                        val targetId = if (preset != null && !preset.isCustom) preset.id else entry.id.ifBlank {
+                            "custom_${UUID.randomUUID().toString().take(8)}"
+                        }
+                        val models = (entry.modelIds + listOf(entry.defaultModelId, entry.customModelId))
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                        val defaultModel = entry.defaultModelId.trim()
+                            .ifBlank { entry.customModelId.trim() }
+                            .ifBlank { models.firstOrNull().orEmpty() }
+                        val dedupKeys = entry.apiKeys.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                        ParsedBackupProvider(
+                            id = targetId,
+                            name = entry.name,
+                            baseUrl = entry.baseUrl,
+                            protocol = protocol,
+                            defaultModelId = defaultModel,
+                            customModelId = entry.customModelId.trim().ifBlank { defaultModel },
+                            isEnabled = entry.isEnabled,
+                            isCustom = entry.isCustom || preset == null || preset.isCustom,
+                            isLocal = entry.isLocal,
+                            allowInsecureHttp = entry.allowInsecureHttp,
+                            modelIds = models,
+                            apiKeys = dedupKeys
+                        )
+                    }
+                    val activePid = payload.active.trim().takeIf { ap ->
+                        ap.isNotEmpty() && providers.any { it.id == ap }
+                    }
+                    val activeModel = activePid?.let { pid ->
+                        providers.firstOrNull { it.id == pid }?.defaultModelId
+                    }
+                    ParsedBackupPayload(
+                        formatDetected = "aton",
+                        providers = providers,
+                        fallbackOrder = payload.fallbackOrder,
+                        activeProviderId = activePid,
+                        activeModelId = activeModel,
+                        autoSwitch = root["autoSwitch"]?.jsonPrimitive?.booleanOrNull
+                    )
+                }
+
+                "clozed-providers" -> {
+                    val customArr = (root["custom"] as? JsonArray).orEmpty()
+                    val enabledObj = root["enabled"] as? JsonObject
+                    val allKeysObj = root["allKeys"] as? JsonObject
+                    val keysObj = root["keys"] as? JsonObject
+                    val chainArr = (root["chain"] as? JsonArray).orEmpty()
+                    val activeProvider = root["active"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                    val autoSwitch = root["autoSwitch"]?.jsonPrimitive?.booleanOrNull
+
+                    val rawChainPairs = chainArr.mapNotNull { el ->
+                        val obj = el as? JsonObject ?: return@mapNotNull null
+                        val p = obj["p"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                        val m = obj["m"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                        if (p.isBlank() || m.isBlank()) null else p to m
+                    }
+
+                    val parsedProviders = mutableListOf<ParsedBackupProvider>()
+                    val nameById = mutableMapOf<String, String>()
+
+                    customArr.forEach { el ->
+                        val item = el as? JsonObject ?: return@forEach
+                        val id = item["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                        if (id.isBlank()) return@forEach
+
+                        val name = item["name"]?.jsonPrimitive?.contentOrNull?.trim()?.ifBlank { id } ?: id
+                        nameById[id] = name
+                        val apiUrl = item["api"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                        val kind = item["kind"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                        val protocol = if (kind.equals("anthropic", ignoreCase = true)) {
+                            ApiProtocol.ANTHROPIC_MESSAGES
+                        } else {
+                            ApiProtocol.OPENAI_CHAT_COMPLETIONS
+                        }
+
+                        val rawModels = (item["models"] as? JsonArray)
+                            ?.mapNotNull { mEl ->
+                                runCatching { mEl.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                            }
+                            ?.distinct()
+                            .orEmpty()
+                        val chainModelForProvider = rawChainPairs.firstOrNull { it.first == id }?.second
+                        val defaultModel = chainModelForProvider ?: rawModels.firstOrNull().orEmpty()
+                        val finalModels = if (defaultModel.isNotBlank() && defaultModel !in rawModels) {
+                            listOf(defaultModel) + rawModels
+                        } else {
+                            rawModels
+                        }
+
+                        val keysFromAll = if (allKeysObj != null && allKeysObj.containsKey(id)) {
+                            (allKeysObj[id] as? JsonArray)
+                                ?.mapNotNull { kEl ->
+                                    runCatching { kEl.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                                }
+                                .orEmpty()
+                                .takeIf { it.isNotEmpty() }
+                        } else {
+                            null
+                        }
+                        val resolvedKeys = (keysFromAll ?: run {
+                            when (val fallbackEl = keysObj?.get(id)) {
+                                is JsonArray -> fallbackEl.mapNotNull {
+                                    runCatching { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }.getOrNull()
+                                }
+                                else -> listOfNotNull(
+                                    runCatching { fallbackEl?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                                )
+                            }
+                        }).distinct()
+
+                        val isEnabled = runCatching { enabledObj?.get(id)?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: true
+                        val preset = ProviderCatalog.findPreset(id)
+
+                        parsedProviders += ParsedBackupProvider(
+                            id = id,
+                            name = name,
+                            baseUrl = apiUrl,
+                            protocol = protocol,
+                            defaultModelId = defaultModel,
+                            customModelId = defaultModel,
+                            isEnabled = isEnabled,
+                            isCustom = preset == null || preset.isCustom || id.startsWith("custom", ignoreCase = true),
+                            isLocal = apiUrl.contains("127.0.0.1") || apiUrl.contains("localhost", ignoreCase = true),
+                            allowInsecureHttp = apiUrl.startsWith("http://", ignoreCase = true),
+                            modelIds = finalModels,
+                            apiKeys = resolvedKeys
+                        )
+                    }
+
+                    val fallbackOrder = rawChainPairs
+                        .filter { (p, _) -> p in nameById }
+                        .map { (p, m) ->
+                            FallbackModelTarget(
+                                providerId = p,
+                                providerName = nameById[p] ?: p,
+                                modelId = m
+                            )
+                        }
+                    val validActiveProvider = activeProvider?.takeIf { ap -> parsedProviders.any { it.id == ap } }
+                    val activeModel = validActiveProvider?.let { pid ->
+                        parsedProviders.firstOrNull { it.id == pid }?.defaultModelId
+                            ?: rawChainPairs.firstOrNull { it.first == pid }?.second
+                    }
+
+                    ParsedBackupPayload(
+                        formatDetected = "clozed-providers",
+                        providers = parsedProviders,
+                        fallbackOrder = fallbackOrder,
+                        activeProviderId = validActiveProvider,
+                        activeModelId = activeModel,
+                        autoSwitch = autoSwitch
+                    )
+                }
+
+                else -> ParsedBackupPayload(
+                    formatDetected = detectedFormat,
+                    providers = emptyList(),
+                    fallbackOrder = emptyList()
+                )
+            }
+        }
+
+        internal fun buildBackupJsonInternal(
+            allProviders: List<ProviderEntity>,
+            allKeys: List<ApiKeyMetadataEntity>,
+            allModels: List<ModelEntity>,
+            keyStore: SecureKeyStore,
+            fallbackOrder: List<FallbackModelTarget>,
+            includeKeys: Boolean,
+            activeProviderId: String = "",
+            autoSwitch: Boolean = true
+        ): String {
+            val keysByProvider = allKeys.groupBy { it.providerId }
+            val modelsByProvider = allModels.groupBy { it.providerId }
+
+            val connected = allProviders.filter { p ->
+                val pKeys = keysByProvider[p.id].orEmpty()
+                pKeys.isNotEmpty() || p.isCustom || (p.isLocal && p.connectionStatus != ConnectionStatus.UNCONFIGURED.name)
+            }
+            val customEntries = mutableListOf<ClozedCustomProviderEntry>()
+            val primaryKeyMap = linkedMapOf<String, String>()
+            val allKeysMap = linkedMapOf<String, List<String>>()
+            val enabledMap = linkedMapOf<String, Boolean>()
+
+            val entries = connected.map { p ->
+                val pKeys = keysByProvider[p.id].orEmpty()
+                    .sortedWith(compareByDescending<ApiKeyMetadataEntity> { it.isDefault }.thenBy { it.createdAt })
+                val pModels = (modelsByProvider[p.id].orEmpty().map { it.modelId } +
+                    listOf(p.defaultModelId, p.customModelId))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                val plainKeys = if (includeKeys) {
+                    pKeys.map { meta -> keyStore.retrieveSecret(meta.id).trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                } else {
+                    emptyList()
+                }
+
+                customEntries += ClozedCustomProviderEntry(
+                    id = p.id,
+                    name = p.name,
+                    kind = if (p.protocol == ApiProtocol.ANTHROPIC_MESSAGES.name) "anthropic" else "openai",
+                    api = p.baseUrl,
+                    models = pModels
+                )
+                enabledMap[p.id] = p.isEnabled
+                if (includeKeys && plainKeys.isNotEmpty()) {
+                    primaryKeyMap[p.id] = plainKeys.first()
+                    allKeysMap[p.id] = plainKeys
+                }
+
+                ProviderBackupEntry(
+                    id = p.id,
+                    name = p.name,
+                    baseUrl = p.baseUrl,
+                    protocol = p.protocol,
+                    defaultModelId = p.defaultModelId,
+                    customModelId = p.customModelId,
+                    isEnabled = p.isEnabled,
+                    isCustom = p.isCustom,
+                    isLocal = p.isLocal,
+                    allowInsecureHttp = p.allowInsecureHttp,
+                    modelIds = pModels,
+                    maskedKeyPreviews = pKeys.map { it.maskedPreview },
+                    apiKeys = plainKeys
+                )
+            }
+            val effectiveActive = activeProviderId.takeIf { id -> connected.any { it.id == id } }
+                ?: connected.firstOrNull { it.isEnabled }?.id
+                ?: connected.firstOrNull()?.id.orEmpty()
+            val chainEntries = fallbackOrder
+                .filter { target -> connected.any { it.id == target.providerId } && target.modelId.isNotBlank() }
+                .map { target -> ClozedChainEntry(p = target.providerId, m = target.modelId) }
+
+            return companionBackupJson.encodeToString(
+                ProvidersBackupPayload(
+                    active = effectiveActive,
+                    providers = entries,
+                    fallbackOrder = fallbackOrder,
+                    custom = customEntries,
+                    keys = primaryKeyMap,
+                    allKeys = allKeysMap,
+                    enabled = enabledMap,
+                    chain = chainEntries,
+                    autoSwitch = autoSwitch
+                )
+            )
+        }
+
+        internal suspend fun importBackupJsonInternal(
+            rawJson: String,
+            providerDao: com.atoncode.app.core.database.ProviderDao,
+            apiKeyDao: com.atoncode.app.core.database.ApiKeyMetadataDao,
+            keyStore: SecureKeyStore,
+            addApiKeyFn: suspend (providerId: String, label: String, rawKey: String, isDefault: Boolean) -> Unit,
+            addManualModelFn: suspend (providerId: String, modelId: String, setAsDefault: Boolean) -> Unit
+        ): Result<Pair<Int, List<FallbackModelTarget>>> = runCatching {
+            val parsed = parseBackupPayloadInternal(rawJson)
+            var importedCount = 0
+            parsed.providers.forEach { entry ->
+                val existing = providerDao.getById(entry.id)
+                val preset = ProviderCatalog.findPreset(entry.id)
+                val entity = ProviderEntity(
+                    id = entry.id,
+                    name = entry.name.ifBlank { existing?.name ?: "Imported Provider" },
+                    category = existing?.category ?: preset?.category ?: "Custom",
+                    baseUrl = entry.baseUrl.ifBlank { existing?.baseUrl.orEmpty() },
+                    protocol = entry.protocol.name,
+                    defaultModelId = entry.defaultModelId,
+                    customModelId = entry.customModelId,
+                    isEnabled = entry.isEnabled,
+                    isCustom = entry.isCustom,
+                    isLocal = entry.isLocal,
+                    supportsModelDiscovery = existing?.supportsModelDiscovery ?: preset?.supportsModelDiscovery ?: true,
+                    supportsStreaming = existing?.supportsStreaming ?: true,
+                    supportsToolCalling = existing?.supportsToolCalling ?: true,
+                    allowInsecureHttp = entry.allowInsecureHttp,
+                    connectionStatus = if (entry.apiKeys.isNotEmpty() || entry.isLocal) {
+                        ConnectionStatus.CONFIGURED.name
+                    } else {
+                        existing?.connectionStatus ?: ConnectionStatus.CONFIGURED.name
+                    }
+                )
+                providerDao.upsert(entity)
+                val existingSecrets = apiKeyDao.observeForProvider(entry.id).first()
+                    .map { keyStore.retrieveSecret(it.id).trim() }
+                    .filter { it.isNotEmpty() }
+                    .toMutableSet()
+                val hadNoKeys = existingSecrets.isEmpty()
+                entry.apiKeys.forEachIndexed { idx, rawKey ->
+                    val trimmed = rawKey.trim()
+                    if (trimmed.isNotEmpty() && existingSecrets.add(trimmed)) {
+                        val isPrimary = hadNoKeys && idx == 0
+                        val label = if (isPrimary) "Primary Key" else "Backup Key ${existingSecrets.size}"
+                        addApiKeyFn(entry.id, label, trimmed, isPrimary)
+                    }
+                }
+                entry.modelIds.forEach { modelId ->
+                    addManualModelFn(entry.id, modelId, modelId == entry.defaultModelId)
+                }
+                importedCount++
+            }
+            importedCount to parsed.fallbackOrder
+        }
+    }
+
+    // Permissions, Commands, Skills, MCP, Background Tasks
+    val permissionRules: Flow<List<PermissionRuleEntity>> = db.permissionRuleDao().observeAll()
+    suspend fun upsertPermissionRule(rule: PermissionRuleEntity) = db.permissionRuleDao().upsert(rule)
+    suspend fun deletePermissionRule(id: String) = db.permissionRuleDao().deleteById(id)
+
+    val customCommands: Flow<List<CustomCommandEntity>> = db.customCommandDao().observeAll()
+    suspend fun upsertCustomCommand(cmd: CustomCommandEntity) = db.customCommandDao().upsert(cmd)
+    suspend fun deleteCustomCommand(id: String) = db.customCommandDao().deleteById(id)
+
+    val skills: Flow<List<SkillEntity>> = db.skillDao().observeAll()
+    suspend fun upsertSkill(skill: SkillEntity) = db.skillDao().upsert(skill)
+    suspend fun deleteSkill(id: String) = db.skillDao().deleteById(id)
+
+    val mcpServers: Flow<List<McpServerEntity>> = db.mcpServerDao().observeAll()
+    suspend fun upsertMcpServer(server: McpServerEntity) = mcpServerRepository.upsertRaw(server)
+    suspend fun deleteMcpServer(id: String) = mcpServerManager.deleteServer(id)
+
+    val backgroundTasks: Flow<List<BackgroundTaskEntity>> =
+        backgroundCoordinator?.allTasks ?: db.backgroundTaskDao().observeAll()
+    val activeBackgroundTasks: Flow<List<BackgroundTaskEntity>> =
+        backgroundCoordinator?.activeTasks ?: emptyFlow()
+}

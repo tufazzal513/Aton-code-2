@@ -151,7 +151,7 @@ object ProotCommandBuilder {
         guestEnv.putAll(env)
         guestEnv.forEach { (k, v) -> argv += "$k=$v" }
 
-        argv += paths.guestShell
+        argv += guestShell
         argv += "-lc"
         argv += command
 

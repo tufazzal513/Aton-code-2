@@ -220,7 +220,10 @@ class LinuxEnvironmentManager(
             installedSizeBytes = 0L,
             progress = RootfsProgress()
         )
-        result
+        // `deleteRecursively()` reports whether anything was removed; the
+        // public contract here is only "did it fail", so the Boolean is
+        // deliberately dropped.
+        result.map { }
     }
 
     /** Runs a diagnostic and returns the raw text, for the settings screen. */
