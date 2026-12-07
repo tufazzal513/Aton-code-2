@@ -70,6 +70,19 @@ jobs:
           chmod +x .github/workflows/fetch-linux-runtime.sh
           .github/workflows/fetch-linux-runtime.sh "$GITHUB_WORKSPACE"
 
+      # The native Termux prefix (Part D). Its binaries are patched in place at
+      # runtime — `com.termux` and `aton.codes` are both 10 bytes — so the
+      # official bootstrap is used as shipped, with no rebuild.
+      #
+      # Non-blocking on purpose: the prefix is not yet wired into the app (it
+      # still runs through PRoot), so a flaky upstream download must not stop a
+      # debug APK from being produced. A failure shows as a yellow step.
+      - name: Fetch Termux bootstrap (native prefix)
+        continue-on-error: true
+        run: |
+          chmod +x .github/workflows/fetch-termux-bootstrap.sh
+          .github/workflows/fetch-termux-bootstrap.sh "$GITHUB_WORKSPACE"
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 

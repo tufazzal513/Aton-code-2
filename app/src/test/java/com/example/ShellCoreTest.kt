@@ -1,0 +1,205 @@
+package com.example
+
+import com.atoncode.app.core.shell.AtonApiBridge
+import com.atoncode.app.core.shell.KeyModifier
+import com.atoncode.app.core.shell.SentinelMarker
+import com.atoncode.app.core.shell.ShellSessionCommands
+import com.atoncode.app.core.shell.ShellSetupPlanner
+import com.atoncode.app.core.shell.TerminalExtraKeys
+import com.atoncode.app.core.shell.TerminalKey
+import com.atoncode.app.core.shell.PrefixProvisioner
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.zip.ZipEntry
+
+/** Covers the Android-free half of the native-shell work. */
+class ShellCoreTest {
+
+    // ---- ShellSetupPlanner ----
+
+    @Test
+    fun setupPlan_requiresTenCharacterPackage() {
+        val good = ShellSetupPlanner.plan("aton.codes", stashDir = java.io.File("/tmp/x"))
+        assertTrue(good.steps.isNotEmpty())
+        assertEquals("aton.codes", good.packageName)
+
+        val bad = ShellSetupPlanner.plan("com.atoncode.app", stashDir = java.io.File("/tmp/x"))
+        assertTrue("a longer package name cannot relocate in place", bad.steps.isEmpty())
+    }
+
+    @Test
+    fun dpkgWrapperScript_routesThroughDivertedBinaryAndHelper() {
+        val script = ShellSetupPlanner.dpkgWrapperScript("/data/data/aton.codes/files")
+        assertTrue(script.contains("/data/data/aton.codes/files/usr/bin/dpkg.distrib"))
+        assertTrue(script.contains(ShellSetupPlanner.relocateHelperGuestPath("/data/data/aton.codes/files")))
+        assertTrue(script.contains("*.deb"))
+        // The wrapper must hand off to the real dpkg, never itself.
+        assertTrue(script.contains("exec \"\$REAL\" \"\$@\""))
+        assertFalse("no com.termux may remain", script.contains("com.termux"))
+    }
+
+    @Test
+    fun relocateDebsScript_rebuildsPackageWithFreshChecksums() {
+        val script = ShellSetupPlanner.relocateDebsScript("/data/data/aton.codes/files", "/data/data/aton.codes/files/usr/tmp/stash")
+        assertTrue(script.contains("dpkg-deb -R"))
+        assertTrue("md5sums must be regenerated", script.contains("DEBIAN/md5sums"))
+        assertTrue("gzip keeps low-end CPU cost down", script.contains("-Zgzip -z1 -b"))
+        assertTrue(script.contains("s/\$OLD/\$NEW/g"))
+        assertTrue(script.contains("OLD=\"com.termux\""))
+        assertTrue(script.contains("NEW=\"aton.codes\""))
+    }
+
+    @Test
+    fun aptConf_isNonInteractiveAndRetries() {
+        val conf = ShellSetupPlanner.aptConf()
+        assertTrue(conf.contains("--force-confold"))
+        assertTrue(conf.contains("Acquire::Retries"))
+        assertTrue(conf.contains("Pipeline-Depth \"0\""))
+    }
+
+    @Test
+    fun sourcesList_pointsAtGivenRepo() {
+        assertEquals("deb https://example.test/termux stable main\n", ShellSetupPlanner.sourcesList("https://example.test/termux"))
+    }
+
+    // ---- AtonApiBridge ----
+
+    @Test
+    fun broadcastArgs_modelTheAmContract() {
+        val args = AtonApiBridge.broadcastArgs(
+            packageName = "aton.codes",
+            method = "Toast",
+            extras = mapOf("text" to "hi"),
+            outPath = "/tmp/o"
+        )
+        assertEquals("broadcast", args[0])
+        assertEquals(listOf("-a", "aton.codes.api"), args.subList(1, 3))
+        assertEquals(listOf("-n", "aton.codes/com.atoncode.app.core.shell.AtonApiReceiver"), args.subList(3, 5))
+        assertTrue(args.contains("--es"))
+        assertTrue(args.contains("method"))
+        assertTrue(args.contains("Toast"))
+        assertTrue(args.contains("text"))
+        assertTrue(args.contains("hi"))
+        assertTrue(args.contains("/tmp/o"))
+    }
+
+    @Test
+    fun bridgeScript_callsAmWithoutExec() {
+        val script = AtonApiBridge.bridgeScript("aton.codes")
+        assertTrue(script.contains("/system/bin/am"))
+        assertTrue(script.contains("broadcast"))
+        assertTrue(script.contains("aton.codes.api"))
+        // `exec` would skip the wait loop that collects the answer.
+        assertFalse(script.contains("exec \"\$AM\""))
+        assertTrue(script.contains("no response"))
+    }
+
+    @Test
+    fun cliWrappers_coverAndAliasTheBuiltInMethods() {
+        val wrappers = AtonApiBridge.cliWrappers()
+        for (name in listOf("aton-toast", "aton-vibrate", "aton-clipboard-get", "aton-clipboard-set", "aton-battery-status")) {
+            assertTrue("missing wrapper $name", wrappers.containsKey(name))
+        }
+        assertTrue(wrappers.getValue("aton-toast").contains("Toast"))
+    }
+
+    // ---- TerminalExtraKeys ----
+
+    @Test
+    fun controlKey_sendsTheAsciiControlCode() {
+        val c = TerminalKey("C", "c")
+        assertEquals("\u0003", c.resolve(ctrlArmed = true, altArmed = false))
+        assertEquals("\u001Bc", c.resolve(ctrlArmed = false, altArmed = true))
+        assertEquals("c", c.resolve(ctrlArmed = false, altArmed = false))
+    }
+
+    @Test
+    fun modifierIsOneShot() {
+        var state = TerminalExtraKeys.State()
+        val ctrl = TerminalExtraKeys.CONTROL_KEYS.first { it.modifier == KeyModifier.CTRL }
+        val (armed, payload) = TerminalExtraKeys.onKeyTap(ctrl, state)
+        assertTrue(armed.ctrlArmed)
+        assertEquals("", payload)
+
+        // Letters are shown while armed.
+        assertEquals(TerminalExtraKeys.LETTER_KEYS.size, TerminalExtraKeys.visibleKeys(true, false).size)
+
+        val letterC = TerminalExtraKeys.LETTER_KEYS.first { it.label == "C" }
+        val (afterKey, bytes) = TerminalExtraKeys.onKeyTap(letterC, armed)
+        assertEquals("\u0003", bytes)
+        assertFalse("modifier must clear after one key", afterKey.ctrlArmed)
+    }
+
+    @Test
+    fun altOnNamedKey_prependsEscape() {
+        val up = TerminalExtraKeys.CONTROL_KEYS.first { it.label == "UP" }
+        assertEquals("\u001B\u001B[A", up.resolve(ctrlArmed = false, altArmed = true))
+    }
+
+    // ---- ShellSessionCommands ----
+
+    @Test
+    fun sentinel_roundTripsExitCodeAndDirectory() {
+        val line = ShellSessionCommands.wrap("echo hi")
+        assertTrue(line.contains(ShellSessionCommands.SENTINEL_PREFIX))
+
+        // Simulate the shell's output line.
+        val printed = ShellSessionCommands.RECORD_START + ShellSessionCommands.SENTINEL_PREFIX + ":7:/home/user" + ShellSessionCommands.RECORD_END
+        val marker = ShellSessionCommands.parseSentinel(printed)
+        assertNotNull(marker)
+        assertEquals(7, marker!!.exitCode)
+        assertEquals("/home/user", marker.workingDirectory)
+    }
+
+    @Test
+    fun sentinel_ignoresOrdinaryOutput() {
+        assertNull(ShellSessionCommands.parseSentinel("just a normal line"))
+        assertNull(ShellSessionCommands.parseSentinel(""))
+    }
+
+    @Test
+    fun tmuxSessionName_isSanitized() {
+        assertEquals("aton-abc-123", ShellSessionCommands.tmuxSessionName("abc-123"))
+        assertEquals("aton-default", ShellSessionCommands.tmuxSessionName("   "))
+        assertFalse(ShellSessionCommands.tmuxSessionName("a b/c").contains(" "))
+        assertFalse(ShellSessionCommands.tmuxSessionName("a b/c").contains("/"))
+    }
+
+    @Test
+    fun tmuxAttachCommand_createsOrAttaches() {
+        val cmd = ShellSessionCommands.tmuxAttachCommand("aton-x", "/workspace")
+        assertTrue(cmd.contains("tmux new-session -A"))
+        assertTrue(cmd.contains("-s 'aton-x'"))
+        assertTrue(cmd.contains("/workspace"))
+    }
+
+    // ---- PrefixProvisioner ----
+
+    @Test
+    fun unixModeAndSymlinkDetection_readExternalAttributes() {
+        val dir = ZipEntry("usr/bin/")
+        dir.externalAttributes = (0x41ED shl 16).toLong()  // directory, 0755
+        assertFalse(PrefixProvisioner.isSymlinkEntry(dir))
+
+        val link = ZipEntry("usr/bin/sh")
+        link.externalAttributes = (0xA1FF shl 16).toLong()  // symlink, 0777
+        assertTrue(PrefixProvisioner.isSymlinkEntry(link))
+
+        val file = ZipEntry("usr/bin/bash")
+        file.externalAttributes = (0x81ED shl 16).toLong()  // regular file, 0755
+        assertFalse(PrefixProvisioner.isSymlinkEntry(file))
+    }
+
+    @Test
+    fun extractBootstrap_reportsMissingArchive() {
+        val result = PrefixProvisioner.extractBootstrap(
+            archive = java.io.File("/does/not/exist.zip"),
+            layout = com.atoncode.app.core.shell.PrefixLayout(java.io.File("/tmp/prefix"), "aton.codes")
+        )
+        assertFalse(result.isSuccess)
+    }
+}

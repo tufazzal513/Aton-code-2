@@ -63,6 +63,20 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!--
+          Termux:API-style bridge. The guest shell calls this receiver with
+          `am broadcast -a ${applicationId}.api`; it must be exported so the
+          `am` command (invoked from the guest) can deliver the broadcast.
+        -->
+        <receiver
+            android:name="com.atoncode.app.core.shell.AtonApiReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="${applicationId}.api" />
+            </intent-filter>
+        </receiver>
+
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
