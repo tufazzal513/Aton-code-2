@@ -1072,6 +1072,7 @@ fun GitToolWindowContent(
     onStageAndCommitLocal: (String) -> Unit,
     onPushGitHubSync: (String) -> Unit,
     onOpenGitHub: () -> Unit,
+    onOpenInTerminal: () -> Unit,
     onLoadInlineDiff: (suspend (String) -> String)? = null,
     onStageAndCommitSelected: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocal(msg) },
     onCommitAndPush: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) }
