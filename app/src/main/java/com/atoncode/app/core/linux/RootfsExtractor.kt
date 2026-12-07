@@ -83,16 +83,24 @@ object RootfsExtractor {
                                 val linkTarget = entry.linkName
                                 if (linkTarget != null && linkTarget.isNotBlank()) {
                                     target.parentFile?.mkdirs()
-                                    if (target.exists() || target.delete()) {
-                                        runCatching { java.nio.file.Files.createSymbolicLink(
+                                    runCatching {
+                                        // Delete any prior file or (even dangling)
+                                        // symlink first: File.exists() returns false
+                                        // for dangling symlinks and target.delete()
+                                        // returns false when nothing exists yet.
+                                        java.nio.file.Files.deleteIfExists(target.toPath())
+                                        java.nio.file.Files.createSymbolicLink(
                                             target.toPath(),
                                             java.nio.file.Paths.get(linkTarget)
-                                        ) }
+                                        )
                                     }
                                 }
                             }
                             entry.isFile -> {
                                 target.parentFile?.mkdirs()
+                                if (java.nio.file.Files.isSymbolicLink(target.toPath())) {
+                                    runCatching { java.nio.file.Files.deleteIfExists(target.toPath()) }
+                                }
                                 written += copyEntry(tar, target, entry.size)
                                 applyMode(target, entry.mode)
                                 done++
@@ -105,6 +113,9 @@ object RootfsExtractor {
                                     val source = resolveSafely(canonicalRoot, entry.linkName!!)
                                     if (source != null && source.isFile) {
                                         target.parentFile?.mkdirs()
+                                        if (java.nio.file.Files.isSymbolicLink(target.toPath())) {
+                                            runCatching { java.nio.file.Files.deleteIfExists(target.toPath()) }
+                                        }
                                         source.copyTo(target, overwrite = true)
                                         applyMode(target, entry.mode)
                                         done++

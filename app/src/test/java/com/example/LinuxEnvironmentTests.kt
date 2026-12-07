@@ -62,6 +62,38 @@ class LinuxEnvironmentTests {
     }
 
     @Test
+    fun `extracts symlinks including Debian usrmerge links`() = runBlocking {
+        // Debian bookworm+/trixie stores real files in usr/bin and usr/lib and
+        // makes /bin and /lib symlinks. If symlink creation is skipped,
+        // execve("/usr/bin/env") fails with ENOENT because /lib/ld-linux* is
+        // missing and isInstalled() sees no /bin/bash.
+        val target = tempFolder.newFolder("rootfs-symlinks")
+        val archive = gzipTar(
+            "bin" to Entry("bin", linkTarget = "usr/bin"),
+            "lib" to Entry("lib", linkTarget = "usr/lib"),
+            "usr" to Entry("usr", isDir = true),
+            "usr/bin" to Entry("usr/bin", isDir = true),
+            "usr/lib" to Entry("usr/lib", isDir = true),
+            "usr/bin/bash" to Entry("usr/bin/bash", content = "elf-bash", mode = 0b111_101_101),
+            "usr/bin/env" to Entry("usr/bin/env", content = "elf-env", mode = 0b111_101_101),
+            "usr/bin/sh" to Entry("usr/bin/sh", linkTarget = "bash"),
+            "usr/lib/ld-linux-armhf.so.3" to Entry("usr/lib/ld-linux-armhf.so.3", content = "ld")
+        )
+
+        val result = RootfsExtractor.extract(archive.inputStream(), target)
+        assertTrue("extraction failed: ${result.exceptionOrNull()?.message}", result.isSuccess)
+        assertTrue("bin symlink must exist", java.nio.file.Files.isSymbolicLink(File(target, "bin").toPath()))
+        assertTrue("lib symlink must exist", java.nio.file.Files.isSymbolicLink(File(target, "lib").toPath()))
+        assertTrue("/bin/bash must resolve through /bin -> usr/bin", File(target, "bin/bash").exists())
+        assertTrue("/lib/ld-linux-armhf.so.3 must resolve through /lib -> usr/lib", File(target, "lib/ld-linux-armhf.so.3").exists())
+        assertEquals("elf-bash", File(target, "usr/bin/sh").readText())
+
+        // Re-extracting over existing symlinks must also succeed cleanly.
+        val second = RootfsExtractor.extract(archive.inputStream(), target)
+        assertTrue("re-extraction over symlinks failed: ${second.exceptionOrNull()?.message}", second.isSuccess)
+    }
+
+    @Test
     fun `keeps directories traversable even when the archive says 0644`() = runBlocking {
         // Real tar archives (docker export, dpkg) often carry 0644 on directory
         // entries. Turning the execute bit off on a directory makes it
@@ -263,7 +295,8 @@ class LinuxEnvironmentTests {
         val name: String,
         val content: String = "",
         val isDir: Boolean = false,
-        val mode: Int = 0b110_100_100
+        val mode: Int = 0b110_100_100,
+        val linkTarget: String? = null
     )
 
     private fun gzipTar(vararg entries: Pair<String, Entry>): ByteArray {
@@ -272,16 +305,20 @@ class LinuxEnvironmentTests {
             TarArchiveOutputStream(gz).use { tar ->
                 tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
                 entries.forEach { (_, entry) ->
-                    val tarEntry = if (entry.isDir) {
-                        TarArchiveEntry(entry.name + "/")
-                    } else {
-                        TarArchiveEntry(entry.name).apply {
+                    val tarEntry = when {
+                        entry.linkTarget != null -> {
+                            TarArchiveEntry(entry.name, TarArchiveEntry.LF_SYMLINK).apply {
+                                linkName = entry.linkTarget
+                            }
+                        }
+                        entry.isDir -> TarArchiveEntry(entry.name + "/")
+                        else -> TarArchiveEntry(entry.name).apply {
                             size = entry.content.toByteArray().size.toLong()
                         }
                     }
                     tarEntry.mode = entry.mode
                     tar.putArchiveEntry(tarEntry)
-                    if (!entry.isDir) tar.write(entry.content.toByteArray())
+                    if (!entry.isDir && entry.linkTarget == null) tar.write(entry.content.toByteArray())
                     tar.closeArchiveEntry()
                 }
             }

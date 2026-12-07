@@ -232,7 +232,15 @@ object ProotCommandBuilder {
             "prootLoader  exists=${paths.prootLoader.exists()} " +
                 "path=${paths.prootLoader.absolutePath}"
         )
-        append("hostAbis = ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
+        appendLine("hostAbis = ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
+        val rootfs = paths.rootfsDir
+        appendLine("rootfs exists=${rootfs.isDirectory} path=${rootfs.absolutePath}")
+        appendLine(
+            "rootfs probes: bin=${File(rootfs, "bin").exists()} " +
+                "lib=${File(rootfs, "lib").exists()} " +
+                "bash=${File(rootfs, "bin/bash").exists()} " +
+                "env=${File(rootfs, "usr/bin/env").exists()}"
+        )
     }
 
     fun runtimeIsUsable(paths: LinuxPaths): Boolean = missingRuntimeComponents(paths).isEmpty()

@@ -185,8 +185,10 @@ object LinuxBootstrap {
         val target = File(paths.rootfsDir, "etc/resolv.conf")
         runCatching {
             target.parentFile?.mkdirs()
-            // resolv.conf is often a symlink to /run/... in the image; replace it.
-            if (target.exists() && !target.isFile) target.delete()
+            // resolv.conf is often a dangling symlink to /run/... in the image;
+            // File.exists() is false for dangling symlinks, so deleteIfExists
+            // avoids opening the symlink target on writeText.
+            java.nio.file.Files.deleteIfExists(target.toPath())
             target.writeText(content)
         }
     }
