@@ -12,7 +12,6 @@ import com.atoncode.app.core.linux.LinuxEnvironmentManager
 import com.atoncode.app.core.security.SecureKeyStore
 import com.atoncode.app.core.terminal.ProotTerminalBackend
 import com.atoncode.app.core.terminal.TerminalEngineConfig
-import com.atoncode.app.core.termux.TermuxBridge
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +26,6 @@ class AppContainer(application: Application) {
     val projectFileManager: ProjectFileManager = ProjectFileManager(application)
     private val voiceCompletionFlag = java.util.concurrent.atomic.AtomicBoolean(false)
     val preferencesRepository: UserPreferencesRepository = UserPreferencesRepository(application)
-    val termuxBridge: TermuxBridge = TermuxBridge(application)
     private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -100,7 +98,6 @@ class AppContainer(application: Application) {
         },
         preferencesRepository = preferencesRepository,
         backgroundPlatformBridge = backgroundPlatformBridge,
-        termuxBridge = termuxBridge,
         terminalBackend = ProotTerminalBackend(environmentManager = linuxEnvironment)
     )
     val backgroundExecutionCoordinator: BackgroundExecutionCoordinator?

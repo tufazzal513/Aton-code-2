@@ -404,31 +404,6 @@ class SessionDetailSafetyAndCrashFixTest {
     }
 
     @Test
-    fun `refreshTermuxOnResume never throws even if project lookup fails`() = runTest {
-        val sessionId = "sess_termux_err"
-        val store = InMemoryChatStore()
-        store.sessions.value = mapOf(
-            sessionId to SessionEntity(
-                id = sessionId,
-                title = "Termux Err Session",
-                projectId = "proj_bad",
-                providerId = "openai",
-                modelId = "gpt-test"
-            )
-        )
-        store.projectLookupError = RuntimeException("Database locked during resume")
-
-        val (vm, _) = createViewModel(sessionId, store)
-        advanceUntilIdle()
-
-        vm.refreshTermuxOnResume()
-        advanceUntilIdle()
-
-        val state = vm.uiState.first { it.session?.id == sessionId }
-        assertNull(state.sessionLoadError)
-    }
-
-    @Test
     fun `markdown parser, thinking extractor, and syntax highlighter handle empty, unclosed fences, and giant strings safely`() {
         // Empty text
         assertTrue(MarkdownParser.parseBlocks("").isEmpty())

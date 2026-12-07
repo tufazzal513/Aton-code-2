@@ -504,8 +504,6 @@ data class ProjectBrowserUiState(
     val runStartedAtMs: Long? = null,
     val runExitCode: Int? = null,
     val runDurationMs: Long? = null,
-    val termuxConnected: Boolean = false,
-    val termuxInstalled: Boolean = false,
     val ideTerminalSessionId: String? = null,
     val ideTerminalSnapshot: TerminalSessionSnapshot? = null,
     val ideTerminalCommandInput: String = "",
@@ -635,17 +633,6 @@ class ProjectBrowserViewModel(
                 if (evt.projectId == null || evt.projectId == curId) {
                     refreshTreeOnly(showSpinner = false)
                     checkOpenTabsForExternalChanges(triggeredByAtonTool = evt.toolName)
-                }
-            }
-        }
-        viewModelScope.launch {
-            repository.termuxRuntimeState.collect { rt ->
-                val st = rt.status?.status
-                _uiState.update {
-                    it.copy(
-                        termuxConnected = st == com.atoncode.app.core.termux.TermuxStatus.READY,
-                        termuxInstalled = st != null && st != com.atoncode.app.core.termux.TermuxStatus.NOT_INSTALLED
-                    )
                 }
             }
         }
@@ -2930,15 +2917,26 @@ class ProjectBrowserViewModel(
         return selected.mapNotNull { byPath[it] }
     }
 
-    fun openDirectoryInTermux(node: FileNode?, onOpenInTermux: (String?) -> Unit) {
+    /**
+     * Opens the embedded IDE terminal and changes its working directory to the
+     * folder represented by [node] (the project root when null). The UI is
+     * responsible for selecting the Terminal bottom tab before calling this.
+     */
+    fun openDirectoryInTerminal(node: FileNode?) {
         val proj = _uiState.value.project
-        if (node == null || proj == null || proj.treeUri.isNotBlank()) {
-            onOpenInTermux(proj?.displayPath)
-            return
+        val workDir = if (node == null || proj == null || proj.treeUri.isNotBlank()) {
+            proj?.displayPath
+        } else {
+            val targetRel = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
+            ProjectFileOpsEngine.resolveAbsolutePath(proj.displayPath, targetRel)
         }
-        val targetRel = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
-        val abs = ProjectFileOpsEngine.resolveAbsolutePath(proj.displayPath, targetRel)
-        onOpenInTermux(abs)
+        openTerminalInDirectory(workDir)
+    }
+
+    /** Points the embedded IDE terminal at [dir] and changes into it. */
+    fun openTerminalInDirectory(dir: String?) {
+        if (dir.isNullOrBlank()) return
+        runIdeTerminalCommand("cd ${IdeRunConfigManager.shellQuoteArg(dir)}")
     }
 
     fun revealInSystemFiles(node: FileNode?) {
@@ -3229,8 +3227,7 @@ class ProjectBrowserViewModel(
     }
 
     fun runSelectedConfiguration(
-        onOpenHtmlPreview: (FileNode) -> Unit = {},
-        onOpenInTermux: (command: String?, workDir: String?) -> Unit = { _, _ -> }
+        onOpenHtmlPreview: (FileNode) -> Unit = {}
     ) {
         val config = _uiState.value.selectedRunConfig ?: IdeRunConfig(
             id = "auto_ls",
@@ -3258,15 +3255,6 @@ class ProjectBrowserViewModel(
         }
 
         val effectiveCommand = IdeRunConfigManager.buildCommandWithEnv(config.command, config.env)
-        if (config.targetType == IdeRunTargetType.TERMUX_COMMAND) {
-            val workDir = resolvePosixRunWorkingDir(project, config.workingDirRelPath)
-            appendRunLogLine("Launching in Termux: $effectiveCommand", isSystem = true)
-            if (workDir != null) {
-                appendRunLogLine("cwd: $workDir", isSystem = true)
-            }
-            onOpenInTermux(effectiveCommand, workDir ?: project?.displayPath)
-            return
-        }
 
         if (_uiState.value.isRunActive) {
             reportStatus("A Run process is already active. Stop it first.")
@@ -3293,7 +3281,7 @@ class ProjectBrowserViewModel(
                 listOf(
                     IdeRunLogLine(
                         id = java.util.UUID.randomUUID().toString(),
-                        text = "SAF folder uses content:// URIs; POSIX commands run inside ATON's sandbox unless launched via Termux.",
+                        text = "SAF folder uses content:// URIs; POSIX commands run inside ATON's sandbox.",
                         isSystem = true
                     )
                 )
@@ -3665,7 +3653,7 @@ class ProjectBrowserViewModel(
             return
         }
         if (!state.hasPosixGitBinary) {
-            reportStatus("Install git in Termux: pkg install git (or use GitHub Sync)")
+            reportStatus("Install git in the built-in Debian shell (or use GitHub Sync)")
             return
         }
         val targets = selectedPaths.filter { it in state.gitStatuses.keys }
@@ -3709,7 +3697,7 @@ class ProjectBrowserViewModel(
         val canLocalCommit = state.isGitRepo && state.project?.treeUri?.isNullOrBlank() != false && state.hasPosixGitBinary
         val canGitHubPush = state.gitHubSyncStatus?.isSynced == true
         if (!canLocalCommit && !canGitHubPush) {
-            reportStatus("Install git in Termux: pkg install git or link GitHub Sync")
+            reportStatus("Install git in the built-in Debian shell or link GitHub Sync")
             return
         }
         viewModelScope.launch {

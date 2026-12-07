@@ -3,7 +3,6 @@ package com.atoncode.app.data.repository
 import android.net.Uri
 import com.atoncode.app.core.agent.AgentRunManager
 import com.atoncode.app.core.agent.RoomAgentStore
-import com.atoncode.app.core.agent.TermuxAgentGateway
 import com.atoncode.app.core.ai.ApiKeySelectionManager
 import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.DiscoveredModel
@@ -54,12 +53,6 @@ import com.atoncode.app.core.terminal.TerminalHistoryRepository
 import com.atoncode.app.core.terminal.TerminalPermissionManager
 import com.atoncode.app.core.terminal.TerminalProcessManager
 import com.atoncode.app.core.terminal.TerminalSessionManager
-import com.atoncode.app.core.termux.TermuxAccessLevel
-import com.atoncode.app.core.termux.TermuxBridge
-import com.atoncode.app.core.termux.TermuxEnvironmentStatus
-import com.atoncode.app.core.termux.TermuxReleaseCheckResult
-import com.atoncode.app.core.termux.TermuxRunResult
-import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.domain.model.AgentMode
@@ -87,36 +80,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.UUID
-
-sealed interface TermuxChatEvent {
-    val sessionId: String
-    val eventId: String
-
-    data class GuidedConnect(
-        override val sessionId: String,
-        val status: TermuxEnvironmentStatus,
-        override val eventId: String = UUID.randomUUID().toString()
-    ) : TermuxChatEvent
-
-    data class InteractiveCommand(
-        override val sessionId: String,
-        val command: String,
-        val workDir: String?,
-        override val eventId: String = UUID.randomUUID().toString()
-    ) : TermuxChatEvent
-
-    data class UpdateCheck(
-        override val sessionId: String,
-        val release: TermuxReleaseCheckResult,
-        override val eventId: String = UUID.randomUUID().toString()
-    ) : TermuxChatEvent
-}
-
-data class TermuxRuntimeState(
-    val status: TermuxEnvironmentStatus? = null,
-    val isChecking: Boolean = false,
-    val lastError: String = ""
-)
 
 data class WorkspaceStorageStatus(
     val hasAllFilesAccess: Boolean = true,
@@ -152,8 +115,7 @@ class AtonRepository(
     terminalBackend: TerminalBackend = AndroidShellBackend(),
     terminalConfigProvider: suspend () -> TerminalEngineConfig = { TerminalEngineConfig() },
     private val preferencesRepository: UserPreferencesRepository? = null,
-    backgroundPlatformBridge: BackgroundPlatformBridge? = null,
-    val termuxBridge: TermuxBridge? = null
+    backgroundPlatformBridge: BackgroundPlatformBridge? = null
 ) {
     val chatRepository: ChatRepository = ChatRepository(
         db = db,
@@ -208,22 +170,6 @@ class AtonRepository(
             preferencesRepository = preferencesRepository
         )
 
-    private val _termuxChatEvents = MutableStateFlow<Map<String, TermuxChatEvent>>(emptyMap())
-
-    fun observeTermuxChatEvent(sessionId: String): Flow<TermuxChatEvent?> =
-        _termuxChatEvents.map { it[sessionId] }
-
-    fun postTermuxChatEvent(event: TermuxChatEvent) {
-        _termuxChatEvents.update { it + (event.sessionId to event) }
-    }
-
-    fun dismissTermuxChatEvent(sessionId: String) {
-        _termuxChatEvents.update { it - sessionId }
-    }
-
-    private val _termuxRuntimeState = MutableStateFlow(TermuxRuntimeState())
-    val termuxRuntimeState: StateFlow<TermuxRuntimeState> = _termuxRuntimeState.asStateFlow()
-
     private val _workspaceStorageStatus = MutableStateFlow(WorkspaceStorageStatus())
     val workspaceStorageStatus: StateFlow<WorkspaceStorageStatus> = _workspaceStorageStatus.asStateFlow()
 
@@ -277,116 +223,6 @@ class AtonRepository(
     fun openWorkspaceFolderInFiles(path: String = _workspaceStorageStatus.value.workspaceRootPath): Result<Unit> =
         fileManager.openFolderInSystemFiles(path)
 
-    suspend fun refreshTermuxStatus(
-        workDir: String? = null,
-        probe: Boolean = true
-    ): TermuxEnvironmentStatus? = withContext(Dispatchers.IO) {
-        val bridge = termuxBridge ?: return@withContext null
-        _termuxRuntimeState.update { it.copy(isChecking = true) }
-        try {
-            val resolvedWorkDir = ProjectPathResolver.resolveTermuxWorkDir(workDir, null).resolvedPath
-            val status = bridge.status(workDir = resolvedWorkDir, probeExternalApps = probe)
-            val errMsg = if (status.status == TermuxStatus.READY) "" else status.detailMessage
-            preferencesRepository?.setTermuxStatusSnapshot(
-                connected = status.status == TermuxStatus.READY,
-                checkedAtMs = status.checkedAtMs,
-                lastError = errMsg
-            )
-            _termuxRuntimeState.value = TermuxRuntimeState(
-                status = status,
-                isChecking = false,
-                lastError = errMsg
-            )
-            status
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            val safeErr = t.message
-                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                ?: "Unable to verify Termux status."
-            _termuxRuntimeState.update { prev ->
-                prev.copy(isChecking = false, lastError = safeErr)
-            }
-            null
-        }
-    }
-
-    suspend fun disconnectTermux() {
-        termuxBridge?.clearVerifiedCache()
-        preferencesRepository?.setTermuxStatusSnapshot(
-            connected = false,
-            checkedAtMs = 0L,
-            lastError = ""
-        )
-        val refreshed = termuxBridge?.status(workDir = null, probeExternalApps = false)
-        _termuxRuntimeState.value = TermuxRuntimeState(
-            status = refreshed,
-            isChecking = false,
-            lastError = ""
-        )
-    }
-
-    val termuxAgentGateway: TermuxAgentGateway? = termuxBridge?.let { bridge ->
-        object : TermuxAgentGateway {
-            override suspend fun checkStatus(workDir: String?, probe: Boolean): TermuxEnvironmentStatus {
-                return refreshTermuxStatus(workDir, probe) ?: bridge.status(workDir, probe)
-            }
-
-            override suspend fun runCommand(
-                command: String,
-                workDir: String?,
-                background: Boolean,
-                timeoutSec: Int
-            ): TermuxRunResult = bridge.run(
-                command = command,
-                workDir = workDir,
-                background = background,
-                timeoutSec = timeoutSec
-            )
-
-            override fun openTermux(): Result<Unit> = bridge.openTermux()
-
-            override fun openTermuxWithCommand(command: String, workDir: String?): Result<Unit> =
-                bridge.openTermuxWithCommand(command, workDir)
-
-            override suspend fun checkAppUpdate(): TermuxReleaseCheckResult =
-                bridge.checkForTermuxAppUpdate()
-
-            override suspend fun currentPrefs(): Pair<TermuxAccessLevel, Boolean> {
-                val prefs = preferencesRepository?.preferencesFlow?.first()
-                return (prefs?.termuxAccessLevel ?: TermuxAccessLevel.READ_WRITE) to
-                    (prefs?.termuxAgentEnabled ?: true)
-            }
-
-            override suspend fun appLanguage(): String {
-                return preferencesRepository?.preferencesFlow?.first()?.appLanguage ?: "system"
-            }
-
-            override suspend fun permissionRules(): List<PermissionRuleEntity> {
-                return db.permissionRuleDao().observeAll().first()
-            }
-
-            override suspend fun notifyGuidedConnect(sessionId: String, status: TermuxEnvironmentStatus) {
-                postTermuxChatEvent(TermuxChatEvent.GuidedConnect(sessionId = sessionId, status = status))
-            }
-
-            override suspend fun notifyInteractiveCommand(sessionId: String, command: String, workDir: String?) {
-                postTermuxChatEvent(
-                    TermuxChatEvent.InteractiveCommand(
-                        sessionId = sessionId,
-                        command = command,
-                        workDir = workDir
-                    )
-                )
-            }
-
-            override suspend fun notifyUpdateAvailable(sessionId: String, release: TermuxReleaseCheckResult) {
-                postTermuxChatEvent(TermuxChatEvent.UpdateCheck(sessionId = sessionId, release = release))
-            }
-
-            override fun latestDiagnostics() = bridge.lastDiagnostics.value
-        }
-    }
-
     val agentRunManager: AgentRunManager = AgentRunManager(
         store = RoomAgentStore(db, preferencesRepository),
         secretRetriever = { keyId -> keyStore.retrieveSecret(keyId) },
@@ -395,9 +231,8 @@ class AtonRepository(
         keySelectionManager = keySelectionManager,
         // Wired so the agent gets the same terminal the user sees. It used to
         // be null, which silently left the agent without any command tool
-        // unless the external Termux app happened to be installed.
+        // unless a shell backend was available.
         terminalEngine = terminalEngine,
-        termuxGateway = termuxAgentGateway,
         skillRepository = skillRepository,
         webSearchRepository = webSearchRepository,
         mcpServerManager = mcpServerManager,

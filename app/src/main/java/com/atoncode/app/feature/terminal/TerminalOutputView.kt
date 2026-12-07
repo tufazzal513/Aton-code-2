@@ -132,7 +132,7 @@ fun TerminalOutputView(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Interactive POSIX workspace using real Android shell utilities. Package managers (pkg / apt) are not bundled — install Termux for a full Linux package ecosystem.",
+                        text = "Interactive POSIX workspace backed by the embedded Debian environment. Use the Terminal panel to run git, python and apt.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center

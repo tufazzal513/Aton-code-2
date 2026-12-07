@@ -178,7 +178,7 @@ fun TerminalCommandInput(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-            // Termux 2-Row Extra Keys Toolbar
+            // Extra keys toolbar (2 rows of terminal helper keys)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)

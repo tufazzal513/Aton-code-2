@@ -1216,7 +1216,7 @@ fun IdeBottomToolPanel(
     onAskAtonAboutProjectOrFile: () -> Unit,
     onAskAtonAboutPath: (String) -> Unit,
     onOpenFile: (String) -> Unit,
-    onOpenInTermux: () -> Unit,
+    onOpenInTerminal: () -> Unit,
     activeDiagnostics: List<CodeDiagnostic> = emptyList(),
     projectDiagnostics: List<ProjectDiagnosticItem> = emptyList(),
     projectDiagnosticsScannedFiles: Int = 0,
@@ -1230,7 +1230,6 @@ fun IdeBottomToolPanel(
     runStartedAtMs: Long? = null,
     runExitCode: Int? = null,
     runDurationMs: Long? = null,
-    termuxConnected: Boolean = true,
     onOpenRunConfigDialog: () -> Unit = {},
     onRunSelectedConfig: () -> Unit = {},
     onRerunSelectedConfig: () -> Unit = { onRunSelectedConfig() },
@@ -1418,7 +1417,7 @@ fun IdeBottomToolPanel(
                             onStageAndCommitLocal = onStageAndCommitLocalGit,
                             onPushGitHubSync = onPushGitHubSync,
                             onOpenGitHub = onOpenGitHub,
-                            onOpenInTermux = onOpenInTermux,
+                            onOpenInTerminal = onOpenInTerminal,
                             onLoadInlineDiff = onLoadInlineGitDiff,
                             onStageAndCommitSelected = onStageAndCommitSelectedGit,
                             onCommitAndPush = onCommitAndPushGit
@@ -1438,8 +1437,7 @@ fun IdeBottomToolPanel(
                             onSendCtrlC = onSendTerminalCtrlC,
                             onHistoryUp = onTerminalHistoryUp,
                             onHistoryDown = onTerminalHistoryDown,
-                            onClearOutput = onClearTerminalOutput,
-                            onOpenInTermux = onOpenInTermux
+                            onClearOutput = onClearTerminalOutput
                         )
                     }
                     IdeBottomToolTab.RUN -> {
@@ -1457,9 +1455,8 @@ fun IdeBottomToolPanel(
                             onClearOutput = onClearRunOutput,
                             onCopyOutput = onCopyRunOutput,
                             runStartedAtMs = runStartedAtMs,
-                            termuxConnected = termuxConnected,
                             onRerunSelected = onRerunSelectedConfig,
-                            onOpenInTermux = onOpenInTermux
+                            onOpenInTerminal = onOpenInTerminal
                         )
                     }
                     IdeBottomToolTab.PROBLEMS -> {

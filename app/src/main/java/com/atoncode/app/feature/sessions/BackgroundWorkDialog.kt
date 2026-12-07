@@ -54,15 +54,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.atoncode.app.core.background.AgentBackgroundNotificationHelper
-import com.atoncode.app.core.termux.TermuxAccessLevel
-import com.atoncode.app.core.termux.TermuxBridge
-import com.atoncode.app.core.termux.TermuxCommandSpec
-import com.atoncode.app.core.termux.TermuxEnvironmentStatus
-import com.atoncode.app.core.termux.TermuxStatus
-import com.atoncode.app.core.ui.components.TermuxSetupModalDialog
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.example.R
-import kotlinx.coroutines.launch
 
 data class BackgroundPermissionStatus(
     val notificationsGranted: Boolean,
@@ -89,36 +82,12 @@ fun readBackgroundPermissionStatus(context: Context): BackgroundPermissionStatus
 @SuppressLint("BatteryLife")
 @Composable
 fun BackgroundWorkDialog(
-    termuxBridge: TermuxBridge? = null,
-    appLanguage: String = "system",
-    termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
-    onSelectTermuxAccessLevel: (TermuxAccessLevel) -> Unit = {},
     onLater: () -> Unit,
     onCompleted: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val bridge = remember(termuxBridge, context) { termuxBridge ?: TermuxBridge(context.applicationContext) }
     var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
-    var termuxStatus by remember { mutableStateOf<TermuxEnvironmentStatus?>(null) }
-    var isCheckingTermux by remember { mutableStateOf(false) }
-    var isInstallingPkgs by remember { mutableStateOf(false) }
-    var pkgInstallOutput by remember { mutableStateOf<String?>(null) }
-    var showTermuxWizard by remember { mutableStateOf(false) }
-
-    fun refreshTermux(probe: Boolean) {
-        scope.launch {
-            isCheckingTermux = true
-            termuxStatus = bridge.status(workDir = null, probeExternalApps = probe)
-            isCheckingTermux = false
-        }
-    }
-
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        refreshTermux(probe = false)
-    }
-
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
@@ -135,7 +104,6 @@ fun BackgroundWorkDialog(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 status = readBackgroundPermissionStatus(context)
-                refreshTermux(probe = showTermuxWizard)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -251,23 +219,6 @@ fun BackgroundWorkDialog(
                         testTag = "bg_perm_app_settings",
                         onAction = ::openAppSettings
                     )
-
-                    val termuxReady = termuxStatus?.status == TermuxStatus.READY
-                    BackgroundPermissionRow(
-                        title = "Connect Termux (optional)",
-                        description = when (termuxStatus?.status) {
-                            TermuxStatus.READY -> "Connected (${termuxStatus?.versionName ?: "ready"}). Python, Git & Node commands run inside Termux."
-                            TermuxStatus.NOT_INSTALLED -> "Run Python, Git, Node.js & pkg inside the real Termux app. Not installed yet."
-                            else -> "Optional: connect the real Termux app so ATON can run Python, Git, Node & pkg commands."
-                        },
-                        granted = termuxReady,
-                        buttonLabel = "Set up",
-                        testTag = "bg_perm_connect_termux",
-                        onAction = {
-                            refreshTermux(probe = true)
-                            showTermuxWizard = true
-                        }
-                    )
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -300,40 +251,6 @@ fun BackgroundWorkDialog(
                 }
             }
         }
-    }
-
-    if (showTermuxWizard) {
-        TermuxSetupModalDialog(
-            status = termuxStatus,
-            accessLevel = termuxAccessLevel,
-            appLanguage = appLanguage,
-            isChecking = isCheckingTermux,
-            isInstallingPackages = isInstallingPkgs,
-            packageInstallMessage = pkgInstallOutput,
-            onRecheck = { refreshTermux(probe = true) },
-            onOpenTermux = { bridge.openTermux() },
-            onInstallPackages = {
-                scope.launch {
-                    isInstallingPkgs = true
-                    pkgInstallOutput = "Installing python, git, nodejs in Termux…"
-                    val res = bridge.run(
-                        command = TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD,
-                        workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
-                        background = true,
-                        timeoutSec = 300
-                    )
-                    pkgInstallOutput = if (res.isSuccess) {
-                        "Installed python, git and nodejs."
-                    } else {
-                        res.errorMessage ?: res.stderr.ifBlank { "Package install failed." }
-                    }
-                    isInstallingPkgs = false
-                    refreshTermux(probe = true)
-                }
-            },
-            onSelectAccessLevel = onSelectTermuxAccessLevel,
-            onDismiss = { showTermuxWizard = false }
-        )
     }
 }
 

@@ -807,10 +807,10 @@ class IdeUpgradeTests {
         val customList = listOf(
             IdeRunConfig(
                 id = "custom_serve",
-                name = "Termux Dev",
+                name = "Shell Dev",
                 command = "npm run dev",
                 workingDirRelPath = "web",
-                targetType = IdeRunTargetType.TERMUX_COMMAND,
+                targetType = IdeRunTargetType.SHELL_COMMAND,
                 isCustom = true
             )
         )
@@ -818,7 +818,7 @@ class IdeUpgradeTests {
         val encoded = store.readFile(IdeRunConfigManager.RUN_CONFIG_PATH).getOrThrow().content
         val parsed = IdeRunConfigManager.parseRunConfigsJson(encoded)
         assertEquals(1, parsed.size)
-        assertEquals(IdeRunTargetType.TERMUX_COMMAND, parsed.first().targetType)
+        assertEquals(IdeRunTargetType.SHELL_COMMAND, parsed.first().targetType)
         assertEquals("web", parsed.first().workingDirRelPath)
 
         val known = listOf(

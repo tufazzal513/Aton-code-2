@@ -22,11 +22,6 @@ import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.core.mcp.McpToolRegistry
 import com.atoncode.app.core.mcp.McpTransportType
-import com.atoncode.app.core.termux.TermuxAccessLevel
-import com.atoncode.app.core.termux.TermuxBridge
-import com.atoncode.app.core.termux.TermuxCommandSpec
-import com.atoncode.app.core.termux.TermuxEnvironmentStatus
-import com.atoncode.app.core.termux.TermuxReleaseCheckResult
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferences
@@ -74,11 +69,6 @@ data class SettingsUiState(
     val statusMessage: String? = null,
     val webSearchTestStatus: String? = null,
     val mcpInspectOutput: String? = null,
-    val termuxStatus: TermuxEnvironmentStatus? = null,
-    val termuxRelease: TermuxReleaseCheckResult? = null,
-    val isCheckingTermux: Boolean = false,
-    val isInstallingTermuxPkgs: Boolean = false,
-    val termuxPackageOutput: String? = null,
     val gitHubActiveAccount: GitHubAccountEntity? = null,
     val isVerifyingGitHubPat: Boolean = false,
     val gitHubPatError: String? = null,
@@ -103,7 +93,6 @@ class SettingsViewModel(
     private val importProgressState = MutableStateFlow<Pair<Int, Int>?>(null)
     private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
     private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
-    private val termuxBundleState = MutableStateFlow(TermuxSettingsBundle())
     private val githubAuthBundleState = MutableStateFlow(GitHubSettingsBundle())
     private val linuxDiagnostics = MutableStateFlow<String?>(null)
     private var gitHubDevicePollJob: Job? = null
@@ -112,10 +101,6 @@ class SettingsViewModel(
     val linuxDiagnosticsState: StateFlow<String?> = linuxDiagnostics
 
     init {
-        viewModelScope.launch {
-            val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
-            repository.refreshTermuxStatus(workDir = null, probe = canProbe)
-        }
         viewModelScope.launch {
             combine(
                 repository.activeProjectId,
@@ -171,11 +156,9 @@ class SettingsViewModel(
     private val extraMetaFlow = combine(
         projectConfigState,
         importProgressState,
-        termuxBundleState,
-        gitHubFlow,
-        repository.termuxRuntimeState
-    ) { projCfg, importProgress, termuxBundle, ghPair, termuxRuntime ->
-        ExtraMetaBundle(projCfg, importProgress, termuxBundle, ghPair.first, ghPair.second, termuxRuntime)
+        gitHubFlow
+    ) { projCfg, importProgress, ghPair ->
+        ExtraMetaBundle(projCfg, importProgress, ghPair.first, ghPair.second)
     }
 
     /** Bundled Linux environment state; a static value when unavailable. */
@@ -193,8 +176,6 @@ class SettingsViewModel(
     ) { cfg, tools, p7, extraAndLinux, storageStatus ->
         val extra = extraAndLinux.first
         val linuxState = extraAndLinux.second
-        val termux = extra.termux
-        val termuxRuntime = extra.termuxRuntime
         val ghBundle = extra.gitHubBundle
         SettingsUiState(
             preferences = cfg.prefs,
@@ -218,11 +199,6 @@ class SettingsViewModel(
             statusMessage = tools.statusMessage,
             webSearchTestStatus = p7.webSearchTestStatus,
             mcpInspectOutput = p7.mcpInspectOutput,
-            termuxStatus = termuxRuntime.status,
-            termuxRelease = termux.release,
-            isCheckingTermux = termuxRuntime.isChecking || termux.isChecking,
-            isInstallingTermuxPkgs = termux.isInstallingPkgs,
-            termuxPackageOutput = termux.packageOutput,
             gitHubActiveAccount = extra.gitHubActiveAccount,
             isVerifyingGitHubPat = ghBundle.isVerifyingPat,
             gitHubPatError = ghBundle.patError,
@@ -241,16 +217,11 @@ class SettingsViewModel(
     val mcpToolRegistry: McpToolRegistry
         get() = repository.mcpServerManager.toolRegistry
 
-    val termuxBridge: TermuxBridge?
-        get() = repository.termuxBridge
-
     private data class ExtraMetaBundle(
         val projectConfig: ProjectLoadedConfig,
         val importProgress: Pair<Int, Int>?,
-        val termux: TermuxSettingsBundle,
         val gitHubActiveAccount: GitHubAccountEntity?,
-        val gitHubBundle: GitHubSettingsBundle,
-        val termuxRuntime: com.atoncode.app.data.repository.TermuxRuntimeState
+        val gitHubBundle: GitHubSettingsBundle
     )
 
     private data class GitHubSettingsBundle(
@@ -259,13 +230,6 @@ class SettingsViewModel(
         val deviceCode: GitHubDeviceCodeResponse? = null,
         val isPollingDevice: Boolean = false,
         val authError: String? = null
-    )
-
-    private data class TermuxSettingsBundle(
-        val release: TermuxReleaseCheckResult? = null,
-        val isChecking: Boolean = false,
-        val isInstallingPkgs: Boolean = false,
-        val packageOutput: String? = null
     )
 
     fun hasNotificationPermission(): Boolean =
@@ -433,91 +397,6 @@ class SettingsViewModel(
             githubAuthBundleState.value = GitHubSettingsBundle()
             asyncState.value = asyncState.value.copy(second = "GitHub disconnected")
         }
-    }
-
-    fun recheckTermux(probe: Boolean = true) {
-        viewModelScope.launch {
-            repository.refreshTermuxStatus(workDir = null, probe = probe)
-        }
-    }
-
-    fun testTermuxConnection() {
-        recheckTermux(probe = true)
-    }
-
-    fun refreshTermuxOnResume() {
-        viewModelScope.launch {
-            val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
-            repository.refreshTermuxStatus(workDir = null, probe = canProbe)
-        }
-    }
-
-    fun openTermuxApp() {
-        repository.termuxBridge?.openTermux()?.onFailure { err ->
-            asyncState.value = asyncState.value.copy(second = err.message ?: "Termux is not installed")
-        }
-    }
-
-    fun disconnectTermux() {
-        viewModelScope.launch {
-            repository.disconnectTermux()
-            termuxBundleState.value = termuxBundleState.value.copy(release = null, packageOutput = null)
-            asyncState.value = asyncState.value.copy(second = "Termux disconnected from ATON")
-        }
-    }
-
-    fun setTermuxAccessLevel(level: TermuxAccessLevel) {
-        viewModelScope.launch {
-            preferencesRepository.setTermuxAccessLevel(level)
-        }
-    }
-
-    fun setTermuxAgentEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setTermuxAgentEnabled(enabled)
-            if (enabled) {
-                repository.refreshTermuxStatus(workDir = null, probe = true)
-            }
-        }
-    }
-
-    fun installDefaultTermuxPackages() {
-        val bridge = repository.termuxBridge ?: return
-        viewModelScope.launch {
-            termuxBundleState.value = termuxBundleState.value.copy(
-                isInstallingPkgs = true,
-                packageOutput = "Running ${TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD}…"
-            )
-            val res = bridge.run(
-                command = TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD,
-                workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
-                background = true,
-                timeoutSec = 300
-            )
-            val msg = if (res.isSuccess) {
-                "Installed python, git and nodejs."
-            } else {
-                res.errorMessage ?: res.stderr.ifBlank { "Package install failed." }
-            }
-            repository.refreshTermuxStatus(workDir = null, probe = true)
-            termuxBundleState.value = termuxBundleState.value.copy(
-                isInstallingPkgs = false,
-                packageOutput = msg
-            )
-        }
-    }
-
-    fun checkForTermuxUpdate() {
-        val bridge = repository.termuxBridge ?: return
-        viewModelScope.launch {
-            termuxBundleState.value = termuxBundleState.value.copy(isChecking = true)
-            val release = bridge.checkForTermuxAppUpdate()
-            termuxBundleState.value = termuxBundleState.value.copy(release = release, isChecking = false)
-        }
-    }
-
-    fun dismissTermuxReleaseCheck() {
-        termuxBundleState.value = termuxBundleState.value.copy(release = null)
     }
 
     fun setDefaultAgentMode(mode: AgentMode) {

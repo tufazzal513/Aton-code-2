@@ -985,12 +985,7 @@ class AgentLoopController(
             toolsEnabled: Boolean
         ): List<AgentTool> {
             if (!toolsEnabled) return emptyList()
-            val base = registry.toolsForMode(context.agentMode)
-            return if (context.termuxToolsEnabled) {
-                base
-            } else {
-                base.filterNot { it.name in TERMUX_TOOL_NAMES }
-            }
+            return registry.toolsForMode(context.agentMode)
         }
 
         /**

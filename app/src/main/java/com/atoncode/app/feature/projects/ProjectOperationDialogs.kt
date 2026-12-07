@@ -139,7 +139,7 @@ fun EntryContextBottomSheet(
     onCopyAbsolutePath: () -> Unit,
     onCopyRelativePath: () -> Unit,
     onShare: () -> Unit,
-    onOpenInTermux: () -> Unit,
+    onOpenInTerminal: () -> Unit,
     onExportZip: () -> Unit,
     onRevealInFilesApp: () -> Unit,
     onShowProperties: () -> Unit,
@@ -426,10 +426,10 @@ fun EntryContextBottomSheet(
             )
             SheetActionRow(
                 icon = Icons.Rounded.Terminal,
-                label = "Open in terminal (Termux)",
+                label = "Open in terminal",
                 onClick = {
                     onDismiss()
-                    onOpenInTermux()
+                    onOpenInTerminal()
                 }
             )
             if (target.isDirectory) {

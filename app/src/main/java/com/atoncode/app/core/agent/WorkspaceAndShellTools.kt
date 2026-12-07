@@ -3,7 +3,7 @@ package com.atoncode.app.core.agent
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.ProjectWorkspaceManager
 import com.atoncode.app.core.files.WorkingDirResolution
-import com.atoncode.app.core.termux.TermuxOutputProcessor
+import com.atoncode.app.core.terminal.OutputSanitizer
 import com.atoncode.app.domain.model.AgentMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -388,10 +388,10 @@ private class RunCommandTool : AgentTool {
                                 val outLen = liveStdout.size() + liveStderr.size()
                                 if (outLen != lastPushedSize) {
                                     lastPushedSize = outLen
-                                    val sOut = TermuxOutputProcessor.redactSecrets(
+                                    val sOut = OutputSanitizer.redactSecrets(
                                         String(liveStdout.toByteArray(), StandardCharsets.UTF_8)
                                     )
-                                    val sErr = TermuxOutputProcessor.redactSecrets(
+                                    val sErr = OutputSanitizer.redactSecrets(
                                         String(liveStderr.toByteArray(), StandardCharsets.UTF_8)
                                     )
                                     buildLivePartialOutputText(workingDir.absolutePath, sOut, sErr)
@@ -410,8 +410,8 @@ private class RunCommandTool : AgentTool {
                         destroyProcessTree(process)
                         val partialOut = runCatching { stdoutDeferred.await() }.getOrDefault("")
                         val partialErr = runCatching { stderrDeferred.await() }.getOrDefault("")
-                        val safeOut = TermuxOutputProcessor.redactSecrets(partialOut)
-                        val safeErr = TermuxOutputProcessor.redactSecrets(partialErr)
+                        val safeOut = OutputSanitizer.redactSecrets(partialOut)
+                        val safeErr = OutputSanitizer.redactSecrets(partialErr)
                         val formatted = buildOutputText(
                             exitCode = -1,
                             workDir = workingDir.absolutePath,
@@ -431,8 +431,8 @@ private class RunCommandTool : AgentTool {
                     }
 
                     val exitCode = process.exitValue()
-                    val stdoutText = TermuxOutputProcessor.redactSecrets(stdoutDeferred.await())
-                    val stderrText = TermuxOutputProcessor.redactSecrets(stderrDeferred.await())
+                    val stdoutText = OutputSanitizer.redactSecrets(stdoutDeferred.await())
+                    val stderrText = OutputSanitizer.redactSecrets(stderrDeferred.await())
                     val formatted = buildOutputText(
                         exitCode = exitCode,
                         workDir = workingDir.absolutePath,

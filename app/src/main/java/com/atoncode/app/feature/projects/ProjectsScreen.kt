@@ -90,7 +90,7 @@ fun ProjectsScreen(
     onOpenProjectInfo: (String) -> Unit,
     onOpenImportProject: () -> Unit,
     onOpenSession: (String) -> Unit,
-    onOpenInTermux: (workDir: String?) -> Unit = {},
+    onOpenTerminal: (projectId: String, workDir: String?) -> Unit = { _, _ -> },
     onOpenGitHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -315,11 +315,11 @@ fun ProjectsScreen(
                                     onDismissRequest = { menuOpen = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Open in Termux") },
+                                        text = { Text("Open in Terminal") },
                                         leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
                                         onClick = {
                                             menuOpen = false
-                                            onOpenInTermux(project.displayPath)
+                                            onOpenTerminal(project.id, project.displayPath)
                                         }
                                     )
                                     DropdownMenuItem(

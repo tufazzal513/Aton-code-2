@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.atoncode.app.core.termux.TermuxAccessLevel
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.EditorAutosaveMode
@@ -100,11 +99,6 @@ data class UserPreferences(
     val githubPermissionMode: String = "ASK_EVERY_TIME",
     val backgroundOnboardingDismissed: Boolean = false,
     val fallbackOrder: List<FallbackModelTarget> = emptyList(),
-    val termuxConnected: Boolean = false,
-    val termuxLastCheckedAt: Long = 0L,
-    val termuxLastError: String = "",
-    val termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
-    val termuxAgentEnabled: Boolean = true,
     val appLanguage: String = "system",
     val lastModelPerProvider: Map<String, String> = emptyMap(),
     val customSafWorkspaceUri: String = "",
@@ -181,11 +175,6 @@ class UserPreferencesRepository internal constructor(
         val GITHUB_PERMISSION_MODE = stringPreferencesKey("github_permission_mode")
         val BACKGROUND_ONBOARDING_DISMISSED = booleanPreferencesKey("background_onboarding_dismissed")
         val FALLBACK_ORDER_JSON = stringPreferencesKey("fallback_order_json")
-        val TERMUX_CONNECTED = booleanPreferencesKey("termux_connected")
-        val TERMUX_LAST_CHECKED_AT = stringPreferencesKey("termux_last_checked_at")
-        val TERMUX_LAST_ERROR = stringPreferencesKey("termux_last_error")
-        val TERMUX_ACCESS_LEVEL = stringPreferencesKey("termux_access_level")
-        val TERMUX_AGENT_ENABLED = booleanPreferencesKey("termux_agent_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val LAST_MODEL_PER_PROVIDER_JSON = stringPreferencesKey("last_model_per_provider_json")
         val CUSTOM_SAF_WORKSPACE_URI = stringPreferencesKey("custom_saf_workspace_uri")
@@ -254,13 +243,6 @@ class UserPreferencesRepository internal constructor(
                 ?.takeIf { it.isNotBlank() }
                 ?.let { raw -> runCatching { json.decodeFromString<List<FallbackModelTarget>>(raw) }.getOrNull() }
                 ?: emptyList(),
-            termuxConnected = prefs[Keys.TERMUX_CONNECTED] ?: false,
-            termuxLastCheckedAt = prefs[Keys.TERMUX_LAST_CHECKED_AT]?.toLongOrNull() ?: 0L,
-            termuxLastError = prefs[Keys.TERMUX_LAST_ERROR] ?: "",
-            termuxAccessLevel = prefs[Keys.TERMUX_ACCESS_LEVEL]
-                ?.let { runCatching { TermuxAccessLevel.valueOf(it) }.getOrNull() }
-                ?: TermuxAccessLevel.READ_WRITE,
-            termuxAgentEnabled = prefs[Keys.TERMUX_AGENT_ENABLED] ?: true,
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
             lastModelPerProvider = decodeLastModelPerProvider(prefs[Keys.LAST_MODEL_PER_PROVIDER_JSON]),
             customSafWorkspaceUri = prefs[Keys.CUSTOM_SAF_WORKSPACE_URI] ?: "",
@@ -482,29 +464,6 @@ class UserPreferencesRepository internal constructor(
                 prefs[Keys.FALLBACK_ORDER_JSON] = json.encodeToString(filtered)
             }
         }
-    }
-
-    suspend fun setTermuxStatusSnapshot(connected: Boolean, checkedAtMs: Long, lastError: String) {
-        dataStore.edit {
-            it[Keys.TERMUX_CONNECTED] = connected
-            it[Keys.TERMUX_LAST_CHECKED_AT] = checkedAtMs.toString()
-            it[Keys.TERMUX_LAST_ERROR] = lastError.take(300)
-        }
-    }
-
-    suspend fun clearTermuxConnection() {
-        dataStore.edit {
-            it[Keys.TERMUX_CONNECTED] = false
-            it[Keys.TERMUX_LAST_ERROR] = ""
-        }
-    }
-
-    suspend fun setTermuxAccessLevel(level: TermuxAccessLevel) {
-        dataStore.edit { it[Keys.TERMUX_ACCESS_LEVEL] = level.name }
-    }
-
-    suspend fun setTermuxAgentEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.TERMUX_AGENT_ENABLED] = enabled }
     }
 
     suspend fun setAppLanguage(languageCode: String) {

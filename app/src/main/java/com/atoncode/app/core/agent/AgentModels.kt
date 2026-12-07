@@ -17,18 +17,6 @@ import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.serialization.json.JsonObject
 
-val TERMUX_TOOL_NAMES: Set<String> = setOf(
-    "termux_status",
-    "termux_connect",
-    "termux_open",
-    "termux_run",
-    "termux_logs",
-    "termux_stop",
-    "termux_update_packages",
-    "termux_check_app_update",
-    "android_permission_help"
-)
-
 enum class ToolOperationKind(
     val isMutating: Boolean,
     val defaultCategory: PermissionCategory
@@ -115,7 +103,6 @@ data class AgentExecutionContext(
     val commandTimeoutSeconds: Int = 60,
     val toolTimeoutMs: Long = 30_000L,
     val autoApproveCommands: Boolean = false,
-    val termuxToolsEnabled: Boolean = true,
     val toolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
     val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
     val activeSkills: List<ActivatedSkillPrompt> = emptyList(),
@@ -124,7 +111,6 @@ data class AgentExecutionContext(
     val currentExecutionId: String? = null,
     val onToolPartialOutput: (suspend (executionId: String, partialOutput: String) -> Unit)? = null,
     val terminalApprovalRequester: (suspend (TerminalApprovalRequest) -> TerminalApprovalDecision)? = null,
-    val termuxApprovalRequester: (suspend (PendingApprovalRequest) -> PermissionDecision)? = null,
     val questionAnswerer: (suspend (questionId: String, args: JsonObject) -> String)? = null,
     val projectCreator: (suspend (name: String, template: String?, description: String?) -> Result<CreatedProjectWorkspaceInfo>)? = null,
     val projectImporter: (suspend (sourcePath: String, newName: String?, skipGitObjects: Boolean) -> Result<ImportedProjectWorkspaceInfo>)? = null,

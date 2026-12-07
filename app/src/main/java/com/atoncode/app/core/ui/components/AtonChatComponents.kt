@@ -70,6 +70,7 @@ import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolExecutionStatus
+import com.atoncode.app.feature.chat.isCommandExecutionTool
 
 @Composable
 fun CodeBlock(
@@ -134,8 +135,7 @@ fun GroupedToolExecutionsBlock(
     executions: List<ToolExecutionEntity>,
     isRunningGroup: Boolean,
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
-    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
-    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunShellCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -155,8 +155,7 @@ fun GroupedToolExecutionsBlock(
                 is com.atoncode.app.feature.chat.TurnToolSegment.CommandSegment -> {
                     CommandExecutionCard(
                         execution = segment.execution,
-                        onOpenInTermux = onOpenInTermux,
-                        onRerunTermuxCommand = onRerunTermuxCommand,
+                        onRerunCommand = onRerunShellCommand,
                         onCopied = onCopied
                     )
                 }
@@ -185,8 +184,7 @@ fun GroupedToolExecutionsBlock(
                         segment = segment,
                         isRunningTrailingGroup = isTrailingActive,
                         onAnswerQuestion = onAnswerQuestion,
-                        onOpenInTermux = onOpenInTermux,
-                        onRerunTermuxCommand = onRerunTermuxCommand,
+                        onRerunCommand = onRerunShellCommand,
                         onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )
@@ -201,8 +199,7 @@ private fun ToolGroupSegmentView(
     segment: com.atoncode.app.feature.chat.TurnToolSegment.ToolGroupSegment,
     isRunningTrailingGroup: Boolean,
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
-    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
-    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null
 ) {
@@ -215,8 +212,7 @@ private fun ToolGroupSegmentView(
             execution = single,
             repeatCount = 1,
             onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(single.id, answer) },
-            onOpenInTermux = onOpenInTermux,
-            onRerunTermuxCommand = onRerunTermuxCommand,
+            onRerunCommand = onRerunCommand,
             onOpenFileInEditor = onOpenFileInEditor,
             onCopied = onCopied
         )
@@ -311,8 +307,7 @@ private fun ToolGroupSegmentView(
                                         repeatCount = item.repeatCount,
                                         embeddedInGroup = true,
                                         onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(item.primary.id, answer) },
-                                        onOpenInTermux = onOpenInTermux,
-                                        onRerunTermuxCommand = onRerunTermuxCommand,
+                                        onRerunCommand = onRerunCommand,
                                         onOpenFileInEditor = onOpenFileInEditor,
                                         onCopied = onCopied
                                     )
@@ -329,8 +324,7 @@ private fun ToolGroupSegmentView(
                 execution = activeTrailing.primary,
                 repeatCount = activeTrailing.repeatCount,
                 onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(activeTrailing.primary.id, answer) },
-                onOpenInTermux = onOpenInTermux,
-                onRerunTermuxCommand = onRerunTermuxCommand,
+                onRerunCommand = onRerunCommand,
                 onOpenFileInEditor = onOpenFileInEditor,
                 onCopied = onCopied
             )
@@ -411,8 +405,7 @@ private fun AnsweredQuestionSummaryRow(
 @Composable
 fun CommandExecutionCard(
     execution: ToolExecutionEntity,
-    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
-    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -435,11 +428,7 @@ fun CommandExecutionCard(
     }
 
     val commandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
-        if (execution.toolName.equals("termux_update_packages", ignoreCase = true)) {
-            "pkg upgrade -y" to execution.targetPath
-        } else {
-            parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
-        }
+        parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
     }
     val commandText = commandInfo?.first ?: execution.summary.ifBlank { execution.toolName }
     val workingDir = commandInfo?.second
@@ -469,7 +458,7 @@ fun CommandExecutionCard(
         com.atoncode.app.feature.chat.truncateOutputForDisplay(fullOutputText)
     }
     val (parsedStdout, parsedStderr) = remember(displayOutputText) {
-        splitTermuxOutputStreams(displayOutputText)
+        splitShellOutputStreams(displayOutputText)
     }
     val scrollState = rememberScrollState()
     LaunchedEffect(displayOutputText.length, isInProgress) {
@@ -519,13 +508,7 @@ fun CommandExecutionCard(
                     )
                 }
                 Text(
-                    text = if (execution.toolName.equals("termux_run", ignoreCase = true)) {
-                        "Ran in Termux"
-                    } else if (execution.toolName.equals("termux_update_packages", ignoreCase = true)) {
-                        "Updated Termux"
-                    } else {
-                        "Ran command"
-                    },
+                    text = "Ran command",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -650,22 +633,13 @@ fun CommandExecutionCard(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                if (!isInProgress && onRerunTermuxCommand != null && execution.toolName.startsWith("termux_")) {
+                if (!isInProgress && onRerunCommand != null && isCommandExecutionTool(execution.toolName)) {
                     TextButton(
-                        onClick = { onRerunTermuxCommand(commandText, workingDir) },
+                        onClick = { onRerunCommand(commandText, workingDir) },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.testTag("rerun_termux_button_${execution.id}")
+                        modifier = Modifier.testTag("rerun_command_${execution.id}")
                     ) {
                         Text("Re-run", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                if (onOpenInTermux != null && execution.toolName.startsWith("termux_")) {
-                    TextButton(
-                        onClick = { onOpenInTermux(commandText, workingDir) },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.testTag("open_in_termux_button_${execution.id}")
-                    ) {
-                        Text("Termux", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -719,8 +693,7 @@ fun ToolExecutionCard(
     repeatCount: Int = 1,
     embeddedInGroup: Boolean = false,
     onAnswerQuestion: ((String) -> Unit)? = null,
-    onOpenInTermux: ((command: String, workingDirectory: String?) -> Unit)? = null,
-    onRerunTermuxCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
+    onRerunCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -777,16 +750,8 @@ fun ToolExecutionCard(
         com.atoncode.app.feature.chat.truncateOutputForDisplay(execution.resultText)
     }
     val shellCommandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
-        if (execution.toolName.equals("termux_run", ignoreCase = true) ||
-            execution.toolName.equals("termux_update_packages", ignoreCase = true) ||
-            execution.toolName.equals("terminal_run_command", ignoreCase = true) ||
-            execution.toolName.equals("run_command", ignoreCase = true)
-        ) {
-            if (execution.toolName.equals("termux_update_packages", ignoreCase = true)) {
-                "pkg upgrade -y" to execution.targetPath
-            } else {
-                parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
-            }
+        if (isCommandExecutionTool(execution.toolName)) {
+            parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
         } else {
             null
         }
@@ -795,7 +760,7 @@ fun ToolExecutionCard(
         Regex("""Exit Code:\s*(-?\d+)""").find(execution.resultText)?.groupValues?.getOrNull(1)?.toIntOrNull()
     }
     val (parsedStdout, parsedStderr) = remember(displayResultText) {
-        splitTermuxOutputStreams(displayResultText)
+        splitShellOutputStreams(displayResultText)
     }
 
     val displayToolName = remember(execution.toolName) {
@@ -969,112 +934,6 @@ fun ToolExecutionCard(
                 }
             }
 
-            val isTermuxTool = execution.toolName.startsWith("termux_", ignoreCase = true)
-            val isTermuxFailure = isTermuxTool && !isInProgress && !isSuccess
-            if (isTermuxFailure) {
-                val parsedTermuxErr = remember(execution.errorMessage, execution.resultText) {
-                    parseTermuxToolError(
-                        errorMessage = execution.errorMessage,
-                        resultText = execution.resultText
-                    )
-                }
-                var showTermuxDetails by remember(execution.id) { mutableStateOf(false) }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .testTag("termux_tool_error_banner_${execution.id}")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (!parsedTermuxErr.stage.isNullOrBlank()) {
-                            Text(
-                                text = "Stage: ${parsedTermuxErr.stage}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        Text(
-                            text = parsedTermuxErr.error,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!parsedTermuxErr.suggestedFix.isNullOrBlank()) {
-                            Text(
-                                text = "Suggested fix: ${parsedTermuxErr.suggestedFix}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = { showTermuxDetails = !showTermuxDetails },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                modifier = Modifier.testTag("termux_tool_error_details_toggle_${execution.id}")
-                            ) {
-                                Text(
-                                    text = if (showTermuxDetails) "Hide details" else "Details",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = if (showTermuxDetails) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = if (showTermuxDetails) "Hide details" else "Show details",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            if (shellCommandInfo != null && onRerunTermuxCommand != null) {
-                                TextButton(
-                                    onClick = { onRerunTermuxCommand(shellCommandInfo.first, shellCommandInfo.second) },
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text("Re-run", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(visible = showTermuxDetails) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = atonColors.codeSurface,
-                                border = BorderStroke(1.dp, atonColors.subtleBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("termux_tool_error_details_body_${execution.id}")
-                            ) {
-                                Text(
-                                    text = displayResultText.ifBlank {
-                                        execution.errorMessage ?: "No diagnostic details recorded."
-                                    },
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState())
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(10.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
             AnimatedVisibility(visible = expanded) {
                 Column(
@@ -1216,38 +1075,22 @@ fun ToolExecutionCard(
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
-                    if (shellCommandInfo != null && (onOpenInTermux != null || onRerunTermuxCommand != null)) {
+                    if (shellCommandInfo != null && onRerunCommand != null) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (onRerunTermuxCommand != null) {
-                                TextButton(
-                                    onClick = { onRerunTermuxCommand(shellCommandInfo.first, shellCommandInfo.second) },
-                                    modifier = Modifier.testTag("rerun_termux_button_${execution.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Re-run")
-                                }
-                            }
-                            if (onOpenInTermux != null) {
-                                TextButton(
-                                    onClick = { onOpenInTermux(shellCommandInfo.first, shellCommandInfo.second) },
-                                    modifier = Modifier.testTag("open_in_termux_button_${execution.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Terminal,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Open in Termux")
-                                }
+                            TextButton(
+                                onClick = { onRerunCommand(shellCommandInfo.first, shellCommandInfo.second) },
+                                modifier = Modifier.testTag("rerun_command_${execution.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Re-run")
                             }
                         }
                     }
@@ -1410,14 +1253,6 @@ fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()
     "find_text_in_files" -> "Searched"
     "terminal_run_command" -> "Ran command"
     "run_command" -> "Ran command"
-    "termux_run" -> "Ran in Termux"
-    "termux_logs" -> "Read Termux logs"
-    "termux_stop" -> "Stopped Termux process"
-    "termux_update_packages" -> "Updated Termux packages"
-    "termux_status" -> "Checked Termux"
-    "termux_connect" -> "Connect Termux"
-    "termux_open" -> "Opened Termux"
-    "termux_check_app_update" -> "Checked Termux update"
     "android_permission_help" -> "Permission help"
     "create_project" -> "Created project"
     "import_project" -> "Imported project"
@@ -1441,7 +1276,7 @@ private fun extractCompactArgHint(raw: String): String? {
     }.getOrNull()
 }
 
-private fun splitTermuxOutputStreams(raw: String): Pair<String?, String?> {
+private fun splitShellOutputStreams(raw: String): Pair<String?, String?> {
     if (raw.isBlank() || ("[stdout]" !in raw && "[stderr]" !in raw)) return null to null
     val stdoutIdx = raw.indexOf("[stdout]")
     val stderrIdx = raw.indexOf("[stderr]")
@@ -1454,51 +1289,6 @@ private fun splitTermuxOutputStreams(raw: String): Pair<String?, String?> {
         raw.substring(stderrIdx + "[stderr]".length).trim().takeIf { it.isNotEmpty() }
     } else null
     return stdoutText to stderrText
-}
-
-private data class ParsedTermuxToolError(
-    val stage: String?,
-    val error: String,
-    val suggestedFix: String?
-)
-
-private fun parseTermuxToolError(
-    errorMessage: String?,
-    resultText: String
-): ParsedTermuxToolError {
-    val lines = errorMessage.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
-    var stage: String? = null
-    var errorLine: String? = null
-    var fixLine: String? = null
-    val otherLines = mutableListOf<String>()
-
-    for (line in lines) {
-        when {
-            line.startsWith("Stage:", ignoreCase = true) ->
-                stage = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
-            line.startsWith("Error:", ignoreCase = true) ->
-                errorLine = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
-            line.startsWith("Fix:", ignoreCase = true) || line.startsWith("Suggested fix:", ignoreCase = true) ->
-                fixLine = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
-            else -> otherLines.add(line)
-        }
-    }
-
-    if (stage == null && resultText.isNotBlank()) {
-        stage = Regex("""Stage:\s*([^\n]+)""").find(resultText)?.groupValues?.getOrNull(1)?.trim()
-    }
-    if (fixLine == null && resultText.isNotBlank()) {
-        fixLine = Regex("""Suggested fix:\s*([^\n]+)""").find(resultText)?.groupValues?.getOrNull(1)?.trim()
-    }
-
-    val resolvedError = errorLine
-        ?: otherLines.joinToString(" ").takeIf { it.isNotBlank() }
-        ?: "Termux command failed."
-    return ParsedTermuxToolError(
-        stage = stage,
-        error = resolvedError,
-        suggestedFix = fixLine
-    )
 }
 
 private fun prettyPrintJsonOrRaw(raw: String): String {

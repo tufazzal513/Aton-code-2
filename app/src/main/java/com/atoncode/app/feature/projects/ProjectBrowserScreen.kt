@@ -9,10 +9,9 @@ fun ProjectBrowserScreen(
     onBack: () -> Unit,
     onOpenProjectInfo: (String) -> Unit,
     onOpenSession: (String) -> Unit = {},
-    onOpenInTermux: (workDir: String?) -> Unit = {},
-    onOpenTermuxCommand: (command: String?, workDir: String?) -> Unit = { _, wd -> onOpenInTermux(wd) },
     onOpenGitHub: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    initialTerminalDir: String? = null,
     modifier: Modifier = Modifier
 ) {
     IdeWorkspaceScreen(
@@ -20,10 +19,9 @@ fun ProjectBrowserScreen(
         onBack = onBack,
         onOpenProjectInfo = onOpenProjectInfo,
         onOpenSession = onOpenSession,
-        onOpenInTermux = onOpenInTermux,
-        onOpenTermuxCommand = onOpenTermuxCommand,
         onOpenGitHub = onOpenGitHub,
         onOpenSettings = onOpenSettings,
+        initialTerminalDir = initialTerminalDir,
         modifier = modifier
     )
 }

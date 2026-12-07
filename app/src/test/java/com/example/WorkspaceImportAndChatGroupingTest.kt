@@ -15,7 +15,6 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.feature.chat.TurnToolSegment
-import com.atoncode.app.feature.chat.deduplicateTermuxStatus
 import com.atoncode.app.feature.chat.formatMergedToolTarget
 import com.atoncode.app.feature.chat.mergeRepeatedReads
 import com.atoncode.app.feature.chat.partitionTurnToolSegments
@@ -361,7 +360,7 @@ class WorkspaceImportAndChatGroupingTest {
     }
 
     @Test
-    fun chatToolGrouping_mergesRepeatedReads_deduplicatesTermuxStatus_splitsCommands_andCapsRows() {
+    fun chatToolGrouping_mergesRepeatedReads_splitsCommands_andCapsRows() {
         fun exec(
             id: String,
             tool: String,
@@ -381,10 +380,8 @@ class WorkspaceImportAndChatGroupingTest {
         )
 
         val executions = listOf(
-            exec("t1", "termux_status", summary = "Checking Termux"),
             exec("t2", "read_file", path = "src/style.css"),
             exec("t3", "read_file", path = "./src/style.css"),
-            exec("t4", "termux_status", summary = "Checked Termux"),
             exec("t5", "read_file", path = "src/style.css"),
             exec("t6", "list_dir", path = "src"),
             exec("c1", "run_command", args = """{"command":"npm test"}"""),
@@ -392,17 +389,12 @@ class WorkspaceImportAndChatGroupingTest {
             exec("t7", "write_file", path = "src/app.js")
         )
 
-        // 1. termux_status deduplicated to at most 1 per turn (keeps latest)
-        val deduped = deduplicateTermuxStatus(executions)
-        assertEquals(1, deduped.count { it.toolName == "termux_status" })
-        assertEquals("t4", deduped.first { it.toolName == "termux_status" }.id)
-
-        // 2. Partition separates tool groups from command cards & questions in order
+        // 1. Partition separates tool groups from command cards & questions in order
         val segments = partitionTurnToolSegments(executions)
         assertEquals(4, segments.size)
         val group1 = segments[0] as TurnToolSegment.ToolGroupSegment
-        assertEquals(5, group1.totalStepCount) // 1 termux_status (deduped) + 3 reads + 1 list_dir
-        assertEquals(3, group1.items.size) // merged style.css + termux_status + list_dir
+        assertEquals(4, group1.totalStepCount) // 3 reads + 1 list_dir
+        assertEquals(2, group1.items.size) // merged style.css + list_dir
         val mergedStyle = group1.items.first { formatMergedToolTarget(it.primary) == "style.css" }
         assertEquals(3, mergedStyle.repeatCount)
         assertEquals("style.css", formatMergedToolTarget(mergedStyle.primary))
@@ -411,7 +403,7 @@ class WorkspaceImportAndChatGroupingTest {
         assertTrue(segments[2] is TurnToolSegment.QuestionSegment)
         assertTrue(segments[3] is TurnToolSegment.ToolGroupSegment)
 
-        // 3. Row capping at 20 with Show all N count
+        // 2. Row capping at 20 with Show all N count
         val many = (1..25).map { idx -> exec("r$idx", "read_file", path = "file_$idx.kt") }
         val mergedMany = mergeRepeatedReads(many)
         val (collapsedRows, totalHiddenSourceCount) = visibleRecentRows(mergedMany, showAll = false)
@@ -424,7 +416,7 @@ class WorkspaceImportAndChatGroupingTest {
         assertEquals(25, expandedRows.size)
         assertEquals(0, totalExpanded)
 
-        // 4. Display output truncation > 3000 chars without touching original text
+        // 3. Display output truncation > 3000 chars without touching original text
         val rawLong = "x".repeat(3500)
         val (truncated, wasTruncated) = truncateOutputForDisplay(rawLong)
         assertTrue(wasTruncated)

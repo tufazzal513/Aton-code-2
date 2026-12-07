@@ -20,13 +20,6 @@ sealed interface WorkingDirResolution {
     ) : WorkingDirResolution
 }
 
-data class TermuxWorkDirResolution(
-    val resolvedPath: String?,
-    val isSharedStoragePath: Boolean = false,
-    val isOpaqueContentUri: Boolean = false,
-    val note: String? = null
-)
-
 data class WorkspaceRootEnsureResult(
     val directory: File,
     val isReady: Boolean,
@@ -36,7 +29,7 @@ data class WorkspaceRootEnsureResult(
 
 /**
  * Single canonical path resolver shared across file tools, run_command, SAF display paths,
- * repository project registration, UI pickers, Storage settings, and Termux working-directory translation.
+ * repository project registration, UI pickers, and Storage settings.
  *
  * Canonical workspace root = `/storage/emulated/0/AtonCodeProjects` (when full storage access is granted),
  * falling back to app-specific `getExternalFilesDir("projects")` in Limited storage mode.
@@ -408,39 +401,6 @@ object ProjectPathResolver {
             directory = candidate,
             normalizedProjectPath = projectRoot.absolutePath,
             createdMissingProjectRoot = createdMissing
-        )
-    }
-
-    /**
-     * Resolves a project or requested path for Termux execution without ever leaving literal "~/"
-     * on workspace paths.
-     */
-    fun resolveTermuxWorkDir(
-        projectDisplayPath: String?,
-        requestedWorkDir: String? = null,
-        externalStorageRoot: String = DEFAULT_EXTERNAL_STORAGE_ROOT
-    ): TermuxWorkDirResolution {
-        val raw = requestedWorkDir?.trim()?.takeIf { it.isNotEmpty() }
-            ?: projectDisplayPath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return TermuxWorkDirResolution(resolvedPath = null)
-
-        val resolved = resolveAbsolutePath(raw, externalStorageRoot)
-        if (resolved == null) {
-            return TermuxWorkDirResolution(
-                resolvedPath = null,
-                isOpaqueContentUri = isContentUri(raw),
-                note = if (isContentUri(raw)) {
-                    "Project uses a SAF content:// folder; defaulting Termux to its home directory."
-                } else {
-                    null
-                }
-            )
-        }
-        val isShared = resolved.startsWith("/storage/", ignoreCase = true) ||
-            resolved.startsWith("/sdcard", ignoreCase = true)
-        return TermuxWorkDirResolution(
-            resolvedPath = resolved,
-            isSharedStoragePath = isShared
         )
     }
 

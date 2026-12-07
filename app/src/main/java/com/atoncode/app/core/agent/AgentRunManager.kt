@@ -48,7 +48,6 @@ class AgentRunManager(
     private val storageResolver: suspend (projectId: String) -> ProjectStorageOperations?,
     private val keySelectionManager: ApiKeySelectionManager = ApiKeySelectionManager(),
     private val terminalEngine: TerminalEngine? = null,
-    private val termuxGateway: TermuxAgentGateway? = null,
     private val skillRepository: SkillRepository? = null,
     private val webSearchRepository: WebSearchRepository? = null,
     private val mcpServerManager: McpServerManager? = null,
@@ -68,7 +67,6 @@ class AgentRunManager(
 ) {
     val toolRegistry = AgentToolRegistry(
         terminalEngine = terminalEngine,
-        termuxGateway = termuxGateway,
         includeWorkspaceShellTools = true
     )
     val permissionManager = AgentPermissionManager(
@@ -302,7 +300,6 @@ class AgentRunManager(
         }
 
         val (autoApproveCommands, commandTimeoutSeconds) = runCatching { commandPrefsProvider() }.getOrDefault(false to 60)
-        val termuxAgentEnabled = runCatching { termuxGateway?.currentPrefs()?.second ?: true }.getOrDefault(true)
         val resolvedModelForMode = session.modelId.ifBlank {
             store.getProvider(session.providerId)?.let { it.customModelId.ifBlank { it.defaultModelId } }.orEmpty()
         }
@@ -328,7 +325,6 @@ class AgentRunManager(
             reasoningEffort = reasoningEffort,
             commandTimeoutSeconds = commandTimeoutSeconds,
             autoApproveCommands = autoApproveCommands,
-            termuxToolsEnabled = termuxAgentEnabled,
             toolCallingMode = resolvedToolCallingMode,
             aiResponseLanguage = resolvedAiResponseLanguage,
             activeSkills = activeSkills,
@@ -379,7 +375,6 @@ class AgentRunManager(
                     } else {
                         prev.activeSkills
                     }
-                val refreshedTermuxEnabled = runCatching { termuxGateway?.currentPrefs()?.second ?: prev.termuxToolsEnabled }.getOrDefault(prev.termuxToolsEnabled)
                 val refreshedAiResponseLanguage = runCatching { aiResponseLanguageProvider() }.getOrDefault(prev.aiResponseLanguage)
                 val resolvedId = newProj?.id ?: newProjId
                 if (!resolvedId.isNullOrBlank()) activeSessionProjectIds[sessionId] = resolvedId
@@ -389,7 +384,6 @@ class AgentRunManager(
                     projectDescription = newProj?.description ?: prev.projectDescription,
                     projectDisplayPath = newProj?.displayPath ?: prev.projectDisplayPath,
                     storage = newStorage ?: prev.storage,
-                    termuxToolsEnabled = refreshedTermuxEnabled,
                     aiResponseLanguage = refreshedAiResponseLanguage,
                     activeSkills = newActiveSkills,
                     projectImporter = prev.projectImporter,
@@ -552,8 +546,7 @@ class AgentRunManager(
                 )
                 val isCommandTool = event.execution.toolName in setOf(
                     "terminal_run_command", "run_command",
-                    "termux_run", "termux_update_packages",
-                    "run_terminal_command", "run_shell_command", "termux_run_command", "github_pull_sync"
+                    "run_terminal_command", "run_shell_command", "github_pull_sync"
                 )
                 if (isOk && (isMutating || isCommandTool)) {
                     _workspaceMutationEvents.tryEmit(

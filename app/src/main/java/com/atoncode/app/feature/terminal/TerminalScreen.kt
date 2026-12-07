@@ -1,6 +1,5 @@
 package com.atoncode.app.feature.terminal
 
-import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -62,11 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,7 +89,6 @@ fun TerminalScreen(
     val atonColors = LocalAtonColors.current
     val active = uiState.activeSession
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -102,14 +97,6 @@ fun TerminalScreen(
 
     var sessionForActions by remember { mutableStateOf<TerminalSessionSnapshot?>(null) }
     var renameDraft by remember { mutableStateOf("") }
-
-    val isTermuxInstalled = remember(context) {
-        runCatching {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo("com.termux", 0)
-            true
-        }.getOrDefault(false)
-    }
 
     LaunchedEffect(uiState.sessions.size) {
         if (uiState.sessions.isNotEmpty()) {
@@ -370,35 +357,6 @@ fun TerminalScreen(
                         }
                     },
                     actions = {
-                        if (isTermuxInstalled) {
-                            IconButton(
-                                onClick = {
-                                    val cwd = active?.currentWorkingDirectory
-                                    if (!cwd.isNullOrBlank()) {
-                                        clipboard.setText(AnnotatedString("cd \"$cwd\""))
-                                    }
-                                    val launchIntent = context.packageManager.getLaunchIntentForPackage("com.termux")
-                                    if (launchIntent != null) {
-                                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        runCatching { context.startActivity(launchIntent) }
-                                            .onSuccess {
-                                                viewModel.showMessage("Opened Termux (copied cd command)")
-                                            }
-                                            .onFailure { err ->
-                                                viewModel.showMessage("Unable to open Termux: ${err.message}")
-                                            }
-                                    } else {
-                                        viewModel.showMessage("Termux launcher activity unavailable.")
-                                    }
-                                },
-                                modifier = Modifier.testTag("open_in_termux_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = "Open in Termux"
-                                )
-                            }
-                        }
                         IconButton(
                             onClick = { viewModel.setEnvironmentDialogVisible(true) },
                             modifier = Modifier.testTag("terminal_environment_button")

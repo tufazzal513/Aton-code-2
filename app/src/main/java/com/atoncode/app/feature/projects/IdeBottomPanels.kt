@@ -134,12 +134,11 @@ fun RunToolWindowContent(
     onClearOutput: () -> Unit,
     onCopyOutput: (String) -> Unit,
     runStartedAtMs: Long? = null,
-    termuxConnected: Boolean = true,
     onRerunSelected: () -> Unit = {
         if (isRunActive) onStopRun()
         onRunSelected()
     },
-    onOpenInTermux: () -> Unit = {}
+    onOpenInTerminal: () -> Unit = {}
 ) {
     val ide = IdeColors.current()
     val listState = rememberLazyListState()
@@ -351,35 +350,6 @@ fun RunToolWindowContent(
         }
         HorizontalDivider(thickness = 1.dp, color = ide.border)
 
-        if (selectedRunConfig?.targetType == IdeRunTargetType.TERMUX_COMMAND && !termuxConnected) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ide.warning.copy(alpha = 0.12f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Rounded.Terminal, contentDescription = null, tint = ide.warning, modifier = Modifier.size(15.dp))
-                Text(
-                    text = "Termux not connected. Open Termux or verify RUN_COMMAND permission.",
-                    style = IdeTypography.statusBar,
-                    color = ide.text,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                TextButton(
-                    onClick = onOpenInTermux,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp)
-                ) {
-                    Text("Connect Termux", style = IdeTypography.statusBar, color = ide.accentTextLight)
-                }
-            }
-            HorizontalDivider(thickness = 1.dp, color = ide.border)
-        }
-
         if (runOutputLines.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -505,7 +475,6 @@ private fun TargetBadgeChip(targetType: IdeRunTargetType) {
     val ide = IdeColors.current()
     val (label, tint) = when (targetType) {
         IdeRunTargetType.SHELL_COMMAND -> "Shell" to ide.accentTextLight
-        IdeRunTargetType.TERMUX_COMMAND -> "Termux" to ide.ok
         IdeRunTargetType.HTML_PREVIEW -> "HTML" to ide.warning
     }
     Surface(
@@ -535,8 +504,7 @@ fun TerminalToolWindowContent(
     onSendCtrlC: () -> Unit,
     onHistoryUp: () -> Unit,
     onHistoryDown: () -> Unit,
-    onClearOutput: () -> Unit,
-    onOpenInTermux: () -> Unit
+    onClearOutput: () -> Unit
 ) {
     val ide = IdeColors.current()
     val lines = snapshot?.outputLines.orEmpty()
@@ -586,24 +554,6 @@ fun TerminalToolWindowContent(
                         Icon(Icons.Rounded.Stop, contentDescription = "Stop command", tint = ide.error, modifier = Modifier.size(12.dp))
                         Text("Stop", style = IdeTypography.statusBar, color = ide.error)
                     }
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = ide.runChipBg,
-                border = BorderStroke(1.dp, ide.border),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(onClick = onOpenInTermux)
-                    .testTag("terminal_open_termux_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Rounded.Terminal, contentDescription = null, tint = ide.accentTextLight, modifier = Modifier.size(12.dp))
-                    Text("Termux", style = IdeTypography.statusBar, color = ide.accentTextLight)
                 }
             }
             IconButton(
@@ -671,7 +621,7 @@ fun TerminalToolWindowContent(
             if (lines.isEmpty()) {
                 item(key = "empty_hint") {
                     Text(
-                        text = "ATON shell ready in $cwdLabel. Enter a command below or tap Termux.",
+                        text = "ATON shell ready in $cwdLabel. Enter a command below.",
                         style = AtonMonoTypography.small.copy(fontSize = 11.5.sp),
                         color = ide.muted
                     )
@@ -1122,7 +1072,6 @@ fun GitToolWindowContent(
     onStageAndCommitLocal: (String) -> Unit,
     onPushGitHubSync: (String) -> Unit,
     onOpenGitHub: () -> Unit,
-    onOpenInTermux: () -> Unit,
     onLoadInlineDiff: (suspend (String) -> String)? = null,
     onStageAndCommitSelected: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocal(msg) },
     onCommitAndPush: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) }
@@ -1222,9 +1171,6 @@ fun GitToolWindowContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = onOpenGitHub) {
                         Text("Open GitHub Sync", color = ide.accentTextLight, fontSize = 11.5.sp)
-                    }
-                    TextButton(onClick = onOpenInTermux) {
-                        Text("Open in Termux", color = ide.accentTextLight, fontSize = 11.5.sp)
                     }
                 }
             }
@@ -1467,7 +1413,7 @@ fun GitToolWindowContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Install git in Termux: pkg install git",
+                    text = "Install git in the built-in Debian shell from the Terminal panel.",
                     style = IdeTypography.statusBar,
                     color = ide.muted,
                     modifier = Modifier.weight(1f),
@@ -1475,11 +1421,11 @@ fun GitToolWindowContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 TextButton(
-                    onClick = onOpenInTermux,
+                    onClick = onOpenInTerminal,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.height(26.dp)
                 ) {
-                    Text("Open Termux", style = IdeTypography.statusBar, color = ide.accentTextLight)
+                    Text("Open Terminal", style = IdeTypography.statusBar, color = ide.accentTextLight)
                 }
             }
         }
@@ -1592,7 +1538,6 @@ fun RunConfigurationsDialog(
                             val selected = newTargetType == target
                             val label = when (target) {
                                 IdeRunTargetType.SHELL_COMMAND -> "Shell"
-                                IdeRunTargetType.TERMUX_COMMAND -> "Termux"
                                 IdeRunTargetType.HTML_PREVIEW -> "HTML"
                             }
                             FilterPill(

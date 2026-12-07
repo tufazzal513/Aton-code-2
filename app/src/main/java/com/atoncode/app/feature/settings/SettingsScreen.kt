@@ -80,7 +80,6 @@ import com.atoncode.app.core.database.CustomCommandEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.mcp.McpTransportType
-import com.atoncode.app.core.termux.TermuxStatus
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.SectionLabel
@@ -225,13 +224,13 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) {
-        viewModel.refreshTermuxOnResume()
+        viewModel.refreshLinuxEnvironment()
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshTermuxOnResume()
+                viewModel.refreshLinuxEnvironment()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -279,7 +278,6 @@ fun SettingsScreen(
     )
     val showAutoApprove = matches("auto-approve", "permissions", "full project access", "risky")
     val showPermissionRules = matches("permission rules", "wildcard", "allow", "ask", "deny")
-    val showTermux = matches("termux", "terminal", "shell", "external apps", "run commands")
     val showLinux = matches(
         "linux", "debian", "proot", "rootfs", "environment", "apt", "python", "node", "gcc"
     )
@@ -310,7 +308,7 @@ fun SettingsScreen(
     val showAbout = matches("about", "version", "privacy", "keystore", "open-source")
 
     val showAiHeader = showProviders || showAutoSwitch || showReasoning || showSkills
-    val showAgentHeader = showAutoApprove || showPermissionRules || showTermux || showLinux ||
+    val showAgentHeader = showAutoApprove || showPermissionRules || showLinux ||
         showTerminalBehaviour || showMcp ||
         showCustomCommands || showBackgroundWork || showCommandsExec
     val showWorkspaceHeader = showStorage || showEditorFiles || showGitHub || showConnection
@@ -319,7 +317,7 @@ fun SettingsScreen(
 
     val sectionIndices = remember(
         trimmedQuery, showProviders, showAutoSwitch, showReasoning, showSkills,
-        showAutoApprove, showPermissionRules, showTermux, showMcp,
+        showAutoApprove, showPermissionRules, showMcp,
         showCustomCommands, showBackgroundWork, showCommandsExec,
         showStorage, showEditorFiles, showGitHub, showConnection, showAppearance, showAbout
     ) {
@@ -338,7 +336,7 @@ fun SettingsScreen(
             idx++ // Agent label
             if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
             if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
-            if (showTermux) { map["termux"] = idx; idx++ }
+            if (showLinux) { map["linux"] = idx; idx++ }
             if (showMcp) { map["mcp"] = idx; idx++ }
             if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
             if (showBackgroundWork) { map["background_work"] = idx; idx++ }
@@ -440,13 +438,9 @@ fun SettingsScreen(
             // 3-tile quick status strip
             if (trimmedQuery.isEmpty()) {
                 item(key = "settings_status_strip") {
-                    val termuxStatus = uiState.termuxStatus?.status
-                    val termuxLabel = when (termuxStatus) {
-                        TermuxStatus.READY -> "connected"
-                        null -> "check status"
-                        else -> termuxStatus.label.lowercase()
-                    }
-                    val termuxColor = if (termuxStatus == TermuxStatus.READY) {
+                    val linuxInstalled = uiState.linuxEnvironment.isReady
+                    val linuxLabel = if (linuxInstalled) "installed" else "not installed"
+                    val linuxColor = if (linuxInstalled) {
                         atonColors.success
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -472,17 +466,17 @@ fun SettingsScreen(
                                 .testTag("settings_strip_providers")
                         )
                         SettingsStatusStripTile(
-                            title = "Termux",
-                            subtitle = termuxLabel,
-                            subtitleColor = termuxColor,
+                            title = "Linux",
+                            subtitle = linuxLabel,
+                            subtitleColor = linuxColor,
                             onClick = {
-                                sectionIndices["termux"]?.let { target ->
+                                sectionIndices["linux"]?.let { target ->
                                     scope.launch { listState.animateScrollToItem(target) }
                                 }
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("settings_strip_termux")
+                                .testTag("settings_strip_linux")
                         )
                         SettingsStatusStripTile(
                             title = "GitHub",
@@ -510,7 +504,7 @@ fun SettingsScreen(
                     EmptyState(
                         icon = Icons.Rounded.SearchOff,
                         title = "No matching settings",
-                        subtitle = "Try another keyword like providers, Termux, GitHub, or language.",
+                        subtitle = "Try another keyword like providers, Linux, GitHub, or language.",
                         actionLabel = "Clear search",
                         onAction = { searchQuery = "" },
                         testTag = "settings_search_empty"
@@ -1062,29 +1056,6 @@ fun SettingsScreen(
                         onHistoryEnabledChange = viewModel::setTerminalHistoryEnabled,
                         onAutoScrollChange = viewModel::setTerminalAutoScroll,
                         onFontSizeChange = viewModel::setTerminalFontSizeSp
-                    )
-                }
-            }
-
-            if (showTermux) {
-                item(key = "termux_section") {
-                    TermuxSectionCard(
-                        termuxLastCheckedAt = prefs.termuxLastCheckedAt,
-                        termuxLastError = prefs.termuxLastError,
-                        termuxStatus = uiState.termuxStatus,
-                        termuxRelease = uiState.termuxRelease,
-                        termuxAccessLevel = prefs.termuxAccessLevel,
-                        termuxAgentEnabled = prefs.termuxAgentEnabled,
-                        appLanguage = prefs.appLanguage,
-                        isCheckingTermux = uiState.isCheckingTermux,
-                        termuxBridge = viewModel.termuxBridge,
-                        onTestConnection = viewModel::testTermuxConnection,
-                        onOpenTermuxApp = viewModel::openTermuxApp,
-                        onDisconnectTermux = viewModel::disconnectTermux,
-                        onCheckTermuxUpdate = viewModel::checkForTermuxUpdate,
-                        onDismissTermuxRelease = viewModel::dismissTermuxReleaseCheck,
-                        onSelectTermuxAccessLevel = viewModel::setTermuxAccessLevel,
-                        onToggleTermuxAgentEnabled = viewModel::setTermuxAgentEnabled
                     )
                 }
             }

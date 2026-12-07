@@ -37,28 +37,14 @@ sealed interface TurnToolSegment {
 fun isCommandExecutionTool(toolName: String): Boolean =
     toolName.trim().lowercase() in setOf(
         "run_command",
-        "terminal_run_command",
-        "termux_run",
-        "termux_update_packages"
+        "terminal_run_command"
     )
 
 fun isQuestionTool(toolName: String): Boolean =
     toolName.trim().lowercase() in setOf("question", "ask_question")
 
-fun deduplicateTermuxStatus(executions: List<ToolExecutionEntity>): List<ToolExecutionEntity> {
-    val statusIndices = executions.indices.filter {
-        executions[it].toolName.equals("termux_status", ignoreCase = true)
-    }
-    if (statusIndices.size <= 1) return executions
-    val keepIndex = statusIndices.last()
-    return executions.filterIndexed { idx, exec ->
-        !exec.toolName.equals("termux_status", ignoreCase = true) || idx == keepIndex
-    }
-}
-
 fun partitionTurnToolSegments(executions: List<ToolExecutionEntity>): List<TurnToolSegment> {
     if (executions.isEmpty()) return emptyList()
-    val filtered = deduplicateTermuxStatus(executions)
     val segments = mutableListOf<TurnToolSegment>()
     val buffer = mutableListOf<ToolExecutionEntity>()
 
@@ -74,7 +60,7 @@ fun partitionTurnToolSegments(executions: List<ToolExecutionEntity>): List<TurnT
         buffer.clear()
     }
 
-    for (exec in filtered) {
+    for (exec in executions) {
         when {
             isCommandExecutionTool(exec.toolName) -> {
                 flushBuffer()

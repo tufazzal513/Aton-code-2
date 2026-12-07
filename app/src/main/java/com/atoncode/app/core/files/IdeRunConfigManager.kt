@@ -14,7 +14,6 @@ import kotlinx.serialization.json.jsonObject
 
 enum class IdeRunTargetType {
     SHELL_COMMAND,
-    TERMUX_COMMAND,
     HTML_PREVIEW
 }
 
@@ -183,7 +182,6 @@ object IdeRunConfigManager {
                     workingDir = cfg.workingDirRelPath,
                     target = when (cfg.targetType) {
                         IdeRunTargetType.SHELL_COMMAND -> "shell"
-                        IdeRunTargetType.TERMUX_COMMAND -> "termux"
                         IdeRunTargetType.HTML_PREVIEW -> "html_preview"
                     },
                     env = cfg.env
@@ -216,7 +214,7 @@ object IdeRunConfigManager {
                 id = "auto_serve_8080",
                 name = "Serve :8080",
                 command = "python3 -m http.server 8080",
-                targetType = IdeRunTargetType.TERMUX_COMMAND
+                targetType = IdeRunTargetType.SHELL_COMMAND
             )
         }
 
@@ -364,7 +362,7 @@ object IdeRunConfigManager {
 
     private fun parseTargetType(raw: String?): IdeRunTargetType {
         return when (raw?.trim()?.lowercase()) {
-            "termux", "termux_command" -> IdeRunTargetType.TERMUX_COMMAND
+            // Legacy shell entries from older installs run in the built-in Debian shell.
             "html", "html_preview", "browser" -> IdeRunTargetType.HTML_PREVIEW
             else -> IdeRunTargetType.SHELL_COMMAND
         }

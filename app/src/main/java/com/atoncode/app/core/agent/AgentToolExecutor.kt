@@ -60,8 +60,7 @@ class AgentToolExecutor(
     ): AgentToolResult {
         val startedAt = System.currentTimeMillis()
         val executionId = UUID.randomUUID().toString()
-        val rawTool = context.dynamicTools.firstOrNull { it.name == call.name } ?: registry.getTool(call.name)
-        val tool = if (!context.termuxToolsEnabled && call.name in TERMUX_TOOL_NAMES) null else rawTool
+        val tool = context.dynamicTools.firstOrNull { it.name == call.name } ?: registry.getTool(call.name)
 
         if (tool == null) {
             val err = "Unknown tool '${call.name}'. Only registered project tools may be invoked."
@@ -191,13 +190,11 @@ class AgentToolExecutor(
         if (tool.operationKind == ToolOperationKind.COMMAND) {
             val rawCommand = (parsedArgs["command"] as? JsonPrimitive)?.content
                 ?: (parsedArgs["cmd"] as? JsonPrimitive)?.content
-            val isTermuxTool = tool.name.startsWith("termux_")
             val isLocalShellTool = tool.name == "run_command"
             val commandDenyReason = evaluateCommandGate(
                 context = context,
                 rawCommand = rawCommand,
-                targetPaths = targetPaths,
-                allowReadOnlyCheckInPolicy = isTermuxTool
+                targetPaths = targetPaths
             )
             if (commandDenyReason != null) {
                 val deniedExec = currentExec.copy(
@@ -296,38 +293,7 @@ class AgentToolExecutor(
                     )
                     store.upsertToolExecution(currentExec)
                 }
-            } else if (isTermuxTool && effectiveContext.termuxApprovalRequester == null) {
-                val bridgedTermuxRequester: suspend (PendingApprovalRequest) -> PermissionDecision = { pendingReq ->
-                    val waitingExec = currentExec.copy(status = ToolExecutionStatus.WAITING_APPROVAL.name)
-                    store.upsertToolExecution(waitingExec)
-                    currentExec = waitingExec
-
-                    onEvent(AgentEvent.ApprovalRequested(pendingReq))
-                    val decision = approvalRequester(pendingReq)
-                    recordedDecision = decision
-                    onEvent(AgentEvent.ApprovalResolved(pendingReq.approvalId, decision))
-
-                    if (decision == PermissionDecision.ALWAYS_ALLOW && pendingReq.allowAlwaysOption) {
-                        sessionState.sessionApprovedCategories.add(pendingReq.category)
-                        permissionManager.persistRuleDecision(
-                            category = pendingReq.category,
-                            scope = context.projectId ?: "GLOBAL",
-                            decision = PermissionDecision.ALWAYS_ALLOW
-                        )
-                    }
-
-                    currentExec = currentExec.copy(
-                        status = if (decision == PermissionDecision.DENY) ToolExecutionStatus.DENIED.name else initialStatus.name,
-                        approvalDecision = decision.name
-                    )
-                    store.upsertToolExecution(currentExec)
-                    decision
-                }
-                effectiveContext = effectiveContext.copy(
-                    termuxApprovalRequester = bridgedTermuxRequester,
-                    onToolPartialOutput = effectiveContext.onToolPartialOutput
-                )
-            } else if (!isTermuxTool && effectiveContext.terminalApprovalRequester == null) {
+            } else if (effectiveContext.terminalApprovalRequester == null) {
                 val bridgedRequester: suspend (TerminalApprovalRequest) -> TerminalApprovalDecision = { termReq ->
                     val approvalId = termReq.approvalId
                     val waitingExec = currentExec.copy(status = ToolExecutionStatus.WAITING_APPROVAL.name)
@@ -551,13 +517,12 @@ class AgentToolExecutor(
     private suspend fun evaluateCommandGate(
         context: AgentExecutionContext,
         rawCommand: String?,
-        targetPaths: List<String>,
-        allowReadOnlyCheckInPolicy: Boolean = false
+        targetPaths: List<String>
     ): String? {
         if (context.agentMode == AgentMode.PLAN) {
             return "Plan Mode is read-only and blocks terminal command execution."
         }
-        if (!allowReadOnlyCheckInPolicy && context.permissionMode == PermissionMode.ALLOW_READ_ONLY) {
+        if (context.permissionMode == PermissionMode.ALLOW_READ_ONLY) {
             return "Permission mode is set to Read Only; executing terminal commands is blocked."
         }
         val rules = store.getPermissionRules()

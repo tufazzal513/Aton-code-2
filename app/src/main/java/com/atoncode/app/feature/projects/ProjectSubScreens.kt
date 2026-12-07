@@ -203,7 +203,7 @@ fun ProjectInfoScreen(
     onBack: () -> Unit,
     onOpenExplorer: (String) -> Unit,
     onStartSession: (String) -> Unit,
-    onOpenInTermux: (workDir: String?) -> Unit = {},
+    onOpenInTerminal: (workDir: String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -358,10 +358,10 @@ fun ProjectInfoScreen(
                             )
                         }
                         SecondaryButton(
-                            text = "Open in Termux here",
-                            onClick = { onOpenInTermux(project.displayPath) },
+                            text = "Open in terminal here",
+                            onClick = { onOpenInTerminal(project.displayPath) },
                             modifier = Modifier.fillMaxWidth(),
-                            testTag = "project_info_open_termux",
+                            testTag = "project_info_open_terminal",
                             leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) }
                         )
                     }

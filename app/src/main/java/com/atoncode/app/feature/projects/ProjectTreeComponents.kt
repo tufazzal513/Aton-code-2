@@ -149,7 +149,7 @@ data class TreeNodeMenuActions(
     val onOpenLocalHistory: (FileNode) -> Unit,
     val onShare: (FileNode) -> Unit,
     val onExportZip: (FileNode) -> Unit,
-    val onOpenInTermux: (FileNode) -> Unit,
+    val onOpenInTerminal: (FileNode) -> Unit,
     val onRevealInFilesApp: (FileNode) -> Unit,
     val onCopyAbsolutePath: (FileNode) -> Unit,
     val onCopyRelativePath: (FileNode) -> Unit,
@@ -1534,9 +1534,9 @@ private fun TreeNodeAnchoredContextMenu(
             )
         }
         DropdownMenuItem(
-            text = { Text("Open in Termux", style = IdeTypography.tabs, color = ide.text) },
+            text = { Text("Open in Terminal", style = IdeTypography.tabs, color = ide.text) },
             leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, tint = ide.muted, modifier = Modifier.size(16.dp)) },
-            onClick = { onDismiss(); actions.onOpenInTermux(node) }
+            onClick = { onDismiss(); actions.onOpenInTerminal(node) }
         )
         DropdownMenuItem(
             text = { Text("Reveal in Files", style = IdeTypography.tabs, color = ide.text) },

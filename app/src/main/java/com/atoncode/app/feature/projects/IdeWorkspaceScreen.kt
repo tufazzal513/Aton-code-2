@@ -133,10 +133,9 @@ fun IdeWorkspaceScreen(
     onBack: () -> Unit,
     onOpenProjectInfo: (String) -> Unit,
     onOpenSession: (String) -> Unit = {},
-    onOpenInTermux: (workDir: String?) -> Unit = {},
-    onOpenTermuxCommand: (command: String?, workDir: String?) -> Unit = { _, wd -> onOpenInTermux(wd) },
     onOpenGitHub: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    initialTerminalDir: String? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -190,8 +189,25 @@ fun IdeWorkspaceScreen(
         viewModel.setIdeBottomPanelState(tab?.name.orEmpty(), bottomPanelHeightDp)
     }
 
+    /**
+     * Opens the embedded Terminal bottom panel and moves its working directory
+     * to the folder represented by [node] (project root when null).
+     */
+    fun openTerminalIn(node: FileNode?) {
+        selectBottomTab(IdeBottomToolTab.TERMINAL)
+        viewModel.openDirectoryInTerminal(node)
+    }
+
     var editorCommandNonce by remember { mutableIntStateOf(0) }
     var pendingEditorCommand by remember { mutableStateOf<Pair<EditorMenuCommand, Int>?>(null) }
+
+    LaunchedEffect(initialTerminalDir) {
+        val dir = initialTerminalDir
+        if (!dir.isNullOrBlank()) {
+            selectBottomTab(IdeBottomToolTab.TERMINAL)
+            viewModel.openTerminalInDirectory(dir)
+        }
+    }
 
     var statusLineNumber by remember { mutableIntStateOf(1) }
     var statusColumnNumber by remember { mutableIntStateOf(1) }
@@ -357,8 +373,7 @@ fun IdeWorkspaceScreen(
     fun launchSelectedRunConfig() {
         selectBottomTab(IdeBottomToolTab.RUN)
         viewModel.runSelectedConfiguration(
-            onOpenHtmlPreview = { node -> openNodeExternally(node, "text/html") },
-            onOpenInTermux = { cmd, wd -> onOpenTermuxCommand(cmd, wd) }
+            onOpenHtmlPreview = { node -> openNodeExternally(node, "text/html") }
         )
     }
 
@@ -532,7 +547,7 @@ fun IdeWorkspaceScreen(
                             exportBatchZipPaths = listOf(node.relativePath)
                             exportBatchZipLauncher.launch("${node.name}.zip")
                         },
-                        onOpenInTermux = { node -> viewModel.openDirectoryInTermux(node, onOpenInTermux) },
+                        onOpenInTerminal = { node -> openTerminalIn(node) },
                         onRevealInFilesApp = { node -> viewModel.revealInSystemFiles(node) },
                         onCopyAbsolutePath = { node ->
                             copyToClipboard("absolute path", viewModel.resolveAbsolutePath(node.relativePath))
@@ -781,8 +796,7 @@ fun IdeWorkspaceScreen(
                                 onToggleProject = { showTabletTreePane = !showTabletTreePane },
                                 onOpenFind = { findInFilesReplaceMode = false },
                                 onToggleStructure = { showTabletStructurePane = !showTabletStructurePane },
-                                onToggleBottomTab = { tab -> toggleBottomTab(tab) },
-                                onOpenTermux = { onOpenInTermux(uiState.project?.displayPath) }
+                                onToggleBottomTab = { tab -> toggleBottomTab(tab) }
                             )
                             VerticalDivider(color = ide.border)
                             if (showTabletTreePane) {
@@ -1129,7 +1143,7 @@ fun IdeWorkspaceScreen(
                                             viewModel.askAtonAboutPaths(listOf(relPath), onOpenSession = onOpenSession)
                                         },
                                         onOpenFile = { relPath -> viewModel.openFileAtLine(relPath, 1) },
-                                        onOpenInTermux = { onOpenInTermux(uiState.project?.displayPath) },
+                                        onOpenInTerminal = { openTerminalIn(null) },
                                         activeDiagnostics = activeFileDiagnostics,
                                         projectDiagnostics = uiState.projectDiagnostics,
                                         projectDiagnosticsScannedFiles = uiState.projectDiagnosticsScannedFiles,
@@ -1143,7 +1157,6 @@ fun IdeWorkspaceScreen(
                                         runStartedAtMs = uiState.runStartedAtMs,
                                         runExitCode = uiState.runExitCode,
                                         runDurationMs = uiState.runDurationMs,
-                                        termuxConnected = uiState.termuxConnected,
                                         onOpenRunConfigDialog = { showRunConfigDialog = true },
                                         onRunSelectedConfig = { launchSelectedRunConfig() },
                                         onRerunSelectedConfig = {
@@ -1328,8 +1341,8 @@ fun IdeWorkspaceScreen(
                     context.startActivity(Intent.createChooser(shareIntent, "Share ${target.name}"))
                 }
             },
-            onOpenInTermux = {
-                viewModel.openDirectoryInTermux(target, onOpenInTermux)
+            onOpenInTerminal = {
+                openTerminalIn(target)
             },
             onExportZip = {
                 exportBatchZipPaths = listOf(target.relativePath)
@@ -1535,8 +1548,8 @@ fun IdeWorkspaceScreen(
                 add(SearchEverywhereAction("toggle_ignored", if (uiState.showHiddenFiles) "Hide ignored folders" else "Show ignored folders", ".git, build, node_modules, .gradle") {
                     viewModel.toggleShowHiddenFiles()
                 })
-                add(SearchEverywhereAction("termux", "Open in Termux", "Launch terminal in project directory") {
-                    onOpenInTermux(uiState.project?.displayPath)
+                add(SearchEverywhereAction("open_terminal", "Open in Terminal", "Launch terminal in project directory") {
+                    openTerminalIn(null)
                 })
                 add(SearchEverywhereAction("project_info", "Project info", "View project metadata and configuration") {
                     onOpenProjectInfo(uiState.activeProjectId)
@@ -1665,8 +1678,7 @@ private fun IdeTabletToolRail(
     onToggleProject: () -> Unit,
     onOpenFind: () -> Unit,
     onToggleStructure: () -> Unit,
-    onToggleBottomTab: (IdeBottomToolTab) -> Unit,
-    onOpenTermux: () -> Unit
+    onToggleBottomTab: (IdeBottomToolTab) -> Unit
 ) {
     val ide = IdeColors.current()
     Column(
@@ -1738,14 +1750,8 @@ private fun IdeTabletToolRail(
             icon = Icons.Rounded.Terminal,
             label = "Terminal",
             selected = activeBottomTab == IdeBottomToolTab.TERMINAL,
-            onClick = {
-                if (activeBottomTab == IdeBottomToolTab.TERMINAL) {
-                    onOpenTermux()
-                } else {
-                    onToggleBottomTab(IdeBottomToolTab.TERMINAL)
-                }
-            },
-            testTag = "rail_termux_button"
+            onClick = { onToggleBottomTab(IdeBottomToolTab.TERMINAL) },
+            testTag = "rail_terminal_button"
         )
     }
 }

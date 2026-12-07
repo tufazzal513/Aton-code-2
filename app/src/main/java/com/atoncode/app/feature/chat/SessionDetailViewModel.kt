@@ -20,18 +20,10 @@ import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
-import com.atoncode.app.core.agent.PermissionCheckOutcome
-import com.atoncode.app.core.termux.TermuxAccessLevel
-import com.atoncode.app.core.termux.TermuxAccessPolicy
-import com.atoncode.app.core.termux.TermuxBridge
-import com.atoncode.app.core.termux.TermuxCommandDetector
-import com.atoncode.app.core.termux.TermuxCommandSpec
-import com.atoncode.app.core.termux.TermuxEnvironmentStatus
-import com.atoncode.app.core.termux.TermuxStatus
+import com.atoncode.app.core.terminal.TerminalApprovalDecision
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.data.repository.SessionStreamUpdate
-import com.atoncode.app.data.repository.TermuxChatEvent
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
@@ -97,16 +89,7 @@ data class SessionDetailUiState(
     val firstTokenAtMs: Long? = null,
     val streamingPrefixLength: Int = 0,
     val failedMessageDurationsSec: Map<String, Long> = emptyMap(),
-    val termuxConnected: Boolean = false,
-    val termuxAccessLevel: TermuxAccessLevel = TermuxAccessLevel.READ_WRITE,
-    val termuxAgentEnabled: Boolean = true,
     val appLanguage: String = "system",
-    val termuxStatus: TermuxEnvironmentStatus? = null,
-    val activeTermuxEvent: TermuxChatEvent? = null,
-    val pendingAccessLevelRequest: TermuxAccessLevel? = null,
-    val isCheckingTermux: Boolean = false,
-    val isInstallingTermuxPkgs: Boolean = false,
-    val termuxPackageOutput: String? = null,
     val activeToolCallingMode: ToolCallingMode = ToolCallingMode.AUTO,
     val sessionLoadError: String? = null
 )
@@ -151,22 +134,11 @@ class SessionDetailViewModel(
     private val runtimeState = MutableStateFlow(StreamingRuntimeState())
     private val projectCommands = MutableStateFlow<List<CustomCommandEntity>>(emptyList())
     private val projectFiles = MutableStateFlow<List<String>>(emptyList())
-    private val termuxChatUiState = MutableStateFlow(TermuxChatUiBundle())
     private val _searchQuery = MutableStateFlow("")
     private val _isRefreshingModels = MutableStateFlow(false)
     private val reloadTrigger = MutableStateFlow(0)
     private var activeStreamJob: Job? = null
     private var modelRefreshJob: Job? = null
-
-    val termuxBridge: TermuxBridge?
-        get() = repository.termuxBridge
-
-    private data class TermuxChatUiBundle(
-        val pendingAccessLevelRequest: TermuxAccessLevel? = null,
-        val isCheckingLocal: Boolean = false,
-        val isInstallingPkgs: Boolean = false,
-        val packageOutput: String? = null
-    )
 
     private sealed interface SessionLoadResult {
         data class Loaded(val bundle: SessionBundle) : SessionLoadResult
@@ -214,9 +186,6 @@ class SessionDetailViewModel(
             permissionMode = prefs.permissionMode,
             backgroundWorkEnabled = prefs.backgroundWorkEnabled,
             backgroundNotificationsEnabled = prefs.backgroundNotificationsEnabled,
-            termuxConnected = prefs.termuxConnected,
-            termuxAccessLevel = prefs.termuxAccessLevel,
-            termuxAgentEnabled = prefs.termuxAgentEnabled,
             appLanguage = prefs.appLanguage,
             toolCallingModeByModel = prefs.toolCallingModeByModel
         )
@@ -236,9 +205,6 @@ class SessionDetailViewModel(
                 permissionMode = PermissionMode.ASK_EVERY_TIME,
                 backgroundWorkEnabled = true,
                 backgroundNotificationsEnabled = true,
-                termuxConnected = false,
-                termuxAccessLevel = TermuxAccessLevel.READ_WRITE,
-                termuxAgentEnabled = true,
                 appLanguage = "system",
                 toolCallingModeByModel = emptyMap()
             )
@@ -247,21 +213,15 @@ class SessionDetailViewModel(
 
     private val projectExtrasBundle = combine(
         projectCommands,
-        projectFiles,
-        repository.observeTermuxChatEvent(sessionId),
-        termuxChatUiState,
-        repository.termuxRuntimeState
-    ) { cmds, files, event, tUi, termuxRuntime ->
-        ProjectAndTermuxBundle(cmds, files, event, tUi, termuxRuntime)
+        projectFiles
+    ) { cmds, files ->
+        ProjectAndChatBundle(cmds, files)
     }.catch { t ->
         if (t is CancellationException) throw t
         emit(
-            ProjectAndTermuxBundle(
+            ProjectAndChatBundle(
                 commands = emptyList(),
-                files = emptyList(),
-                event = null,
-                termuxUi = TermuxChatUiBundle(),
-                termuxRuntime = com.atoncode.app.data.repository.TermuxRuntimeState()
+                files = emptyList()
             )
         )
     }
@@ -342,7 +302,6 @@ class SessionDetailViewModel(
         )
 
     init {
-        refreshTermuxOnResume()
         viewModelScope.launch {
             combine(
                 repository.observeSession(sessionId).map { it?.projectId }.distinctUntilChanged(),
@@ -438,9 +397,6 @@ class SessionDetailViewModel(
                 val sess = loadRes.bundle
                 val projCommands = projExtras.commands
                 val projFiles = projExtras.files
-                val activeTermuxEvent = projExtras.event
-                val tUi = projExtras.termuxUi
-                val termuxRuntime = projExtras.termuxRuntime
                 val session = sess.session
                 val agentState = agentPair.state
                 val agentStreamPreview = agentPair.streamingPreview
@@ -523,16 +479,7 @@ class SessionDetailViewModel(
                     firstTokenAtMs = effectiveFirstTokenAtMs,
                     streamingPrefixLength = if (stream.isStreaming) stream.streamingPrefixLength else 0,
                     failedMessageDurationsSec = stream.failedMessageDurationsSec,
-                    termuxConnected = cfg.termuxConnected,
-                    termuxAccessLevel = cfg.termuxAccessLevel,
-                    termuxAgentEnabled = cfg.termuxAgentEnabled,
                     appLanguage = cfg.appLanguage,
-                    termuxStatus = termuxRuntime.status ?: (activeTermuxEvent as? TermuxChatEvent.GuidedConnect)?.status,
-                    activeTermuxEvent = activeTermuxEvent,
-                    pendingAccessLevelRequest = tUi.pendingAccessLevelRequest,
-                    isCheckingTermux = termuxRuntime.isChecking || tUi.isCheckingLocal,
-                    isInstallingTermuxPkgs = tUi.isInstallingPkgs,
-                    termuxPackageOutput = tUi.packageOutput,
                     activeToolCallingMode = activeToolCallingMode,
                     sessionLoadError = null
                 )
@@ -551,12 +498,9 @@ class SessionDetailViewModel(
         reloadTrigger.value++
     }
 
-    private data class ProjectAndTermuxBundle(
+    private data class ProjectAndChatBundle(
         val commands: List<CustomCommandEntity>,
-        val files: List<String>,
-        val event: TermuxChatEvent?,
-        val termuxUi: TermuxChatUiBundle,
-        val termuxRuntime: com.atoncode.app.data.repository.TermuxRuntimeState
+        val files: List<String>
     )
 
     private data class SessionBundle(
@@ -586,9 +530,6 @@ class SessionDetailViewModel(
         val permissionMode: PermissionMode,
         val backgroundWorkEnabled: Boolean,
         val backgroundNotificationsEnabled: Boolean,
-        val termuxConnected: Boolean,
-        val termuxAccessLevel: TermuxAccessLevel,
-        val termuxAgentEnabled: Boolean,
         val appLanguage: String,
         val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap()
     )
@@ -598,10 +539,6 @@ class SessionDetailViewModel(
         val attachments = runtimeState.value.pendingAttachments
         val currentlyBusy = runtimeState.value.isStreaming || repository.agentRunManager.stateForSession(sessionId).isRunning
         if ((trimmed.isEmpty() && attachments.isEmpty()) || currentlyBusy) return
-
-        if (attachments.isEmpty() && handleTermuxChatIntentIfMatched(trimmed)) {
-            return
-        }
 
         val currentImageSupport = uiState.value.imageSupport
         if (attachments.isNotEmpty() && !currentImageSupport.isSupported) {
@@ -1266,230 +1203,42 @@ class SessionDetailViewModel(
         }
     }
 
-    private fun handleTermuxChatIntentIfMatched(trimmed: String): Boolean {
-        val lower = trimmed.lowercase().replace(Regex("""\s+"""), " ")
-        val isConnectIntent = lower in setOf(
-            "connect termux", "check termux", "termux status", "termux connect",
-            "setup termux", "set up termux", "termux setup",
-            "termux কানেক্ট করো", "termux কানেক্ট", "টার্মাক্স কানেক্ট করো", "টার্মাক্স কানেক্ট"
-        )
-        if (isConnectIntent) {
-            viewModelScope.launch {
-                repository.insertChatMessage(sessionId, "user", trimmed)
-                recheckTermux(probe = true, showGuidedCard = true)
-            }
-            return true
-        }
-        val isOpenIntent = lower in setOf("open termux", "launch termux", "start termux", "termux খোলো", "টার্মাক্স খোলো")
-        if (isOpenIntent) {
-            viewModelScope.launch {
-                repository.insertChatMessage(sessionId, "user", trimmed)
-                val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-                val res = repository.termuxBridge?.openTermux()
-                if (res == null || res.isFailure) {
-                    recheckTermux(probe = false, showGuidedCard = true)
-                } else {
-                    runtimeState.value = runtimeState.value.copy(snackbarEvent = "Opened Termux")
-                }
-            }
-            return true
-        }
-        val isUpdateIntent = lower in setOf("update termux", "check termux update", "termux update", "termux আপডেট")
-        if (isUpdateIntent) {
-            viewModelScope.launch {
-                repository.insertChatMessage(sessionId, "user", trimmed)
-                checkTermuxUpdateInChat()
-            }
-            return true
-        }
-        val accessTarget = TermuxAccessPolicy.detectChatAccessLevelIntent(trimmed)
-        if (accessTarget != null) {
-            viewModelScope.launch {
-                repository.insertChatMessage(sessionId, "user", trimmed)
-                termuxChatUiState.value = termuxChatUiState.value.copy(pendingAccessLevelRequest = accessTarget)
-            }
-            return true
-        }
-        return false
-    }
-
-    fun recheckTermux(probe: Boolean = true, showGuidedCard: Boolean = true) {
+    /**
+     * Re-runs a previously executed shell command inside ATON's built-in terminal.
+     * Validation, risk assessment and approval gating are handled by [TerminalEngine]; a
+     * non-interactive automated re-run simply rejects approval-gated commands and reports why.
+     */
+    fun rerunShellCommand(command: String, workingDirectory: String?) {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            try {
-                val status = withContext(Dispatchers.IO) {
-                    val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-                    repository.refreshTermuxStatus(workDir = workDir, probe = probe)
-                }
-                if (showGuidedCard && status != null) {
-                    repository.postTermuxChatEvent(TermuxChatEvent.GuidedConnect(sessionId = sessionId, status = status))
-                }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-            }
-        }
-    }
-
-    fun refreshTermuxOnResume() {
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-                    val canProbe = repository.termuxBridge?.hasRunCommandPermission() == true
-                    repository.refreshTermuxStatus(workDir = workDir, probe = canProbe)
-                }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-            }
-        }
-    }
-
-    fun installDefaultTermuxPackages() {
-        val bridge = repository.termuxBridge ?: return
-        viewModelScope.launch {
-            termuxChatUiState.value = termuxChatUiState.value.copy(
-                isInstallingPkgs = true,
-                packageOutput = "Running ${TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD}…"
-            )
-            val res = bridge.run(
-                command = TermuxCommandSpec.DEFAULT_DEV_PACKAGES_CMD,
-                workDir = TermuxCommandSpec.TERMUX_HOME_PATH,
-                background = true,
-                timeoutSec = 300
-            )
-            val msg = if (res.isSuccess) {
-                "Installed python, git and nodejs."
-            } else {
-                res.errorMessage ?: res.stderr.ifBlank { "Package install failed." }
-            }
-            val workDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val updated = repository.refreshTermuxStatus(workDir = workDir, probe = true)
-            termuxChatUiState.value = termuxChatUiState.value.copy(
-                isInstallingPkgs = false,
-                packageOutput = msg
-            )
-            if (updated != null) {
-                repository.postTermuxChatEvent(TermuxChatEvent.GuidedConnect(sessionId = sessionId, status = updated))
-            }
-        }
-    }
-
-    fun checkTermuxUpdateInChat() {
-        val bridge = repository.termuxBridge ?: return
-        viewModelScope.launch {
-            termuxChatUiState.value = termuxChatUiState.value.copy(isCheckingLocal = true)
-            val release = bridge.checkForTermuxAppUpdate()
-            termuxChatUiState.value = termuxChatUiState.value.copy(isCheckingLocal = false)
-            repository.postTermuxChatEvent(TermuxChatEvent.UpdateCheck(sessionId = sessionId, release = release))
-        }
-    }
-
-    fun openTermuxFromChat(command: String? = null, workingDirectory: String? = null) {
-        viewModelScope.launch {
-            val bridge = repository.termuxBridge ?: return@launch
             val fallbackDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val effectiveDir = com.atoncode.app.core.files.ProjectPathResolver
-                .resolveTermuxWorkDir(fallbackDir, workingDirectory)
-                .resolvedPath
-            val result = if (!command.isNullOrBlank()) {
-                bridge.openTermuxWithCommand(command, effectiveDir)
-            } else if (!effectiveDir.isNullOrBlank() && bridge.hasRunCommandPermission()) {
-                bridge.openTermuxWithCommand("exec bash", effectiveDir)
-            } else {
-                bridge.openTermux()
-            }
-            result.onFailure { err ->
-                runtimeState.value = runtimeState.value.copy(
-                    snackbarEvent = err.message ?: "Termux could not be opened."
+            val targetDir = workingDirectory?.takeIf { it.isNotBlank() } ?: fallbackDir
+            runtimeState.value = runtimeState.value.copy(snackbarEvent = "Re-running command…")
+            val res = try {
+                repository.terminalEngine.executeCommand(
+                    rawCommand = trimmed,
+                    projectId = uiState.value.session?.projectId,
+                    workingDirectoryOverride = targetDir,
+                    initiatedByAgent = false,
+                    approvalRequester = { TerminalApprovalDecision.REJECT }
                 )
-            }
-        }
-    }
-
-    fun rerunTermuxCommand(command: String, workingDirectory: String?) {
-        val bridge = repository.termuxBridge ?: return
-        viewModelScope.launch {
-            val prefs = preferencesRepository.preferencesFlow.first()
-            if (!prefs.termuxAgentEnabled) {
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 runtimeState.value = runtimeState.value.copy(
-                    snackbarEvent = "Termux shell execution is turned off in Settings."
+                    snackbarEvent = t.message ?: "Command could not be started."
                 )
                 return@launch
             }
-            val projectDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val effectiveDir = com.atoncode.app.core.files.ProjectPathResolver
-                .resolveTermuxWorkDir(projectDir, workingDirectory)
-                .resolvedPath
-            if (TermuxCommandDetector.isInteractiveCommand(command)) {
-                repository.postTermuxChatEvent(
-                    TermuxChatEvent.InteractiveCommand(sessionId, command, effectiveDir)
-                )
-                return@launch
-            }
-            val rules = uiState.value.permissionRules
-            val eval = TermuxAccessPolicy.evaluate(
-                command = command,
-                accessLevel = prefs.termuxAccessLevel,
-                permissionMode = uiState.value.permissionMode,
-                rules = rules,
-                workDir = effectiveDir
-            )
-            when (eval.outcome) {
-                PermissionCheckOutcome.DENY -> {
-                    runtimeState.value = runtimeState.value.copy(snackbarEvent = eval.reason)
-                    return@launch
-                }
-                PermissionCheckOutcome.REQUIRE_APPROVAL -> {
-                    runtimeState.value = runtimeState.value.copy(
-                        snackbarEvent = "${eval.reason} Use 'Open in Termux' to inspect or run manually."
-                    )
-                    return@launch
-                }
-                PermissionCheckOutcome.ALLOW -> Unit
-            }
-            runtimeState.value = runtimeState.value.copy(snackbarEvent = "Re-running in Termux…")
-            val res = bridge.run(command = command, workDir = effectiveDir, background = true, timeoutSec = 120)
             val summary = if (res.isSuccess) {
                 "Exit ${res.exitCode ?: 0}: ${res.stdout.lineSequence().firstOrNull()?.take(80) ?: "Done"}"
             } else {
-                res.errorMessage ?: res.stderr.lineSequence().firstOrNull()?.take(80) ?: "Exit ${res.exitCode ?: -1}"
+                res.errorMessage
+                    ?: res.stderr.lineSequence().firstOrNull()?.take(80)
+                    ?: "Exit ${res.exitCode ?: -1}"
             }
             runtimeState.value = runtimeState.value.copy(snackbarEvent = summary)
         }
-    }
-
-    fun setTermuxAccessLevel(level: TermuxAccessLevel) {
-        viewModelScope.launch {
-            preferencesRepository.setTermuxAccessLevel(level)
-            runtimeState.value = runtimeState.value.copy(
-                snackbarEvent = "Termux access: ${level.label}"
-            )
-        }
-    }
-
-    fun confirmPendingAccessLevel(approved: Boolean) {
-        val target = termuxChatUiState.value.pendingAccessLevelRequest ?: return
-        termuxChatUiState.value = termuxChatUiState.value.copy(pendingAccessLevelRequest = null)
-        viewModelScope.launch {
-            if (approved) {
-                preferencesRepository.setTermuxAccessLevel(target)
-                repository.insertChatMessage(
-                    sessionId = sessionId,
-                    role = "system",
-                    content = "Termux access level updated to ${target.label}. (Enforced by ATON CODE)"
-                )
-            } else {
-                val cur = uiState.value.termuxAccessLevel
-                repository.insertChatMessage(
-                    sessionId = sessionId,
-                    role = "system",
-                    content = "Kept Termux access level at ${cur.label}."
-                )
-            }
-        }
-    }
-
-    fun dismissTermuxEvent() {
-        repository.dismissTermuxChatEvent(sessionId)
     }
 
     class Factory(

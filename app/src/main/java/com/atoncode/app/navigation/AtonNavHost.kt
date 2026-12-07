@@ -1,6 +1,5 @@
 package com.atoncode.app.navigation
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -129,33 +128,6 @@ fun AtonNavHost(
             }
             launchSingleTop = true
             restoreState = true
-        }
-    }
-
-    fun openInTermux(command: String? = null, workingDirectory: String? = null) {
-        val bridge = container.termuxBridge
-        val cleanDir = workingDirectory?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
-        val result = when {
-            !command.isNullOrBlank() -> bridge.openTermuxWithCommand(command, cleanDir)
-            !cleanDir.isNullOrBlank() && bridge.hasRunCommandPermission() ->
-                bridge.openTermuxWithCommand("exec bash", cleanDir)
-            else -> bridge.openTermux()
-        }
-        result.onFailure { err ->
-            if (command.isNullOrBlank() && bridge.isInstalled()) {
-                bridge.openTermux()
-                Toast.makeText(
-                    context,
-                    "Opened Termux. Connect Termux in Settings or chat to open inside project folder.",
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                Toast.makeText(
-                    context,
-                    err.message ?: "Termux is not installed. Connect Termux in Settings or chat.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
         }
     }
 
@@ -314,8 +286,10 @@ fun AtonNavHost(
                             onOpenSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
                             },
-                            onOpenInTermux = { workDir ->
-                                openInTermux(command = null, workingDirectory = workDir)
+                            onOpenTerminal = { projectId, workDir ->
+                                navController.navigate(
+                                    ProjectBrowserRoute(projectId = projectId, initialTerminalDir = workDir)
+                                )
                             },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
@@ -354,9 +328,6 @@ fun AtonNavHost(
                             },
                             onStartSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
-                            },
-                            onOpenInTermux = { workDir ->
-                                openInTermux(command = null, workingDirectory = workDir)
                             }
                         )
                     }
@@ -443,9 +414,6 @@ fun AtonNavHost(
                                         initialLine = lineNumber
                                     )
                                 )
-                            },
-                            onOpenInTermux = { cmd, cwd ->
-                                openInTermux(command = cmd, workingDirectory = cwd)
                             }
                         )
                     }
@@ -478,18 +446,13 @@ fun AtonNavHost(
                             onOpenSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
                             },
-                            onOpenInTermux = { workDir ->
-                                openInTermux(command = null, workingDirectory = workDir)
-                            },
-                            onOpenTermuxCommand = { cmd, workDir ->
-                                openInTermux(command = cmd, workingDirectory = workDir)
-                            },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
                             },
                             onOpenSettings = {
                                 navigateTopLevel(SettingsRoute)
-                            }
+                            },
+                            initialTerminalDir = route.initialTerminalDir
                         )
                     }
 
