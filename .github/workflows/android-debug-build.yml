@@ -107,7 +107,7 @@ jobs:
           echo "-----------------------------------"
 
           missing=0
-          for abi in arm64-v8a x86_64; do
+          for abi in arm64-v8a armeabi-v7a x86_64; do
             for lib in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
               if ! printf '%s\n' "$LISTING" | grep -qx "lib/$abi/$lib"; then
                 echo "::error::lib/$abi/$lib is NOT packaged in the APK"
@@ -125,11 +125,17 @@ jobs:
         run: |
           set -euo pipefail
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          if ! unzip -l "$APK_PATH" | grep -q 'assets/linux/debian-rootfs'; then
-            echo "::error::The Debian rootfs asset is not packaged in the APK"
-            exit 1
-          fi
-          echo "Rootfs asset present."
+          ASSETS="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep '^assets/linux/' || true)"
+          echo "--- linux assets in the APK ---"
+          printf '%s\n' "$ASSETS"
+          echo "---------------------------------"
+          for arch in arm64 arm; do
+            if ! printf '%s\n' "$ASSETS" | grep -qx "assets/linux/debian-rootfs-$arch.tar.gz.bin"; then
+              echo "::error::assets/linux/debian-rootfs-$arch.tar.gz.bin is NOT packaged in the APK"
+              exit 1
+            fi
+          done
+          echo "All expected Debian rootfs assets are present."
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4

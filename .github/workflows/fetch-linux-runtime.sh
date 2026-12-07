@@ -17,7 +17,7 @@
 set -euo pipefail
 
 REPO_ROOT="${1:-.}"
-ABIS="${ABIS:-arm64-v8a x86_64}"
+ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64}"
 DISTRO_IMAGE="${DISTRO_IMAGE:-debian:trixie-slim}"
 
 log() { printf '\n=== %s\n' "$*"; }
@@ -245,10 +245,10 @@ docker_platform_for_arch() {
   esac
 }
 
-# Only arm64 is produced by default: it covers essentially every phone, and a
-# second rootfs would roughly double the APK. Set ROOTFS_ARCHES="arm64 amd64"
-# to also ship an emulator-compatible one.
-ROOTFS_ARCHES="${ROOTFS_ARCHES:-arm64}"
+# Include both arm64 (64-bit) and arm (32-bit armeabi-v7a) so phones running
+# 32-bit Android OS also get a matching Debian userland. Set
+# ROOTFS_ARCHES="arm64 arm amd64" to also ship an emulator-compatible one.
+ROOTFS_ARCHES="${ROOTFS_ARCHES:-arm64 arm}"
 
 for rootfs_arch in $ROOTFS_ARCHES; do
   platform="$(docker_platform_for_arch "$rootfs_arch")"
@@ -284,11 +284,13 @@ for rootfs_arch in $ROOTFS_ARCHES; do
     tar -tf "$ASSET_DIR/_rootfs-$rootfs_arch.tar" 2>/dev/null | head -n 30 | sed 's/^/    /' >&2 || true
     die "could not find a binary to verify inside the $rootfs_arch rootfs"
   }
-  # ELF e_machine lives at byte offset 18 and is big-endian.
+  # ELF e_machine lives at byte offset 18 and is little-endian.
   machine="$(od -An -tx1 -j18 -N2 "$probe" | tr -d ' \n')"
   case "$rootfs_arch:$machine" in
     arm64:b700) ;;                              # EM_AARCH64
+    arm:2800)   ;;                              # EM_ARM
     amd64:3e00) ;;                              # EM_X86_64
+    386:0300)   ;;                              # EM_386
     *) die "rootfs architecture mismatch: expected $rootfs_arch, got e_machine=$machine" ;;
   esac
   printf '  - verified e_machine=%s (%s)\n' "$machine" "$rootfs_arch"
