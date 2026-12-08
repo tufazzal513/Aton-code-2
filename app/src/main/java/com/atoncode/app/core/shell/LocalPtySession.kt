@@ -36,7 +36,9 @@ class LocalPtySession private constructor(
     override val isRunning: Boolean get() = session.isRunning
 
     override fun read(): String = runCatching {
-        session.emulator?.screen?.transcriptText.orEmpty()
+        runOnMainLooper {
+            session.emulator?.screen?.transcriptText.orEmpty()
+        }
     }.getOrDefault("")
 
     /**
@@ -46,14 +48,16 @@ class LocalPtySession private constructor(
      * view must read this instead of [read].
      */
     fun readScreen(): String = runCatching {
-        val emulator = session.emulator ?: return@runCatching ""
-        val buffer = emulator.screen
-        val rows = emulator.mRows
-        val columns = emulator.mColumns
-        buildString(rows * (columns + 1)) {
-            for (row in 0 until rows) {
-                append(buffer.getSelectedText(0, row, columns - 1, row, false, false))
-                if (row != rows - 1) append('\n')
+        runOnMainLooper {
+            val emulator = session.emulator ?: return@runOnMainLooper ""
+            val buffer = emulator.screen
+            val rows = emulator.mRows
+            val columns = emulator.mColumns
+            buildString(rows * (columns + 1)) {
+                for (row in 0 until rows) {
+                    append(buffer.getSelectedText(0, row, columns - 1, row, false, false))
+                    if (row != rows - 1) append('\n')
+                }
             }
         }
     }.getOrDefault("")
@@ -72,7 +76,9 @@ class LocalPtySession private constructor(
 
     override fun resize(size: TerminalSize) {
         if (size.columns <= 0 || size.rows <= 0) return
-        runCatching { session.updateSize(size.columns, size.rows, 0, 0) }
+        postOnMainLooper {
+            runCatching { session.updateSize(size.columns, size.rows, 0, 0) }
+        }
     }
 
     override suspend fun awaitExit(timeoutMillis: Long): Int? {
@@ -114,26 +120,25 @@ class LocalPtySession private constructor(
         ): LocalPtySession {
             val client = SessionClient(onActivity)
             val session = try {
-                TerminalSession(
-                    shellPath,
-                    cwd,
-                    // libtermux.so execvp()s argv[0]; the separate `cmd`
-                    // argument is only used in the exec-failure message, which
-                    // is why argv must carry the shell as element zero.
-                    args,
-                    environment,
-                    transcriptRows,
-                    client
-                )
+                runOnMainLooper {
+                    val s = TerminalSession(
+                        shellPath,
+                        cwd,
+                        // libtermux.so execvp()s argv[0]; the separate `cmd`
+                        // argument is only used in the exec-failure message, which
+                        // is why argv must carry the shell as element zero.
+                        args,
+                        environment,
+                        transcriptRows,
+                        client
+                    )
+                    s.updateSize(size.columns, size.rows, 0, 0)
+                    s
+                }
             } catch (t: Throwable) {
-                // A missing libtermux.so surfaces here as UnsatisfiedLinkError.
-                throw StartException("Could not open the native terminal library: ${t.message}", t)
-            }
-
-            try {
-                session.updateSize(size.columns, size.rows, 0, 0)
-            } catch (t: Throwable) {
-                throw StartException("Could not create the pty for $shellPath: ${t.message}", t)
+                // A missing libtermux.so surfaces here as UnsatisfiedLinkError, and
+                // a pty failure from updateSize()/createSubprocess() lands here too.
+                throw StartException("Could not start the native terminal for $shellPath: ${t.message}", t)
             }
             if (session.pid <= 0) {
                 throw StartException("The pty was created but the shell did not start (pid ${session.pid}).")

@@ -1,7 +1,67 @@
 package com.atoncode.app.core.shell
 
+import android.os.Handler
+import android.os.Looper
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Runs [block] on Android's main looper and returns its result.
+ *
+ * `TerminalSession` creates `new MainThreadHandler()` in its constructor with
+ * no `Looper` argument, so it binds to `Looper.myLooper()` of the calling
+ * thread and later drives all terminal emulation (`mEmulator.append`) and
+ * `onSessionFinished` callbacks on that looper. Calling the constructor from a
+ * coroutine worker (`Dispatchers.IO`) throws `RuntimeException: Can't create
+ * handler inside thread ... that has not called Looper.prepare()`.
+ *
+ * If the main looper is unavailable (plain JVM unit tests) or the caller is
+ * already on the main thread, [block] runs directly without posting.
+ */
+internal fun <T> runOnMainLooper(timeoutMs: Long = 10_000L, block: () -> T): T {
+    val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
+    val currentLooper = runCatching { Looper.myLooper() }.getOrNull()
+    if (mainLooper == null || currentLooper == mainLooper) {
+        return block()
+    }
+    val latch = CountDownLatch(1)
+    var value: Any? = null
+    var failure: Throwable? = null
+    val posted = Handler(mainLooper).post {
+        try {
+            value = block()
+        } catch (t: Throwable) {
+            failure = t
+        } finally {
+            latch.countDown()
+        }
+    }
+    if (!posted) {
+        throw IllegalStateException("Main looper rejected terminal operation")
+    }
+    if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+        throw IllegalStateException("Timed out waiting ${timeoutMs}ms for main looper")
+    }
+    failure?.let { throw it }
+    @Suppress("UNCHECKED_CAST")
+    return value as T
+}
+
+/**
+ * Posts [block] to Android's main looper without blocking when off the main
+ * thread, or runs it inline when already on the main thread.
+ */
+internal fun postOnMainLooper(block: () -> Unit) {
+    val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
+    val currentLooper = runCatching { Looper.myLooper() }.getOrNull()
+    if (mainLooper == null || currentLooper == mainLooper) {
+        block()
+        return
+    }
+    Handler(mainLooper).post(block)
+}
 
 /**
  * The shell contract that the rest of the app talks to.

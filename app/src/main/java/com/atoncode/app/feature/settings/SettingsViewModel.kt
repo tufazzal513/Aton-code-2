@@ -954,7 +954,11 @@ class SettingsViewModel(
                         NativePtyProbe().run(
                             shellPath = manager.layout.bash.absolutePath,
                             cwd = manager.layout.homeDir.absolutePath,
-                            command = "echo ATON_PREFIX_OK; echo \$PREFIX; bash --version | head -n 1; id"
+                            command = "echo ATON_PREFIX_OK; echo \$PREFIX; bash --version | head -n 1; id",
+                            environment = NativePtyProbe.prefixEnvironment(
+                                prefixPath = "${manager.guestFilesDir}/usr",
+                                homePath = "${manager.guestFilesDir}/home"
+                            )
                         )
                     }
                     appendLine("pty created: ${probe.ptyCreated}")

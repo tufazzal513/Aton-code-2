@@ -172,6 +172,25 @@ class NativeShellCoreTest {
         assertEquals("weird-abi", BootstrapAssetVerifier.archOf("weird-abi"))
     }
 
+    // ---- NativePtyProbe environment ---------------------------------------
+
+    @Test
+    fun prefixEnvironment_setsPrefixAndOmitsLdLibraryPath() {
+        val env = com.atoncode.app.core.shell.NativePtyProbe.prefixEnvironment(
+            prefixPath = "/data/data/aton.codes/files/usr",
+            homePath = "/data/data/aton.codes/files/home"
+        ).associate { entry ->
+            val idx = entry.indexOf('=')
+            entry.substring(0, idx) to entry.substring(idx + 1)
+        }
+
+        assertEquals("/data/data/aton.codes/files/usr", env["PREFIX"])
+        assertEquals("/data/data/aton.codes/files/home", env["HOME"])
+        assertEquals("/data/data/aton.codes/files/usr/tmp", env["TMPDIR"])
+        assertTrue(env["PATH"].orEmpty().startsWith("/data/data/aton.codes/files/usr/bin:"))
+        assertFalse("LD_LIBRARY_PATH must stay unset so /system/bin tools work", env.containsKey("LD_LIBRARY_PATH"))
+    }
+
     // ---- fixtures ----------------------------------------------------------
 
     /**

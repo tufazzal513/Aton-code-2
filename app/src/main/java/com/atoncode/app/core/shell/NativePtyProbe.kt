@@ -1,9 +1,12 @@
 package com.atoncode.app.core.shell
 
 import android.os.Build
+import android.os.Looper
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Runs a real command through `libtermux.so`'s pseudo-terminal.
@@ -43,9 +46,11 @@ class NativePtyProbe {
     /**
      * Starts [shellPath] on a PTY, sends [command], and waits up to [timeoutMs].
      *
-     * Blocking: call from a background thread. [TerminalSession.updateSize] is
-     * what actually calls `createSubprocess()`, and the exit polling must not
-     * run on the main thread.
+     * Must be called off the main thread (`Dispatchers.IO`). `TerminalSession`
+     * creates its `MainThreadHandler` on whichever thread constructs it and
+     * runs emulator updates on that looper, so construction and `updateSize()`
+     * (which calls `createSubprocess()`) are dispatched onto the main looper
+     * while this thread waits for `onSessionFinished`.
      */
     fun run(
         shellPath: String = DEFAULT_SHELL,
@@ -53,98 +58,110 @@ class NativePtyProbe {
         command: String = DEFAULT_COMMAND,
         timeoutMs: Long = 15_000L,
         columns: Int = 80,
-        rows: Int = 24
+        rows: Int = 24,
+        environment: Array<String>? = null
     ): Result {
         if (!File(shellPath).canExecute()) {
             return Result(ptyCreated = false, error = "Shell not executable: $shellPath")
         }
+        val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
+        val currentLooper = runCatching { Looper.myLooper() }.getOrNull()
+        if (mainLooper != null && currentLooper == mainLooper) {
+            return Result(ptyCreated = false, error = "NativePtyProbe.run() must run off the main thread")
+        }
+
+        val env = environment ?: defaultEnvironment(cwd)
         val client = RecordingClient()
-        val session = try {
-            TerminalSession(
-                shellPath,
-                cwd,
-                // argv[0] must be the shell itself: libtermux.so execvp()s
-                // argv[0], not the separate `cmd` string (that one is only used
-                // in the exec-failure message).
-                arrayOf(shellPath),
-                environment(cwd),
-                TRANSCRIPT_ROWS,
-                client
-            )
+        val started = try {
+            runOnMainLooper {
+                val s = TerminalSession(
+                    shellPath,
+                    cwd,
+                    // argv[0] must be the shell itself: libtermux.so execvp()s
+                    // argv[0], not the separate `cmd` string (that one is only used
+                    // in the exec-failure message).
+                    arrayOf(shellPath),
+                    env,
+                    TRANSCRIPT_ROWS,
+                    client
+                )
+                // The call that actually forks and sets up mEmulator.
+                s.updateSize(columns, rows, 0, 0)
+                s to s.pid
+            }
         } catch (t: Throwable) {
             // A missing libtermux.so lands here as UnsatisfiedLinkError. That is
             // the answer "this build cannot do native PTY", not a crash.
             return Result(ptyCreated = false, error = describe(t))
         }
 
-        return try {
-            // The call that actually forks.
-            session.updateSize(columns, rows, 0, 0)
-            val pid = session.getPid()
-            if (pid <= 0) {
-                return Result(
-                    ptyCreated = false,
-                    pid = pid,
-                    output = client.transcript(session),
-                    error = "createSubprocess() did not return a pid (got $pid)"
-                )
-            }
+        val session = started.first
+        val pid = started.second
+        if (pid <= 0) {
+            return Result(
+                ptyCreated = false,
+                pid = pid,
+                output = runCatching { runOnMainLooper { client.transcript(session) } }.getOrDefault(""),
+                error = "createSubprocess() did not return a pid (got $pid)"
+            )
+        }
 
+        return try {
             session.write(command + "\nexit\n")
 
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (session.isRunning && System.currentTimeMillis() < deadline) {
-                Thread.sleep(POLL_INTERVAL_MS)
+            val finished = client.finishedLatch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                runCatching { session.finishIfRunning() }
+                // Give MainThreadHandler a moment to drain buffered output after SIGKILL.
+                client.finishedLatch.await(1_000L, TimeUnit.MILLISECONDS)
             }
-            val stillRunning = session.isRunning
-            val exitCode = if (stillRunning) null else session.getExitStatus()
-            // A shell outlived by its command still holds the pty open; kill it
-            // rather than leaking the process for the life of the app.
-            if (stillRunning) runCatching { session.finishIfRunning() }
+
+            val output = client.finalTranscript ?: runCatching {
+                runOnMainLooper { client.transcript(session) }
+            }.getOrDefault("")
+            val exitCode = if (finished) client.exitStatus ?: session.exitStatus else null
 
             Result(
                 ptyCreated = true,
                 pid = pid,
                 exitCode = exitCode,
-                output = client.transcript(session),
-                error = if (stillRunning) "Timed out after ${timeoutMs}ms" else null
+                output = output,
+                error = if (!finished) "Timed out after ${timeoutMs}ms" else null
             )
         } catch (t: Throwable) {
             runCatching { session.finishIfRunning() }
-            Result(ptyCreated = false, output = client.transcript(session), error = describe(t))
+            val partial = client.finalTranscript ?: runCatching {
+                runOnMainLooper { client.transcript(session) }
+            }.getOrDefault("")
+            Result(ptyCreated = false, output = partial, error = describe(t))
         }
     }
 
     /**
-     * Environment for the child. libtermux.so calls `clearenv()` before
-     * `putenv()`-ing exactly these, so the child inherits nothing from the app —
-     * including `LD_LIBRARY_PATH`, which would otherwise point at the APK's
-     * library directory and break a prefix's own linker.
-     */
-    private fun environment(cwd: String): Array<String> = buildList {
-        add("HOME=$cwd")
-        add("PWD=$cwd")
-        add("TMPDIR=${System.getProperty("java.io.tmpdir") ?: "/data/local/tmp"}")
-        add("PATH=/system/bin:/system/xbin")
-        add("TERM=xterm-256color")
-        add("LANG=en_US.UTF-8")
-        add("ANDROID_DATA=${System.getenv("ANDROID_DATA") ?: "/data"}")
-        add("ANDROID_ROOT=${System.getenv("ANDROID_ROOT") ?: "/system"}")
-    }.toTypedArray()
-
-    /**
-     * Minimal [TerminalSessionClient]: the probe reads the rendered transcript
-     * once at the end, so the callbacks only have to exist. `getScreen()` is an
-     * insert-only transcript, which is why nothing here has to copy bytes.
+     * Minimal [TerminalSessionClient]: [onSessionFinished] runs on the main
+     * looper right after `MainThreadHandler` drains the final PTY bytes and
+     * cleans up the session, so capturing `transcriptText` here is race-free.
      */
     private class RecordingClient : TerminalSessionClient {
+        val finishedLatch = CountDownLatch(1)
+
+        @Volatile
+        var finalTranscript: String? = null
+
+        @Volatile
+        var exitStatus: Int? = null
+
         fun transcript(session: TerminalSession): String = runCatching {
             session.emulator?.screen?.transcriptText.orEmpty()
         }.getOrDefault("")
 
         override fun onTextChanged(changedSession: TerminalSession) = Unit
         override fun onTitleChanged(changedSession: TerminalSession) = Unit
-        override fun onSessionFinished(finishedSession: TerminalSession) = Unit
+        override fun onSessionFinished(finishedSession: TerminalSession) {
+            finalTranscript = transcript(finishedSession)
+            exitStatus = runCatching { finishedSession.exitStatus }.getOrNull()
+            finishedLatch.countDown()
+        }
         override fun onCopyTextToClipboard(session: TerminalSession, text: String?) = Unit
         override fun onPasteTextFromClipboard(session: TerminalSession) = Unit
         override fun onBell(session: TerminalSession) = Unit
@@ -178,7 +195,40 @@ class NativePtyProbe {
 
         /** `TERMINAL_TRANSCRIPT_ROWS_MAX` is 50000 upstream; 2000 is plenty. */
         private const val TRANSCRIPT_ROWS = 2000
-        private const val POLL_INTERVAL_MS = 25L
+
+        /**
+         * Environment for `/system/bin/sh` probe. `libtermux.so` calls
+         * `clearenv()` before `putenv()`-ing these, so nothing from the app
+         * process (such as `LD_LIBRARY_PATH`) leaks into the child.
+         */
+        fun defaultEnvironment(cwd: String): Array<String> = buildList {
+            add("HOME=$cwd")
+            add("PWD=$cwd")
+            add("TMPDIR=${System.getProperty("java.io.tmpdir") ?: "/data/local/tmp"}")
+            add("PATH=/system/bin:/system/xbin")
+            add("TERM=xterm-256color")
+            add("LANG=en_US.UTF-8")
+            add("ANDROID_DATA=${System.getenv("ANDROID_DATA") ?: "/data"}")
+            add("ANDROID_ROOT=${System.getenv("ANDROID_ROOT") ?: "/system"}")
+        }.toTypedArray()
+
+        /**
+         * Environment for a shell inside the relocated Termux prefix.
+         * Intentionally omits `LD_LIBRARY_PATH` so system binaries keep their
+         * own Bionic libs while Termux binaries resolve `$PREFIX/lib` via their
+         * relocated `DT_RUNPATH`.
+         */
+        fun prefixEnvironment(prefixPath: String, homePath: String): Array<String> = buildList {
+            add("PREFIX=$prefixPath")
+            add("HOME=$homePath")
+            add("PWD=$homePath")
+            add("TMPDIR=$prefixPath/tmp")
+            add("PATH=$prefixPath/bin:$prefixPath/bin/applets:/system/bin:/system/xbin")
+            add("TERM=xterm-256color")
+            add("LANG=en_US.UTF-8")
+            add("ANDROID_DATA=${System.getenv("ANDROID_DATA") ?: "/data"}")
+            add("ANDROID_ROOT=${System.getenv("ANDROID_ROOT") ?: "/system"}")
+        }.toTypedArray()
     }
 }
 
