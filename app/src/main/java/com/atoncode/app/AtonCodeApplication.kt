@@ -78,7 +78,7 @@ class AppContainer(application: Application) {
      * the unnamed constructor parameter `application` is only in scope in
      * property initializers and `init` blocks, not in getters.
      */
-    val nativeLibDirPath: String = resolveNativeLibDir(application).absolutePath.absolutePath
+    val nativeLibDirPath: String = resolveNativeLibDir(application).absolutePath
 
     init {
         containerScope.launch {
