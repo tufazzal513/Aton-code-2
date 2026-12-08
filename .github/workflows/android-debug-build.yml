@@ -74,11 +74,11 @@ jobs:
       # runtime — `com.termux` and `aton.codes` are both 10 bytes — so the
       # official bootstrap is used as shipped, with no rebuild.
       #
-      # Non-blocking on purpose: the prefix is not yet wired into the app (it
-      # still runs through PRoot), so a flaky upstream download must not stop a
-      # debug APK from being produced. A failure shows as a yellow step.
+      # Blocking: the bootstrap is bundled into the APK and is what makes the
+      # native prefix possible, so a silent download failure would ship an APK
+      # whose prefix cannot be provisioned. The step's own sanity checks
+      # (PK magic, bin/bash, SYMLINKS.txt) guard against a truncated file.
       - name: Fetch Termux bootstrap (native prefix)
-        continue-on-error: true
         run: |
           chmod +x .github/workflows/fetch-termux-bootstrap.sh
           .github/workflows/fetch-termux-bootstrap.sh "$GITHUB_WORKSPACE"
@@ -149,6 +149,25 @@ jobs:
             fi
           done
           echo "All expected Debian rootfs assets are present."
+
+      # Mirrors the PRoot check above: the bootstrap zip is what the app will
+      # extract into the native prefix, so confirm the staged assets really
+      # reached the APK instead of trusting the earlier download step.
+      - name: Verify the Termux bootstrap is inside the APK
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          BOOTSTRAPS="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep '^assets/termux/' || true)"
+          echo "--- termux assets in the APK ---"
+          printf '%s\n' "$BOOTSTRAPS"
+          echo "--------------------------------"
+          for abi in arm64-v8a armeabi-v7a; do
+            if ! printf '%s\n' "$BOOTSTRAPS" | grep -qx "assets/termux/bootstrap-$abi.zip.bin"; then
+              echo "::error::assets/termux/bootstrap-$abi.zip.bin is NOT packaged in the APK"
+              exit 1
+            fi
+          done
+          echo "All expected Termux bootstrap assets are present."
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
