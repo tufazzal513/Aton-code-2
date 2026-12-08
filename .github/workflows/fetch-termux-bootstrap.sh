@@ -59,15 +59,28 @@ for pair in $ABI_ARCHES; do
 
   # The archive holds the *contents* of $PREFIX, so bash is at `bin/bash`, and
   # symlinks are listed out-of-band in `SYMLINKS.txt` (see PrefixProvisioner).
-  listing="$(unzip -l "$out" | awk '{print $4}')"
-  printf '%s\n' "$listing" | grep -qx 'bin/bash' \
-    || { printf '  ! first 25 entries:\n' >&2; unzip -l "$out" | head -n 25 | sed 's/^/    /' >&2 || true
-         die "no bin/bash entry in $out"; }
-  printf '%s\n' "$listing" | grep -qx 'SYMLINKS.txt' \
+  #
+  # The bare entry list is written to a file first: `grep -q` on a live pipe
+  # closes its input as soon as it matches, the writer then dies with SIGPIPE,
+  # and under `pipefail` the whole pipeline reports failure — a false "missing"
+  # even when the entry is present.
+  listing_file="$(mktemp)"
+  unzip -Z1 "$out" > "$listing_file"
+
+  if ! grep -qx 'bin/bash' "$listing_file"; then
+    printf '  ! first 25 entries:\n' >&2
+    head -n 25 "$listing_file" | sed 's/^/    /' >&2 || true
+    rm -f "$listing_file"
+    die "no bin/bash entry in $out"
+  fi
+  grep -qx 'SYMLINKS.txt' "$listing_file" \
     || printf '  ! warning: %s has no SYMLINKS.txt (symlinks may be stored as zip entries)\n' "$(basename "$out")" >&2
 
+  entries="$(wc -l < "$listing_file")"
+  rm -f "$listing_file"
+
   printf '  - %s: %s, %s entries\n' "$(basename "$out")" \
-    "$(du -h "$out" | cut -f1)" "$(unzip -l "$out" | tail -n 1 | awk '{print $2}')"
+    "$(du -h "$out" | cut -f1)" "$entries"
 done
 
 log "Staged Termux bootstrap"
