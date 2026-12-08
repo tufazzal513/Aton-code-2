@@ -10,6 +10,7 @@ import com.atoncode.app.core.database.AtonDatabase
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.linux.LinuxEnvironmentManager
 import com.atoncode.app.core.security.SecureKeyStore
+import com.atoncode.app.core.shell.PrefixManager
 import com.atoncode.app.core.terminal.ProotTerminalBackend
 import com.atoncode.app.core.terminal.TerminalEngineConfig
 import com.atoncode.app.data.preferences.UserPreferencesRepository
@@ -49,6 +50,13 @@ class AppContainer(application: Application) {
     )
 
     /**
+     * Installs the native Termux prefix (no PRoot). The bootstrap zip is staged
+     * from `assets/termux/`, extracted in-process, and rewritten in place from
+     * `com.termux` to `aton.codes`; `libtermux.so` then gives it a real pty.
+     */
+    val prefixManager: PrefixManager = PrefixManager(application)
+
+    /**
      * `applicationInfo.nativeLibraryDir` is documented as nullable and is in
      * fact null under Robolectric, so wrapping it straight in `File(...)` threw
      * a NullPointerException at `File.java:278` from `Application.onCreate`.
@@ -62,6 +70,9 @@ class AppContainer(application: Application) {
         if (!declared.isNullOrBlank()) return java.io.File(declared)
         return java.io.File(app.filesDir, "no-native-libs")
     }
+
+    /** String form of [resolveNativeLibDir] for the settings self-check. */
+    val nativeLibDirPath: String get() = resolveNativeLibDir(application).absolutePath
 
     init {
         containerScope.launch {

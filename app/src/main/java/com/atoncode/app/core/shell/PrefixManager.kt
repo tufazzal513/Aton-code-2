@@ -24,12 +24,24 @@ import java.io.File
  * steps (`apt-get update`, `dpkg-divert`) need a shell, and they are described
  * by [ShellSetupPlanner] rather than executed here.
  */
-class PrefixManager(private val context: Context) {
+class PrefixManager(
+    private val context: Context,
+    private val assetOpener: (String) -> java.io.InputStream? = { name ->
+        runCatching { context.assets.open(name) }.getOrNull()
+    }
+) {
 
     val packageName: String get() = context.packageName
 
     val layout: PrefixLayout
         get() = PrefixLayout(filesDir = context.filesDir, packageName = context.packageName)
+
+    /** Where a staged bootstrap archive is copied out of the APK. */
+    private val stageDir: File get() = File(context.cacheDir, "bootstrap")
+
+    /** The ABI whose bootstrap is staged for this device, if any. */
+    fun selectedAbi(): String? = BootstrapResolver.candidateAbis()
+        .firstOrNull { BootstrapResolver.stagedArchive(it, stageDir) != null }
 
     /** True when `bin/bash` and `etc/apt` are both present. */
     fun isInstalled(): Boolean = layout.isUsable()
@@ -57,12 +69,14 @@ class PrefixManager(private val context: Context) {
     )
 
     /**
-     * Extracts [archive] (a `bootstrap-<arch>.zip`) and writes every config file
-     * the setup needs. Safe to call again: existing content that already matches
-     * is left untouched, and relocation is idempotent.
+     * Extracts the bootstrap for this device and writes every config file the
+     * setup needs.
+     *
+     * The archive comes from `assets/termux/`, copied to the cache first. Safe
+     * to call again: existing content that already matches is left untouched,
+     * and relocation is idempotent.
      */
     fun install(
-        archive: File,
         requiredFreeBytes: Long = ShellSetupPlanner.DEFAULT_REQUIRED_FREE_BYTES
     ): InstallResult {
         val free = availableBytes()
@@ -71,6 +85,31 @@ class PrefixManager(private val context: Context) {
                 success = false,
                 message = "Not enough free space: ${free / (1024 * 1024)} MB available, " +
                     "${requiredFreeBytes / (1024 * 1024)} MB required."
+            )
+        }
+
+        val archive = stagedBootstrap()
+            ?: return InstallResult(
+                success = false,
+                message = "No bootstrap archive for ${Build.SUPPORTED_ABIS.joinToString(", ")}. " +
+                    "Assets " + BootstrapResolver.candidateAbis()
+                        .joinToString(", ") { BootstrapResolver.assetName(it) } + " are missing."
+            )
+
+        return install(archive, requiredFreeBytes)
+    }
+
+    /** Extracts an explicitly supplied `bootstrap-<arch>.zip`. */
+    fun install(
+        archive: File,
+        requiredFreeBytes: Long = ShellSetupPlanner.DEFAULT_REQUIRED_FREE_BYTES
+    ): InstallResult {
+        // Refuse a bad archive before writing ~30 MB of gunk into app storage.
+        val check = BootstrapAssetVerifier.verify(archive)
+        if (!check.isUsable) {
+            return InstallResult(
+                success = false,
+                message = check.error ?: "Bootstrap archive failed verification."
             )
         }
 
@@ -103,6 +142,19 @@ class PrefixManager(private val context: Context) {
                 requiredFreeBytes = requiredFreeBytes
             )
         )
+    }
+
+    /**
+     * Returns the bootstrap archive for this device, copying it out of the APK
+     * on first use and reusing the copy afterwards (~30 MB per launch is not
+     * something a low-end phone should redo).
+     */
+    fun stagedBootstrap(): File? {
+        for (abi in BootstrapResolver.candidateAbis()) {
+            BootstrapResolver.stagedArchive(abi, stageDir)?.let { return it }
+            BootstrapResolver.stageAsset(abi, stageDir, assetOpener)?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -144,6 +196,10 @@ class PrefixManager(private val context: Context) {
      */
     val guestFilesDir: String get() = "/data/data/$packageName/files"
 
+    /** Bootstrap archive name this device would use, for diagnostics. */
+    fun expectedBootstrapAsset(): String =
+        BootstrapResolver.candidateAbis().joinToString(" | ") { BootstrapResolver.assetName(it) }
+
     /** Diagnostics for the settings screen. */
     fun statusLines(): List<String> = buildList {
         add("Prefix: ${layout.prefixDir.absolutePath}")
@@ -151,6 +207,17 @@ class PrefixManager(private val context: Context) {
         add("bash: ${if (layout.bash.isFile) "present" else "missing"}")
         add("apt-get: ${if (layout.aptGet.isFile) "present" else "missing"}")
         add("Missing: ${layout.missingComponents().ifEmpty { listOf("nothing") }.joinToString(", ")}")
+        add("Bootstrap: ${stagedBootstrap()?.name ?: "not staged (" + expectedBootstrapAsset() + ")"}")
+        stagedBootstrap()?.let { archive ->
+            val check = BootstrapAssetVerifier.verify(archive)
+            add(
+                "Bootstrap verified: " + if (check.isUsable) {
+                    "yes (${check.fileCount} files, ${check.fileSizeBytes / (1024 * 1024)} MB)"
+                } else {
+                    "no — ${check.error}"
+                }
+            )
+        }
         add("Free space: ${availableBytes() / (1024 * 1024)} MB")
         add("Architecture: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
     }

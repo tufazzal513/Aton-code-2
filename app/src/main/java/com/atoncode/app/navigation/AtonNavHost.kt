@@ -337,7 +337,9 @@ fun AtonNavHost(
                             factory = SettingsViewModel.Factory(
                                 container.repository,
                                 container.preferencesRepository,
-                                container.linuxEnvironment
+                                container.linuxEnvironment,
+                                container.prefixManager,
+                                container.nativeLibDirPath
                             )
                         )
                         SettingsScreen(

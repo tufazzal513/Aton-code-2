@@ -22,6 +22,9 @@ import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.core.mcp.McpToolRegistry
 import com.atoncode.app.core.mcp.McpTransportType
+import com.atoncode.app.core.shell.NativePtyProbe
+import com.atoncode.app.core.shell.PrefixManager
+import com.atoncode.app.core.shell.PtyEnvironment
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferences
@@ -85,7 +88,14 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val repository: AtonRepository,
     private val preferencesRepository: UserPreferencesRepository,
-    private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null
+    private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null,
+    /**
+     * Installs the native Termux prefix. Null when the app was created without a
+     * `Context` (unit tests); the section then reports "unavailable".
+     */
+    private val prefixManager: PrefixManager? = null,
+    /** Path of the unpacked native libraries; holds `libtermux.so`. */
+    private val nativeLibDir: String? = null
 ) : ViewModel() {
 
     private val asyncState = MutableStateFlow(Pair<Boolean, String?>(false, null))
@@ -866,6 +876,102 @@ class SettingsViewModel(
         linuxDiagnostics.value = null
     }
 
+    // --- Native Termux prefix (libtermux.so PTY, no PRoot) ------------------
+
+    /** True when this build packaged `libtermux.so` for the device's ABI. */
+    fun nativePtyAvailable(): Boolean = PtyEnvironment.hasLibtermux(nativeLibDir)
+
+    /**
+     * Runs a real command through the native pseudo-terminal and prints what
+     * came back.
+     *
+     * This is the spike that decides whether the native-prefix path is viable on
+     * this device: `libtermux.so` creates the pty with `fork()`+`setsid()` inside
+     * the app process, and on some 32-bit builds that can fail with `ENOSYS`.
+     * The probe's output is the evidence, so it is printed verbatim rather than
+     * summarised.
+     */
+    fun runNativePtyProbe() {
+        viewModelScope.launch {
+            val env = PtyEnvironment.inspect(nativeLibDir)
+            val body = buildString {
+                appendLine("=== Native PTY self-check ===")
+                appendLine("ABIs: ${env.supportedAbis.joinToString(", ").ifBlank { "unknown" }}")
+                appendLine("Primary ABI: ${env.primaryAbi.ifBlank { "unknown" }}")
+                appendLine("64-bit process: ${env.is64Bit}")
+                appendLine("SDK: ${env.sdkInt}")
+                appendLine("Seccomp mode: ${env.seccompMode}")
+                appendLine("libtermux.so: ${env.libtermuxPath ?: "not packaged for this ABI"}")
+                if (!env.hasLibtermux) {
+                    appendLine()
+                    appendLine("Native PTY unavailable: libtermux.so is missing.")
+                    appendLine("The APK was built without the armeabi-v7a library.")
+                } else {
+                    appendLine("Running /system/bin/sh on the pty…")
+                    appendLine()
+                    val result = kotlinx.coroutines.withContext(
+                        kotlinx.coroutines.Dispatchers.IO
+                    ) { NativePtyProbe().run() }
+                    appendLine("pty created: ${result.ptyCreated}")
+                    appendLine("pid: ${result.pid}")
+                    appendLine("exit code: ${result.exitCode ?: "none"}")
+                    result.error?.let { appendLine("error: $it") }
+                    appendLine()
+                    appendLine("--- output ---")
+                    appendLine(result.output.trim())
+                }
+                linuxEnvironment?.let { manager ->
+                    appendLine()
+                    appendLine(manager.diagnose())
+                }
+            }
+            linuxDiagnostics.value = body
+        }
+    }
+
+    /**
+     * Extracts the bundled Termux bootstrap into the app's data directory and
+     * writes the apt/dpkg configuration the prefix needs.
+     */
+    fun installNativePrefix() {
+        val manager = prefixManager ?: run {
+            asyncState.value = asyncState.value.copy(second = "Native prefix is unavailable in this build.")
+            return
+        }
+        viewModelScope.launch {
+            linuxDiagnostics.value = "Extracting the Termux bootstrap… this can take a minute."
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                manager.install()
+            }
+            val body = buildString {
+                appendLine("=== Native prefix install ===")
+                appendLine(result.message)
+                appendLine()
+                if (result.success && manager.layout.bash.isFile) {
+                    appendLine("Running bash --version on the pty…")
+                    appendLine()
+                    val probe = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        NativePtyProbe().run(
+                            shellPath = manager.layout.bash.absolutePath,
+                            cwd = manager.layout.homeDir.absolutePath,
+                            command = "echo ATON_PREFIX_OK; echo \$PREFIX; bash --version | head -n 1; id"
+                        )
+                    }
+                    appendLine("pty created: ${probe.ptyCreated}")
+                    appendLine("exit code: ${probe.exitCode ?: "none"}")
+                    probe.error?.let { appendLine("error: $it") }
+                    appendLine()
+                    appendLine("--- output ---")
+                    appendLine(probe.output.trim())
+                }
+                appendLine()
+                manager.statusLines().forEach { appendLine(it) }
+            }
+            linuxDiagnostics.value = body
+            asyncState.value = asyncState.value.copy(second = result.message)
+        }
+    }
+
     // --- Terminal behaviour -------------------------------------------------
     // These six values were already read by TerminalEngineConfig and the
     // terminal screen, but nothing could change them from the UI.
@@ -1082,11 +1188,19 @@ class SettingsViewModel(
     class Factory(
         private val repository: AtonRepository,
         private val preferencesRepository: UserPreferencesRepository,
-        private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null
+        private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null,
+        private val prefixManager: PrefixManager? = null,
+        private val nativeLibDir: String? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(repository, preferencesRepository, linuxEnvironment) as T
+            return SettingsViewModel(
+                repository,
+                preferencesRepository,
+                linuxEnvironment,
+                prefixManager,
+                nativeLibDir
+            ) as T
         }
     }
 }

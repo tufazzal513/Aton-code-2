@@ -1039,6 +1039,15 @@ fun SettingsScreen(
                         onClearDiagnostics = viewModel::clearLinuxDiagnostics
                     )
                 }
+                item(key = "native_prefix_section") {
+                    NativePrefixSectionCard(
+                        ptyAvailable = viewModel.nativePtyAvailable(),
+                        diagnostics = linuxDiagnostics,
+                        onProbe = viewModel::runNativePtyProbe,
+                        onInstall = viewModel::installNativePrefix,
+                        onClear = viewModel::clearLinuxDiagnostics
+                    )
+                }
             }
 
             if (showTerminalBehaviour) {

@@ -137,6 +137,8 @@ dependencies {
   // ENOSYS for app processes, so shelling out to tar is not an option.
   implementation(libs.commons.compress)
   implementation(libs.xz)
+  // Native PTY + VT100/xterm emulator for the shell (libtermux.so via JitPack).
+  implementation(libs.termux.terminal.emulator)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
