@@ -71,8 +71,14 @@ class AppContainer(application: Application) {
         return java.io.File(app.filesDir, "no-native-libs")
     }
 
-    /** String form of [resolveNativeLibDir] for the settings self-check. */
-    val nativeLibDirPath: String get() = resolveNativeLibDir(application).absolutePath
+    /**
+     * String form of `nativeLibraryDir` for the settings self-check.
+     *
+     * Eager (`=`, not `get() =`): a property getter is a member function, and
+     * the unnamed constructor parameter `application` is only in scope in
+     * property initializers and `init` blocks, not in getters.
+     */
+    val nativeLibDirPath: String = resolveNativeLibDir(application).absolutePath.absolutePath
 
     init {
         containerScope.launch {

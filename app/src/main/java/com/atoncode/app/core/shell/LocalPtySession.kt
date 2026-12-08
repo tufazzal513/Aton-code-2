@@ -60,7 +60,7 @@ class LocalPtySession private constructor(
 
     override fun write(text: String) {
         if (!session.isRunning) return
-        session.write(text.toByteArray(Charsets.UTF_8))
+        session.write(text)
     }
 
     override fun sendControl(letter: Char) {

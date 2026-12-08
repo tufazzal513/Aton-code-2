@@ -90,7 +90,7 @@ class NativePtyProbe {
                 )
             }
 
-            session.write((command + "\nexit\n").toByteArray(Charsets.UTF_8))
+            session.write(command + "\nexit\n")
 
             val deadline = System.currentTimeMillis() + timeoutMs
             while (session.isRunning && System.currentTimeMillis() < deadline) {
@@ -151,9 +151,9 @@ class NativePtyProbe {
         override fun onColorsChanged(session: TerminalSession) = Unit
         override fun onTerminalCursorStateChange(state: Boolean) = Unit
         // `TerminalEmulator.DEFAULT_TERMINAL_CURSOR_STYLE` is a block cursor (0).
-        // The interface asks for an `Integer`, and the probe never draws, so the
-        // value only has to be non-null.
-        override fun getTerminalCursorStyle(): Integer = 0
+        // Kotlin sees the Java `Integer` as `Int`, and the probe never draws, so
+        // the value only has to be non-null.
+        override fun getTerminalCursorStyle(): Int = 0
         override fun logError(tag: String?, message: String?) = Unit
         override fun logWarn(tag: String?, message: String?) = Unit
         override fun logInfo(tag: String?, message: String?) = Unit

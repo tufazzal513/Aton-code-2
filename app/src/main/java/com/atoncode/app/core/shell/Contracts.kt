@@ -89,16 +89,35 @@ class SessionClient(
     override fun onBell(session: TerminalSession) = Unit
     override fun onColorsChanged(session: TerminalSession) = Unit
     override fun onTerminalCursorStateChange(state: Boolean) = Unit
-    override fun getTerminalCursorStyle(): Integer = 0
+    override fun getTerminalCursorStyle(): Int = 0
 
-    override fun logError(tag: String?, message: String?) = android.util.Log.e(tag.orEmpty(), message.orEmpty())
-    override fun logWarn(tag: String?, message: String?) = android.util.Log.w(tag.orEmpty(), message.orEmpty())
-    override fun logInfo(tag: String?, message: String?) = android.util.Log.i(tag.orEmpty(), message.orEmpty())
-    override fun logDebug(tag: String?, message: String?) = android.util.Log.d(tag.orEmpty(), message.orEmpty())
-    override fun logVerbose(tag: String?, message: String?) = android.util.Log.v(tag.orEmpty(), message.orEmpty())
-    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) =
+    // Kotlin sees android.util.Log's methods as returning Int; the interface
+    // wants Unit, so these use block bodies rather than expression bodies.
+    override fun logError(tag: String?, message: String?) {
+        android.util.Log.e(tag.orEmpty(), message.orEmpty())
+    }
+
+    override fun logWarn(tag: String?, message: String?) {
+        android.util.Log.w(tag.orEmpty(), message.orEmpty())
+    }
+
+    override fun logInfo(tag: String?, message: String?) {
+        android.util.Log.i(tag.orEmpty(), message.orEmpty())
+    }
+
+    override fun logDebug(tag: String?, message: String?) {
+        android.util.Log.d(tag.orEmpty(), message.orEmpty())
+    }
+
+    override fun logVerbose(tag: String?, message: String?) {
+        android.util.Log.v(tag.orEmpty(), message.orEmpty())
+    }
+
+    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) {
         android.util.Log.e(tag.orEmpty(), message.orEmpty(), e)
+    }
 
-    override fun logStackTrace(tag: String?, e: Exception?) =
+    override fun logStackTrace(tag: String?, e: Exception?) {
         android.util.Log.e(tag.orEmpty(), "stack trace", e)
+    }
 }
