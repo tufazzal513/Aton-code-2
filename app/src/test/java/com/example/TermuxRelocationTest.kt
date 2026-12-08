@@ -56,7 +56,8 @@ class TermuxRelocationTest {
 
         assertTrue("expected no failures, got ${report.failures}", report.isClean)
         assertEquals(2, report.filesRewritten)
-        assertEquals(3L, report.bytesRewritten)
+        // Three occurrences in the script plus two in the config.
+        assertEquals(5L, report.bytesRewritten)
 
         assertEquals(
             original.replace("com.termux", "aton.codes"),

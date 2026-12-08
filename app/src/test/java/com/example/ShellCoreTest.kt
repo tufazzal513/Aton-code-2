@@ -92,7 +92,9 @@ class ShellCoreTest {
         val script = AtonApiBridge.bridgeScript("aton.codes")
         assertTrue(script.contains("/system/bin/am"))
         assertTrue(script.contains("broadcast"))
-        assertTrue(script.contains("aton.codes.api"))
+        // The action is built at runtime from the package variable.
+        assertTrue(script.contains("ACTION=\"\$PKG.api\""))
+        assertTrue(script.contains("aton.codes"))
         // `exec` would skip the wait loop that collects the answer.
         assertFalse(script.contains("exec \"\$AM\""))
         assertTrue(script.contains("no response"))
