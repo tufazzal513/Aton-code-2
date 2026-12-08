@@ -28,7 +28,7 @@ data class TerminalKey(
         val char = bytes[0]
         return when {
             ctrlArmed && char.uppercaseChar() in 'A'..'Z' ->
-                ((char.uppercaseChar() - 'A') + 1).code.toChar().toString()
+                (((char.uppercaseChar() - 'A') + 1)).toChar().toString()
             ctrlArmed && char == ' ' -> "\u0000"
             altArmed -> "\u001B$char"
             else -> bytes

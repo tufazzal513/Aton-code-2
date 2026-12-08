@@ -14,7 +14,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.zip.ZipEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 
 /** Covers the Android-free half of the native-shell work. */
 class ShellCoreTest {
@@ -181,16 +181,16 @@ class ShellCoreTest {
 
     @Test
     fun unixModeAndSymlinkDetection_readExternalAttributes() {
-        val dir = ZipEntry("usr/bin/")
-        dir.externalAttributes = (0x41ED shl 16).toLong()  // directory, 0755
+        val dir = ZipArchiveEntry("usr/bin/")
+        dir.unixMode = 0x41ED  // directory, 0755
         assertFalse(PrefixProvisioner.isSymlinkEntry(dir))
 
-        val link = ZipEntry("usr/bin/sh")
-        link.externalAttributes = (0xA1FF shl 16).toLong()  // symlink, 0777
+        val link = ZipArchiveEntry("usr/bin/sh")
+        link.unixMode = 0xA1FF  // symlink, 0777
         assertTrue(PrefixProvisioner.isSymlinkEntry(link))
 
-        val file = ZipEntry("usr/bin/bash")
-        file.externalAttributes = (0x81ED shl 16).toLong()  // regular file, 0755
+        val file = ZipArchiveEntry("usr/bin/bash")
+        file.unixMode = 0x81ED  // regular file, 0755
         assertFalse(PrefixProvisioner.isSymlinkEntry(file))
     }
 

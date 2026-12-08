@@ -1,8 +1,8 @@
 package com.atoncode.app.core.shell
 
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipFile
 import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
 
 /**
  * Knows where an extracted Termux prefix lives and when it is usable.
@@ -55,11 +55,11 @@ data class PrefixLayout(
 /**
  * Turns a downloaded `bootstrap-<arch>.zip` into a usable prefix.
  *
- * Termux's bootstrap archive is a zip of the `usr` tree, with symlinks stored
- * as regular files whose content is the link target and whose "external
- * attributes" carry the Unix mode. Android's `java.util.zip` exposes neither,
- * so the mode is read straight out of the central directory record; without
- * that, `bin/sh` extracted as a plain file makes the prefix useless.
+ * Termux's bootstrap archive is a zip of the `$PREFIX` tree. The Unix mode of
+ * each entry (which is how a symlink is recognised) is not exposed by
+ * `java.util.zip`, so `commons-compress` is used to read it, and Termux's
+ * out-of-band `SYMLINKS.txt` (see [applySymlinks]) is replayed. Without both,
+ * `bin/sh` exists as a broken regular file and the prefix is useless.
  */
 object PrefixProvisioner {
 
@@ -100,10 +100,10 @@ object PrefixProvisioner {
         var dirs = 0
         var skipped = 0
         try {
-            ZipFile(archive).use { zip ->
-                val entries = zip.entries()
+            ZipFile.builder().setFile(archive).get().use { zip ->
+                val entries = zip.entries
                 while (entries.hasMoreElements()) {
-                    val entry: ZipEntry = entries.nextElement()
+                    val entry: ZipArchiveEntry = entries.nextElement()
                     val name = entry.name.replace('\\', '/').removePrefix("./")
                     if (name.isBlank() || name.endsWith("/")) {
                         if (name.isNotBlank()) {
@@ -127,7 +127,9 @@ object PrefixProvisioner {
                     val isLink = (mode and MODE_TYPE_MASK) == MODE_SYMLINK
                     zip.getInputStream(entry).use { input ->
                         if (isLink) {
-                            val linkTarget = input.readBytes().toString(Charsets.UTF_8).trim()
+                            val linkTarget = runCatching {
+                                input.readBytes().toString(Charsets.UTF_8).trim()
+                            }.getOrDefault("")
                             if (linkTarget.isNotEmpty()) {
                                 runCatching { target.delete() }
                                 val created = runCatching {
@@ -169,7 +171,10 @@ object PrefixProvisioner {
             runCatching { symlinksFile.delete() }
         }
 
-        val report = if (relocate) TermuxRelocation.relocateTree(layout.filesDir, layout.packageName) else null
+        // Scope relocation to the prefix itself. `filesDir` also holds the
+        // app's own data (databases, caches), and a blanket rewrite of every
+        // `com.termux` occurrence there would be both wrong and destructive.
+        val report = if (relocate) TermuxRelocation.relocateTree(layout.prefixDir, layout.packageName) else null
         return Result(
             extractedFiles = files,
             symlinks = links,
@@ -235,10 +240,11 @@ object PrefixProvisioner {
      * zip written without Unix attributes this is 0, in which case the entry is
      * treated as a regular file with default permissions.
      */
-    fun unixMode(entry: ZipEntry): Int = ((entry.externalAttributes shr 16) and 0xFFFF).toInt()
+    fun unixMode(entry: ZipArchiveEntry): Int = entry.unixMode
 
     /** True when the zip entry is a symbolic link per its mode bits. */
-    fun isSymlinkEntry(entry: ZipEntry): Boolean = (unixMode(entry) and MODE_TYPE_MASK) == MODE_SYMLINK
+    fun isSymlinkEntry(entry: ZipArchiveEntry): Boolean =
+        (unixMode(entry) and MODE_TYPE_MASK) == MODE_SYMLINK
 
     private const val MODE_TYPE_MASK = 0xF000
 

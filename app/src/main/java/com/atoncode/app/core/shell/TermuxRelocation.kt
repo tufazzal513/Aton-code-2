@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.Paths
 
 /**
  * Rewrites the Termux package name inside an already extracted Termux prefix.
@@ -262,7 +263,7 @@ object TermuxRelocation {
         val updated = current.replace(from, to)
         return runCatching {
             Files.delete(path)
-            Files.createSymbolicLink(path, Path.of(updated))
+            Files.createSymbolicLink(path, Paths.get(updated))
             true
         }.getOrDefault(false)
     }

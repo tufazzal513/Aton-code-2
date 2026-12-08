@@ -123,7 +123,9 @@ class PrefixManager(private val context: Context) {
         ))
         runCatching { helper.setExecutable(true, false) }
 
-        val wrapper = File(layout.binDir, "aton-dpkg").apply { parentFile?.mkdirs() }
+        // The wrapper must end up *as* `bin/dpkg` (after diverting the original
+        // to `dpkg.distrib`), which is what the setup step's `mv` expects.
+        val wrapper = File(layout.binDir, "dpkg.aton").apply { parentFile?.mkdirs() }
         TermuxRelocation.writeIfChanged(wrapper, ShellSetupPlanner.dpkgWrapperScript(guestFilesDir))
         runCatching { wrapper.setExecutable(true, false) }
 

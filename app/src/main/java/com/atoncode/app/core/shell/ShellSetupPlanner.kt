@@ -81,8 +81,11 @@ object ShellSetupPlanner {
             SetupStep(
                 id = "dpkg-wrapper",
                 title = "Install the relocating dpkg wrapper",
-                command = "dpkg-divert --local --rename --add \"$prefix/bin/dpkg\" && " +
-                    "mv \"$prefix/bin/dpkg.aton\" \"$prefix/bin/dpkg\" && " +
+                // Re-running must not divert the wrapper itself, so the divert
+                // is skipped once `dpkg.distrib` exists.
+                command = "if [ ! -e \"$prefix/bin/dpkg.distrib\" ]; then " +
+                    "dpkg-divert --local --rename --add \"$prefix/bin/dpkg\"; fi && " +
+                    "mv -f \"$prefix/bin/dpkg.aton\" \"$prefix/bin/dpkg\" && " +
                     "chmod 0755 \"$prefix/bin/dpkg\"",
                 description = "Diverts the shipped dpkg to dpkg.distrib, then puts the wrapper in its place."
             ),
