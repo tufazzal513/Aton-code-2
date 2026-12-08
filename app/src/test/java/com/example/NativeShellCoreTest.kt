@@ -117,8 +117,9 @@ class NativeShellCoreTest {
         val report = BootstrapAssetVerifier.verify(zip, expectArch = "aarch64")
 
         assertFalse("a 32-bit device must not extract the 64-bit archive", report.isUsable)
-        assertTrue(report.error!!.contains("arm"))
-        assertTrue(report.error!!.contains("aarch64"))
+        val error = report.error.orEmpty()
+        assertTrue(error.contains("arm"))
+        assertTrue(error.contains("aarch64"))
     }
 
     @Test
