@@ -169,6 +169,32 @@ jobs:
           done
           echo "All expected Termux bootstrap assets are present."
 
+      # The native prefix is driven by Termux's own pty library, not by PRoot.
+      # Its abiFilters include armeabi-v7a, but the merge step succeeding says
+      # nothing about what packageDebug stored; if the 32-bit library is absent
+      # from the APK, the "Test native PTY" button cannot work on this device no
+      # matter what the Kotlin does. Checked here so a packaging surprise is
+      # caught before the APK is handed to a phone.
+      - name: Verify libtermux.so is inside the APK
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          LIBS="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep 'lib/.*/libtermux\.so' || true)"
+          echo "--- libtermux.so in the APK ---"
+          printf '%s\n' "$LIBS"
+          echo "-------------------------------"
+          if [ -z "$LIBS" ]; then
+            echo "::error::libtermux.so is NOT packaged in the APK at all; the native pty cannot work"
+            exit 1
+          fi
+          for abi in arm64-v8a armeabi-v7a; do
+            if ! printf '%s\n' "$LIBS" | grep -qx "lib/$abi/libtermux.so"; then
+              echo "::error::lib/$abi/libtermux.so is NOT packaged in the APK"
+              exit 1
+            fi
+          done
+          echo "libtermux.so is packaged for both ABI spellings."
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
