@@ -123,17 +123,32 @@ jobs:
             exit 0
           fi
 
-          echo "=== COMPILE / RESOLUTION ERRORS ==="
-          grep -nE "^(e|w): |error:|Could not resolve|Execution failed for task" /tmp/unit-tests.log | head -n 80 || true
+          echo "=== RAW DIAGNOSTICS (last 150 lines) ==="
+          tail -n 150 /tmp/unit-tests.log || true
 
-          echo "=== FAILED TESTS ==="
+          # Collect the cause. Plain echo stays in the job log, which is not always
+          # downloadable, so each cause line is re-emitted as an ::error::
+          # annotation below instead.
+          : > /tmp/unit-diagnosis.txt
+
+          grep -nE "^e: |error:|Could not resolve|Execution failed for task|FAILED" /tmp/unit-tests.log \
+            | head -n 40 >> /tmp/unit-diagnosis.txt || true
+
           if [ -d app/build/test-results/testDebugUnitTest ]; then
-            grep -rh -A6 "<failure" app/build/test-results/testDebugUnitTest 2>/dev/null | head -n 240 || true
-          else
-            echo "(no JUnit XML: the failure happened before any test ran)"
+            grep -rh -A6 "<failure" app/build/test-results/testDebugUnitTest 2>/dev/null \
+              | head -n 60 >> /tmp/unit-diagnosis.txt || true
           fi
 
-          echo "::error::unit tests failed; see COMPILE / RESOLUTION ERRORS and FAILED TESTS above"
+          if [ ! -s /tmp/unit-diagnosis.txt ]; then
+            echo "No compile error or test failure block found; see RAW DIAGNOSTICS." >> /tmp/unit-diagnosis.txt
+            tail -n 40 /tmp/unit-tests.log >> /tmp/unit-diagnosis.txt || true
+          fi
+
+          while IFS= read -r line; do
+            echo "::error::$line"
+          done < /tmp/unit-diagnosis.txt
+
+          echo "::error::unit tests failed (cause in the annotations above)"
           exit 1
 
       - name: Build Debug APK
