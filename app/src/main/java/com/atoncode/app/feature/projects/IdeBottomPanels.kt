@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -98,6 +99,8 @@ import com.atoncode.app.core.files.IdeRunConfig
 import com.atoncode.app.core.files.IdeRunLogLine
 import com.atoncode.app.core.files.IdeRunTargetType
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
+import com.atoncode.app.core.shell.KeyModifier
+import com.atoncode.app.core.shell.TerminalExtraKeys
 import com.atoncode.app.core.terminal.TerminalAnsiParser
 import com.atoncode.app.core.terminal.TerminalApprovalDecision
 import com.atoncode.app.core.terminal.TerminalApprovalRequest
@@ -504,7 +507,9 @@ fun TerminalToolWindowContent(
     onSendCtrlC: () -> Unit,
     onHistoryUp: () -> Unit,
     onHistoryDown: () -> Unit,
-    onClearOutput: () -> Unit
+    onClearOutput: () -> Unit,
+    /** Writes bytes (from the extra-keys bar) straight to the process stdin. */
+    onSendSpecialKeys: (String) -> Unit = {}
 ) {
     val ide = IdeColors.current()
     val lines = snapshot?.outputLines.orEmpty()
@@ -512,6 +517,19 @@ fun TerminalToolWindowContent(
     val cwdLabel = snapshot?.currentWorkingDirectory?.ifBlank { projectPath } ?: projectPath
     val safNotice = snapshot?.workingDirectoryResolution?.safLimitationNotice
     val isRunning = snapshot?.isRunning == true
+
+    // Extra-keys state: which modifier is armed, and whether the bar is shown.
+    // Shown by default (a phone keyboard has no Ctrl/Alt/Tab/arrows at all); the
+    // header "⌘" chip hides it when the user wants the screen space back.
+    var extraKeysState by remember { mutableStateOf(TerminalExtraKeys.State()) }
+    var extraKeysEnabled by remember { mutableStateOf(true) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(extraKeysEnabled, extraKeysState) {
+        // Keep the IME attached while a modifier is armed so the next key lands on the pty.
+        if (extraKeysEnabled && (extraKeysState.ctrlArmed || extraKeysState.altArmed)) {
+            keyboardController?.show()
+        }
+    }
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) {
@@ -563,6 +581,27 @@ fun TerminalToolWindowContent(
                     .testTag("terminal_clear_button")
             ) {
                 Icon(Icons.Rounded.ClearAll, contentDescription = "Clear terminal", tint = ide.muted, modifier = Modifier.size(15.dp))
+            }
+            // Toggles the extra-keys bar so Ctrl/Alt/arrows are reachable while
+            // typing a command (not only while one is running).
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = if (extraKeysEnabled) ide.accent.copy(alpha = 0.24f) else ide.editorBg,
+                border = BorderStroke(1.dp, if (extraKeysEnabled) ide.accent else ide.border),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable {
+                        extraKeysEnabled = !extraKeysEnabled
+                        if (extraKeysEnabled) keyboardController?.show()
+                    }
+                    .testTag("terminal_extra_keys_toggle")
+            ) {
+                Text(
+                    text = "⌘",
+                    style = AtonMonoTypography.small,
+                    color = if (extraKeysEnabled) ide.accent else ide.muted,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                )
             }
         }
 
@@ -653,6 +692,51 @@ fun TerminalToolWindowContent(
         }
 
         HorizontalDivider(thickness = 1.dp, color = ide.border)
+
+        // Extra-keys bar: the phone keyboard has no Ctrl, Alt, Tab or arrows, so
+        // bash line editing and vim are impossible without it. Auto-shown while a
+        // command is running; a "⌘" toggle raises it for typed editing with Ctrl.
+        if (isRunning || extraKeysEnabled) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ide.panelBg)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TerminalExtraKeys.visibleKeys(extraKeysState.ctrlArmed, extraKeysState.altArmed)
+                    .forEach { key ->
+                        val armed = when (key.modifier) {
+                            KeyModifier.CTRL -> extraKeysState.ctrlArmed
+                            KeyModifier.ALT -> extraKeysState.altArmed
+                            KeyModifier.NONE -> false
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (armed) ide.accent.copy(alpha = 0.28f) else ide.editorBg,
+                            border = BorderStroke(1.dp, if (armed) ide.accent else ide.border),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable {
+                                    val (next, payload) = TerminalExtraKeys.onKeyTap(key, extraKeysState)
+                                    extraKeysState = next
+                                    if (payload.isNotEmpty()) onSendSpecialKeys(payload)
+                                }
+                                .testTag("terminal_extra_key_${key.label}")
+                        ) {
+                            Text(
+                                text = key.label,
+                                style = AtonMonoTypography.small.copy(fontSize = 11.sp),
+                                color = if (armed) ide.accent else ide.text,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+            }
+            HorizontalDivider(thickness = 1.dp, color = ide.border)
+        }
 
         // Input row (command or stdin while process is active)
         Row(

@@ -1248,6 +1248,7 @@ fun IdeBottomToolPanel(
     onTerminalHistoryUp: () -> Unit = {},
     onTerminalHistoryDown: () -> Unit = {},
     onClearTerminalOutput: () -> Unit = {},
+    onTerminalSpecialKeys: (String) -> Unit = {},
     onGitCommitMessageChange: (String) -> Unit = {},
     onRefreshGit: () -> Unit = {},
     onViewGitDiff: (String) -> Unit = {},
@@ -1437,7 +1438,8 @@ fun IdeBottomToolPanel(
                             onSendCtrlC = onSendTerminalCtrlC,
                             onHistoryUp = onTerminalHistoryUp,
                             onHistoryDown = onTerminalHistoryDown,
-                            onClearOutput = onClearTerminalOutput
+                            onClearOutput = onClearTerminalOutput,
+                            onSendSpecialKeys = onTerminalSpecialKeys
                         )
                     }
                     IdeBottomToolTab.RUN -> {

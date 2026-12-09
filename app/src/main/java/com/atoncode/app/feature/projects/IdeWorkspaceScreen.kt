@@ -1178,6 +1178,7 @@ fun IdeWorkspaceScreen(
                                         onTerminalHistoryUp = { viewModel.navigateIdeTerminalHistory(up = true) },
                                         onTerminalHistoryDown = { viewModel.navigateIdeTerminalHistory(up = false) },
                                         onClearTerminalOutput = viewModel::clearIdeTerminalOutput,
+                                        onTerminalSpecialKeys = viewModel::sendIdeTerminalSpecialKeys,
                                         onGitCommitMessageChange = viewModel::updateGitCommitMessageDraft,
                                         onRefreshGit = viewModel::refreshGitAndSyncStatus,
                                         onViewGitDiff = viewModel::openGitDiff,

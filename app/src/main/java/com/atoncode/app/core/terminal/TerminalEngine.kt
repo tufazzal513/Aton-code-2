@@ -1011,6 +1011,13 @@ class TerminalEngine(
         return sent
     }
 
+    /**
+     * Writes bytes straight to the running command's stdin, with no "[stdin]"
+     * status line. This is for the terminal's extra-keys bar, where a single
+     * arrow key, Tab or Ctrl-C would otherwise fill the transcript with noise.
+     */
+    fun sendRawInput(sessionId: String, data: String): Boolean = processManager.sendInput(sessionId, data)
+
     fun stopProcess(sessionId: String? = null): Boolean {
         val targetId = sessionId ?: activeSessionId.value ?: return false
         return processManager.stopProcess(targetId)

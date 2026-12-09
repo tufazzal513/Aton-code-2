@@ -3481,6 +3481,34 @@ class ProjectBrowserViewModel(
         }
     }
 
+    /**
+     * Sends one byte sequence from the terminal extra-keys bar (Ctrl/Alt/arrows/
+     * Tab/Esc) to the running process. When no process is running it appends to
+     * the command draft instead, so "Ctrl+U" style edits still feel useful.
+     */
+    fun sendIdeTerminalSpecialKeys(data: String) {
+        if (data.isEmpty()) return
+        val sessionId = _uiState.value.ideTerminalSessionId ?: return
+        val engine = repository.terminalEngine
+        if (engine.processManager.isRunning(sessionId)) {
+            engine.sendRawInput(sessionId, data)
+            return
+        }
+        // No process: treat the bytes as ordinary text editing of the draft.
+        when (data) {
+            "\t" -> _uiState.update { it.copy(ideTerminalCommandInput = it.ideTerminalCommandInput + "  ") }
+            "\u0015" -> _uiState.update { it.copy(ideTerminalCommandInput = "") } // Ctrl-U
+            "\u007F", "\b" -> _uiState.update {
+                it.copy(ideTerminalCommandInput = it.ideTerminalCommandInput.dropLast(1))
+            }
+            else -> {
+                if (data[0] in ' '..'~') {
+                    _uiState.update { it.copy(ideTerminalCommandInput = it.ideTerminalCommandInput + data) }
+                }
+            }
+        }
+    }
+
     fun navigateIdeTerminalHistory(up: Boolean) {
         val history = _uiState.value.ideTerminalSnapshot?.commandHistory.orEmpty()
         if (history.isEmpty()) return
