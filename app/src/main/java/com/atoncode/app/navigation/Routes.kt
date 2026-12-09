@@ -53,3 +53,8 @@ data object StorageRoute
 @Serializable
 data object SettingsTerminalRoute
 
+/** S2-10 step 3: same split for the workspace group (storage, editor, GitHub,
+ *  connection). */
+@Serializable
+data object SettingsWorkspaceRoute
+

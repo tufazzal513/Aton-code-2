@@ -66,6 +66,7 @@ import com.atoncode.app.feature.sessions.SessionsViewModel
 import com.atoncode.app.feature.settings.SettingsScreen
 import com.atoncode.app.feature.settings.SettingsTerminalScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
+import com.atoncode.app.feature.settings.SettingsWorkspaceScreen
 import com.atoncode.app.feature.github.GitHubControlCenterScreen
 import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
@@ -355,14 +356,11 @@ fun AtonNavHost(
                             onOpenModels = { providerId ->
                                 navController.navigate(ModelsRoute(providerId))
                             },
-                            onOpenGitHub = {
-                                navController.navigate(GitHubRoute())
-                            },
-                            onOpenStorage = {
-                                navController.navigate(StorageRoute)
-                            },
                             onOpenTerminal = {
                                 navController.navigate(SettingsTerminalRoute)
+                            },
+                            onOpenWorkspace = {
+                                navController.navigate(SettingsWorkspaceRoute)
                             },
                             onBack = {
                                 if (!navController.popBackStack()) {
@@ -401,6 +399,24 @@ fun AtonNavHost(
                         )
                         SettingsTerminalScreen(
                             viewModel = vm,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<SettingsWorkspaceRoute> {
+                        val vm: SettingsViewModel = viewModel(
+                            factory = SettingsViewModel.Factory(
+                                container.repository,
+                                container.preferencesRepository,
+                                container.linuxEnvironment,
+                                container.prefixManager,
+                                container.nativeLibDirPath
+                            )
+                        )
+                        SettingsWorkspaceScreen(
+                            viewModel = vm,
+                            onOpenStorage = { navController.navigate(StorageRoute) },
+                            onOpenGitHub = { navController.navigate(GitHubRoute()) },
                             onBack = { navController.popBackStack() }
                         )
                     }

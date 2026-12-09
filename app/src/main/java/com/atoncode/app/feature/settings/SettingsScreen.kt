@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -114,8 +115,7 @@ fun SettingsScreen(
     onOpenProviderDetail: (String) -> Unit,
     onOpenAddProvider: (String?) -> Unit,
     onOpenModels: (String?) -> Unit,
-    onOpenGitHub: () -> Unit = {},
-    onOpenStorage: () -> Unit = {},
+    onOpenWorkspace: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -371,10 +371,16 @@ fun SettingsScreen(
         if (showWorkspaceHeader) {
             idx++ // Workspace header
             if (groupOpen("Workspace")) {
-                if (showStorage) { map["storage"] = idx; idx++ }
-                if (showEditorFiles) { map["editor_files"] = idx; idx++ }
-                if (showGitHub) { map["github"] = idx; idx++ }
-                if (showConnection) { map["connection"] = idx; idx++ }
+                // One row for the whole Workspace group now (S2-10 step 3): all
+                // four cards moved to SettingsWorkspaceScreen, so every search
+                // key maps to that single link row.
+                if (showStorage || showEditorFiles || showGitHub || showConnection) {
+                    map["storage"] = idx
+                    map["editor_files"] = idx
+                    map["github"] = idx
+                    map["connection"] = idx
+                    idx++
+                }
             }
         }
         if (showAppHeader) {
@@ -1194,68 +1200,35 @@ fun SettingsScreen(
                 }
             }
 
-            if (showStorage && groupOpen("Workspace")) {
-                item(key = "storage_section") {
-                    StorageWorkspaceSectionCard(
-                        workspacePath = uiState.storageStatus.workspaceRootPath,
-                        customSafUri = prefs.customSafWorkspaceUri,
-                        isLimitedStorageMode = uiState.storageStatus.isLimitedStorageMode,
-                        onOpenStorage = onOpenStorage
-                    )
-                }
-            }
-
-            if (showEditorFiles && groupOpen("Workspace")) {
-                item(key = "editor_files_section") {
-                    EditorAndFilesSectionCard(
-                        prefs = prefs,
-                        onFontSizeChange = viewModel::setEditorFontSizeSp,
-                        onTabSizeChange = viewModel::setEditorTabSize,
-                        onInsertSpacesChange = viewModel::setEditorInsertSpaces,
-                        onWordWrapChange = viewModel::setEditorWordWrap,
-                        onShowLineNumbersChange = viewModel::setEditorShowLineNumbers,
-                        onAutoCloseBracketsChange = viewModel::setEditorAutoCloseBrackets,
-                        onShowWhitespaceChange = viewModel::setEditorShowWhitespace,
-                        onFoldArrowsChange = viewModel::setEditorFoldArrows,
-                        onColorSchemeChange = viewModel::setEditorColorScheme,
-                        onAutosaveModeChange = viewModel::setEditorAutosaveMode,
-                        onShowHiddenFilesChange = viewModel::setProjectTreeShowHidden,
-                        onShowTreeDetailsChange = viewModel::setProjectTreeShowDetails
-                    )
-                }
-            }
-
-            if (showGitHub && groupOpen("Workspace")) {
-                item(key = "github_section") {
-                    GitHubSettingsSectionCard(
-                        activeAccount = uiState.gitHubActiveAccount,
-                        savedClientId = prefs.githubClientId,
-                        isVerifyingPat = uiState.isVerifyingGitHubPat,
-                        patError = uiState.gitHubPatError,
-                        deviceCode = uiState.gitHubDeviceCode,
-                        isPollingDevice = uiState.isPollingGitHubDevice,
-                        authError = uiState.gitHubAuthError,
-                        onConnectPat = viewModel::connectGitHubWithPat,
-                        onClientIdChanged = viewModel::setGitHubClientId,
-                        onStartDeviceFlow = viewModel::startGitHubDeviceFlow,
-                        onCancelDeviceFlow = viewModel::cancelGitHubDeviceFlow,
-                        onOpenGitHub = onOpenGitHub,
-                        onDisconnectGitHub = viewModel::disconnectGitHub
-                    )
-                }
-            }
-
-            if (showConnection && groupOpen("Workspace")) {
-                item(key = "connection_section") {
-                    val activeProjectPath = remember(uiState.projects, prefs.terminalDefaultWorkingDir) {
-                        prefs.terminalDefaultWorkingDir.ifBlank {
-                            uiState.projects.maxByOrNull { it.lastOpenedAt }?.displayPath.orEmpty()
-                        }
+            // GROUP 3: WORKSPACE — four cards moved to SettingsWorkspaceScreen
+            // (S2-10 step 3). One row here, like the terminal group.
+            if ((showStorage || showEditorFiles || showGitHub || showConnection) &&
+                groupOpen("Workspace")
+            ) {
+                item(key = "workspace_link_section") {
+                    val githubLogin = uiState.gitHubActiveAccount?.login
+                    val subtitle = if (githubLogin != null) {
+                        "@$githubLogin"
+                    } else {
+                        uiState.storageStatus.workspaceRootPath.ifBlank { "storage, editor, GitHub" }
                     }
-                    ConnectionSectionCard(
-                        projectFolderPath = activeProjectPath,
-                        onDisconnect = viewModel::disconnectWorkspace
-                    )
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_workspace_row"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        SettingsItemRow(
+                            title = "Workspace",
+                            subtitle = subtitle,
+                            icon = Icons.Rounded.Folder,
+                            tileTint = AtonTileTint.BLUE,
+                            showDivider = false,
+                            onClick = onOpenWorkspace,
+                            testTag = "settings_open_workspace"
+                        )
+                    }
                 }
             }
 
