@@ -150,8 +150,8 @@ fun SettingsScreen(
     // cards live under four collapsible group headers (AI / Agent / Workspace /
     // App), AntiGem style: open one group at a time so the page reads clean.
     // A search term force-opens every group so matches are never hidden.
-    var expandedGroup by remember { mutableStateOf<String?>() }
-    var pendingScrollSection by remember { mutableStateOf<String?>() }
+    var expandedGroup by remember { mutableStateOf<String?>(null) }
+    var pendingScrollSection by remember { mutableStateOf<String?>(null) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
