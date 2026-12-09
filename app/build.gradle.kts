@@ -31,6 +31,22 @@ android {
     versionCode = 1
     versionName = "1.0.0"
 
+    // BUILD_PROFILE=arm32-slim (set by .github/workflows/android-debug-build.yml)
+    // limits the APK to armeabi-v7a. The default build ships three ABIs plus the
+    // PRoot/Debian runtime and lands around 146 MB; over a slow mobile link that
+    // download truncates and the APK arrives corrupt ("invalid stored block
+    // lengths"), which is a download problem, not a build one. The slim profile
+    // is for 32-bit phones that only ever need the native Termux prefix.
+    //
+    // Only the debug build is filtered: the release APK is signed with the
+    // upload key and must stay multi-ABI for distribution.
+    val buildProfile = System.getenv("BUILD_PROFILE") ?: "full"
+    if (buildProfile == "arm32-slim") {
+      ndk {
+        abiFilters.add("armeabi-v7a")
+      }
+    }
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
