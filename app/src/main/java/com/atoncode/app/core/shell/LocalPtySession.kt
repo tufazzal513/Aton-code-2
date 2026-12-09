@@ -35,6 +35,9 @@ class LocalPtySession private constructor(
 
     override val isRunning: Boolean get() = session.isRunning
 
+    /** The child's exit status once it has finished, or null while running. */
+    val exitStatus: Int? get() = session.exitStatus
+
     override fun read(): String = runCatching {
         runOnMainLooper {
             session.emulator?.screen?.transcriptText.orEmpty()

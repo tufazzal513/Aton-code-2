@@ -10,8 +10,11 @@ import com.atoncode.app.core.database.AtonDatabase
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.linux.LinuxEnvironmentManager
 import com.atoncode.app.core.security.SecureKeyStore
+import com.atoncode.app.core.shell.NativePtyTerminalBackend
 import com.atoncode.app.core.shell.PrefixManager
+import com.atoncode.app.core.shell.SelectingTerminalBackend
 import com.atoncode.app.core.terminal.ProotTerminalBackend
+import com.atoncode.app.core.terminal.TerminalBackend
 import com.atoncode.app.core.terminal.TerminalEngineConfig
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
@@ -80,6 +83,26 @@ class AppContainer(application: Application) {
      */
     val nativeLibDirPath: String = resolveNativeLibDir(application).absolutePath
 
+    /**
+     * The native pty backend, kept as a named field so it can be closed on app
+     * teardown and inspected by diagnostics. It is the preferred backend: no
+     * PRoot, a real Termux `bash`, and persistent shell state.
+     */
+    private val nativePtyBackend: NativePtyTerminalBackend =
+        NativePtyTerminalBackend(prefixManager = prefixManager, nativeLibDirPath = nativeLibDirPath)
+
+    /** The PRoot backend, kept as the fallback when no prefix is installed. */
+    private val prootBackend: TerminalBackend = ProotTerminalBackend(environmentManager = linuxEnvironment)
+
+    /**
+     * Picks the backend lazily, on the first command, so the choice is made
+     * *after* the prefix may have been installed from Settings. The native
+     * prefix wins when it is ready; otherwise PRoot still runs, so the terminal
+     * is never dead on a device where the prefix has not been extracted yet.
+     */
+    private val terminalBackend: TerminalBackend
+        get() = SelectingTerminalBackend { nativePtyBackend.takeIf { prefixManager.isInstalled() } ?: prootBackend }
+
     init {
         containerScope.launch {
             preferencesRepository.preferencesFlow.collect { prefs ->
@@ -115,7 +138,7 @@ class AppContainer(application: Application) {
         },
         preferencesRepository = preferencesRepository,
         backgroundPlatformBridge = backgroundPlatformBridge,
-        terminalBackend = ProotTerminalBackend(environmentManager = linuxEnvironment)
+        terminalBackend = terminalBackend
     )
     val backgroundExecutionCoordinator: BackgroundExecutionCoordinator?
         get() = repository.backgroundCoordinator

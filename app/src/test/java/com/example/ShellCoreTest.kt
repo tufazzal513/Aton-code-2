@@ -179,6 +179,74 @@ class ShellCoreTest {
         assertTrue(cmd.contains("/workspace"))
     }
 
+    @Test
+    fun envWrap_keepsMarkersOutOfTheCommandText() {
+        val wrapped = ShellSessionCommands.envWrap("echo hi")
+        // The whole point: the echoed command must not contain the marker, or
+        // the pty echo would be mistaken for the real breadcrumb.
+        assertFalse(wrapped.contains(ShellSessionCommands.BREADCRUMB_MARK))
+        assertFalse(wrapped.contains(ShellSessionCommands.BREADCRUMB_BEGIN))
+        assertTrue(wrapped.contains("\$" + ShellSessionCommands.BEGIN_ENV))
+        assertTrue(wrapped.contains("\$" + ShellSessionCommands.MARK_ENV))
+        assertTrue(wrapped.contains("\$" + ShellSessionCommands.END_ENV))
+    }
+
+    @Test
+    fun markerEnvironment_carriesAllThreeMarkers() {
+        val env = ShellSessionCommands.markerEnvironment()
+        assertEquals(ShellSessionCommands.BREADCRUMB_BEGIN, env[ShellSessionCommands.BEGIN_ENV])
+        assertEquals(ShellSessionCommands.BREADCRUMB_MARK, env[ShellSessionCommands.MARK_ENV])
+        assertEquals(ShellSessionCommands.BREADCRUMB_END, env[ShellSessionCommands.END_ENV])
+    }
+
+    @Test
+    fun extractOutput_takesOnlyTheOutputBetweenTheMarkers() {
+        // A realistic pty transcript: prompt, the echoed command (which shows
+        // the env references, not the markers), then the real output, then the
+        // breadcrumb.
+        val transcript = buildString {
+            append("~ \$ ").append(ShellSessionCommands.envWrap("echo ATON_TEST")).append("\r\n")
+            append('\n').append(ShellSessionCommands.BREADCRUMB_BEGIN).append('\n')
+            append("ATON_TEST").append('\n')
+            append(ShellSessionCommands.BREADCRUMB_MARK).append(":0:/data/data/aton.codes/files/home") 
+            append(ShellSessionCommands.BREADCRUMB_END).append('\n')
+            append("~ \$ ")
+        }
+        val parsed = ShellSessionCommands.extractOutput(transcript)
+        assertNotNull(parsed)
+        assertEquals("ATON_TEST", parsed!!.output)
+        assertEquals(0, parsed.exitCode)
+        assertEquals("/data/data/aton.codes/files/home", parsed.workingDirectory)
+    }
+
+    @Test
+    fun extractOutput_waitsUntilTheBreadcrumbIsComplete() {
+        val partial = "\n" + ShellSessionCommands.BREADCRUMB_BEGIN + "\nhi\necho"
+        assertNull(ShellSessionCommands.extractOutput(partial))
+    }
+
+    @Test
+    fun extractOutput_usesTheLastBeginMarker() {
+        // Two commands in the same transcript: the newest one must win.
+        val transcript = buildString {
+            append(ShellSessionCommands.BREADCRUMB_BEGIN).append("\nold\n")
+            append(ShellSessionCommands.BREADCRUMB_MARK).append(":0:/a").append(ShellSessionCommands.BREADCRUMB_END)
+            append("\n").append(ShellSessionCommands.BREADCRUMB_BEGIN).append("\nnew\n")
+            append(ShellSessionCommands.BREADCRUMB_MARK).append(":3:/b").append(ShellSessionCommands.BREADCRUMB_END)
+        }
+        val parsed = ShellSessionCommands.extractOutput(transcript)
+        assertNotNull(parsed)
+        assertEquals("new", parsed!!.output)
+        assertEquals(3, parsed.exitCode)
+        assertEquals("/b", parsed.workingDirectory)
+    }
+
+    @Test
+    fun parseBreadcrumb_rejectsMalformed() {
+        assertNull(ShellSessionCommands.parseBreadcrumb(""))
+        assertNull(ShellSessionCommands.parseBreadcrumb("notanumber:/x"))
+    }
+
     // ---- PrefixProvisioner ----
 
     @Test
