@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +84,6 @@ import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.mcp.McpTransportType
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
-import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
@@ -144,6 +145,13 @@ fun SettingsScreen(
     var showBackupMenu by remember { mutableStateOf(false) }
     var showExportWithKeysConfirm by remember { mutableStateOf(false) }
     var showPasteBackupDialog by remember { mutableStateOf(false) }
+
+    // S2-10: the settings home used to be one long scroll of 17 cards. Now the
+    // cards live under four collapsible group headers (AI / Agent / Workspace /
+    // App), AntiGem style: open one group at a time so the page reads clean.
+    // A search term force-opens every group so matches are never hidden.
+    var expandedGroup by remember { mutableStateOf<String?>() }
+    var pendingScrollSection by remember { mutableStateOf<String?>() }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -315,8 +323,13 @@ fun SettingsScreen(
     val showAppHeader = showAppearance || showAbout
     val hasAnyMatches = showAiHeader || showAgentHeader || showWorkspaceHeader || showAppHeader
 
+    // A group's rows are only laid out when it is open (or while searching, so a
+    // match can never be hidden behind a collapsed header).
+    fun groupOpen(name: String): Boolean = trimmedQuery.isNotEmpty() || expandedGroup == name
+
     val sectionIndices = remember(
-        trimmedQuery, showProviders, showAutoSwitch, showReasoning, showSkills,
+        trimmedQuery, expandedGroup,
+        showProviders, showAutoSwitch, showReasoning, showSkills,
         showAutoApprove, showPermissionRules, showMcp,
         showCustomCommands, showBackgroundWork, showCommandsExec,
         showStorage, showEditorFiles, showGitHub, showConnection, showAppearance, showAbout
@@ -326,35 +339,53 @@ fun SettingsScreen(
         idx++ // search bar
         if (trimmedQuery.isEmpty()) idx++ // 3-tile status strip
         if (showAiHeader) {
-            idx++ // AI label
-            if (showProviders) { map["providers"] = idx; idx++ }
-            if (showAutoSwitch) { map["auto_switch"] = idx; idx++ }
-            if (showReasoning) { map["reasoning"] = idx; idx++ }
-            if (showSkills) { map["skills"] = idx; idx++ }
+            idx++ // AI header
+            if (groupOpen("AI")) {
+                if (showProviders) { map["providers"] = idx; idx++ }
+                if (showAutoSwitch) { map["auto_switch"] = idx; idx++ }
+                if (showReasoning) { map["reasoning"] = idx; idx++ }
+                if (showSkills) { map["skills"] = idx; idx++ }
+            }
         }
         if (showAgentHeader) {
-            idx++ // Agent label
-            if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
-            if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
-            if (showLinux) { map["linux"] = idx; idx++ }
-            if (showMcp) { map["mcp"] = idx; idx++ }
-            if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
-            if (showBackgroundWork) { map["background_work"] = idx; idx++ }
-            if (showCommandsExec) { map["commands_exec"] = idx; idx++ }
+            idx++ // Agent header
+            if (groupOpen("Agent")) {
+                if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
+                if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
+                if (showLinux) { map["linux"] = idx; idx++ }
+                if (showMcp) { map["mcp"] = idx; idx++ }
+                if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
+                if (showBackgroundWork) { map["background_work"] = idx; idx++ }
+                if (showCommandsExec) { map["commands_exec"] = idx; idx++ }
+            }
         }
         if (showWorkspaceHeader) {
-            idx++ // Workspace label
-            if (showStorage) { map["storage"] = idx; idx++ }
-            if (showEditorFiles) { map["editor_files"] = idx; idx++ }
-            if (showGitHub) { map["github"] = idx; idx++ }
-            if (showConnection) { map["connection"] = idx; idx++ }
+            idx++ // Workspace header
+            if (groupOpen("Workspace")) {
+                if (showStorage) { map["storage"] = idx; idx++ }
+                if (showEditorFiles) { map["editor_files"] = idx; idx++ }
+                if (showGitHub) { map["github"] = idx; idx++ }
+                if (showConnection) { map["connection"] = idx; idx++ }
+            }
         }
         if (showAppHeader) {
-            idx++ // App label
-            if (showAppearance) { map["appearance"] = idx; idx++ }
-            if (showAbout) { map["about"] = idx }
+            idx++ // App header
+            if (groupOpen("App")) {
+                if (showAppearance) { map["appearance"] = idx; idx++ }
+                if (showAbout) { map["about"] = idx }
+            }
         }
         map
+    }
+
+    // Open the owning group, then scroll to the requested card once it is laid
+    // out (used by the status strip tiles).
+    LaunchedEffect(pendingScrollSection, expandedGroup) {
+        val target = pendingScrollSection ?: return@LaunchedEffect
+        sectionIndices[target]?.let { index ->
+            listState.animateScrollToItem(index)
+            pendingScrollSection = null
+        }
     }
 
     Scaffold(
@@ -463,9 +494,8 @@ fun SettingsScreen(
                             subtitle = if (connectedProviders.size == 1) "provider" else "providers",
                             subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             onClick = {
-                                sectionIndices["providers"]?.let { target ->
-                                    scope.launch { listState.animateScrollToItem(target) }
-                                }
+                                expandedGroup = "AI"
+                                pendingScrollSection = "providers"
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -476,9 +506,8 @@ fun SettingsScreen(
                             subtitle = linuxLabel,
                             subtitleColor = linuxColor,
                             onClick = {
-                                sectionIndices["linux"]?.let { target ->
-                                    scope.launch { listState.animateScrollToItem(target) }
-                                }
+                                expandedGroup = "Agent"
+                                pendingScrollSection = "linux"
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -493,9 +522,8 @@ fun SettingsScreen(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             onClick = {
-                                sectionIndices["github"]?.let { target ->
-                                    scope.launch { listState.animateScrollToItem(target) }
-                                }
+                                expandedGroup = "Workspace"
+                                pendingScrollSection = "github"
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -521,11 +549,15 @@ fun SettingsScreen(
             // GROUP 1: AI
             if (showAiHeader) {
                 item(key = "section_ai") {
-                    SectionLabel(text = "AI", modifier = Modifier.padding(top = 4.dp))
+                    SettingsGroupHeader(
+                        title = "AI",
+                        expanded = groupOpen("AI"),
+                        onToggle = { expandedGroup = if (expandedGroup == "AI") null else "AI" }
+                    )
                 }
             }
 
-            if (showProviders) {
+            if (showProviders && groupOpen("AI")) {
                 item(key = "providers_section") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -790,7 +822,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showAutoSwitch) {
+            if (showAutoSwitch && groupOpen("AI")) {
                 item(key = "auto_switch_section") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -962,7 +994,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showReasoning) {
+            if (showReasoning && groupOpen("AI")) {
                 item(key = "reasoning_section") {
                     ReasoningEffortCard(
                         currentEffort = prefs.reasoningEffort,
@@ -981,7 +1013,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showSkills) {
+            if (showSkills && groupOpen("AI")) {
                 item(key = "skills_section") {
                     val mergedSkills = remember(uiState.skills, uiState.projectSkills) {
                         uiState.skills + uiState.projectSkills
@@ -1004,11 +1036,15 @@ fun SettingsScreen(
             // GROUP 2: AGENT
             if (showAgentHeader) {
                 item(key = "section_agent") {
-                    SectionLabel(text = "Agent", modifier = Modifier.padding(top = 4.dp))
+                    SettingsGroupHeader(
+                        title = "Agent",
+                        expanded = groupOpen("Agent"),
+                        onToggle = { expandedGroup = if (expandedGroup == "Agent") null else "Agent" }
+                    )
                 }
             }
 
-            if (showAutoApprove) {
+            if (showAutoApprove && groupOpen("Agent")) {
                 item(key = "auto_approve_section") {
                     AutoApprovePermissionsCard(
                         checked = prefs.permissionMode == PermissionMode.FULL_PROJECT_ACCESS,
@@ -1021,7 +1057,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showPermissionRules) {
+            if (showPermissionRules && groupOpen("Agent")) {
                 item(key = "permission_rules_section") {
                     val mergedRules = remember(uiState.projectPermissionRules, uiState.permissionRules) {
                         uiState.projectPermissionRules + uiState.permissionRules
@@ -1034,7 +1070,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showLinux) {
+            if (showLinux && groupOpen("Agent")) {
                 // In a slim build (`arm32-slim`) the PRoot binaries and the
                 // Debian rootfs are deliberately not packaged, so this card
                 // would only ever read "runtime missing / not installed" and
@@ -1064,7 +1100,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showTerminalBehaviour) {
+            if (showTerminalBehaviour && groupOpen("Agent")) {
                 item(key = "terminal_behaviour_section") {
                     TerminalBehaviourSectionCard(
                         approvalMode = prefs.terminalApprovalMode,
@@ -1083,7 +1119,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showMcp) {
+            if (showMcp && groupOpen("Agent")) {
                 item(key = "mcp_section") {
                     McpServersSectionCard(
                         servers = uiState.mcpServers,
@@ -1108,7 +1144,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showCustomCommands) {
+            if (showCustomCommands && groupOpen("Agent")) {
                 item(key = "custom_commands_section") {
                     val mergedCommands = remember(uiState.customCommands, uiState.projectCustomCommands) {
                         uiState.customCommands + uiState.projectCustomCommands
@@ -1128,7 +1164,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showBackgroundWork) {
+            if (showBackgroundWork && groupOpen("Agent")) {
                 item(key = "background_work_section") {
                     BackgroundWorkAndVoiceCard(
                         voiceCompletionEnabled = prefs.voiceCompletionEnabled,
@@ -1146,7 +1182,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showCommandsExec) {
+            if (showCommandsExec && groupOpen("Agent")) {
                 item(key = "commands_exec_section") {
                     CommandsExecutionSectionCard(
                         autoApproveCommands = prefs.autoApproveCommands,
@@ -1160,11 +1196,15 @@ fun SettingsScreen(
             // GROUP 3: WORKSPACE
             if (showWorkspaceHeader) {
                 item(key = "section_workspace") {
-                    SectionLabel(text = "Workspace", modifier = Modifier.padding(top = 4.dp))
+                    SettingsGroupHeader(
+                        title = "Workspace",
+                        expanded = groupOpen("Workspace"),
+                        onToggle = { expandedGroup = if (expandedGroup == "Workspace") null else "Workspace" }
+                    )
                 }
             }
 
-            if (showStorage) {
+            if (showStorage && groupOpen("Workspace")) {
                 item(key = "storage_section") {
                     StorageWorkspaceSectionCard(
                         workspacePath = uiState.storageStatus.workspaceRootPath,
@@ -1175,7 +1215,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showEditorFiles) {
+            if (showEditorFiles && groupOpen("Workspace")) {
                 item(key = "editor_files_section") {
                     EditorAndFilesSectionCard(
                         prefs = prefs,
@@ -1195,7 +1235,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showGitHub) {
+            if (showGitHub && groupOpen("Workspace")) {
                 item(key = "github_section") {
                     GitHubSettingsSectionCard(
                         activeAccount = uiState.gitHubActiveAccount,
@@ -1215,7 +1255,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showConnection) {
+            if (showConnection && groupOpen("Workspace")) {
                 item(key = "connection_section") {
                     val activeProjectPath = remember(uiState.projects, prefs.terminalDefaultWorkingDir) {
                         prefs.terminalDefaultWorkingDir.ifBlank {
@@ -1232,11 +1272,15 @@ fun SettingsScreen(
             // GROUP 4: APP
             if (showAppHeader) {
                 item(key = "section_app") {
-                    SectionLabel(text = "App", modifier = Modifier.padding(top = 4.dp))
+                    SettingsGroupHeader(
+                        title = "App",
+                        expanded = groupOpen("App"),
+                        onToggle = { expandedGroup = if (expandedGroup == "App") null else "App" }
+                    )
                 }
             }
 
-            if (showAppearance) {
+            if (showAppearance && groupOpen("App")) {
                 item(key = "appearance_section") {
                     AppearanceSectionCard(
                         currentTheme = prefs.themeMode,
@@ -1247,7 +1291,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showAbout) {
+            if (showAbout && groupOpen("App")) {
                 item(key = "about_section") {
                     AboutSectionCard()
                 }
@@ -1625,6 +1669,44 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsGroupHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onToggle)
+            .testTag("settings_group_${title.lowercase()}"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = if (expanded) 180f else 0f }
+            )
+        }
     }
 }
 
