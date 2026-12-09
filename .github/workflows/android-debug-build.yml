@@ -195,6 +195,23 @@ jobs:
           done
           echo "libtermux.so is packaged for both ABI spellings."
 
+      # The checks above read the ZIP central directory, which is stored
+      # uncompressed and survives a corrupt deflate stream. `unzip -t` is the
+      # only check that actually decompresses every entry, so it is what catches
+      # a truncated/again-corrupted APK *here* instead of on the phone, where it
+      # surfaces as `ZipException: invalid stored block lengths`. The sha256 is
+      # printed so the downloaded artifact can be compared byte-for-byte.
+      - name: Verify the APK is a valid, fully readable archive
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          echo "--- apk integrity ---"
+          unzip -t "$APK_PATH" > /tmp/apk-test.log 2>&1 \
+            || { tail -n 40 /tmp/apk-test.log; echo "::error::$APK_PATH is a corrupt ZIP"; exit 1; }
+          tail -n 3 /tmp/apk-test.log
+          sha256sum "$APK_PATH" | tee app/build/outputs/apk/debug/app-debug.apk.sha256
+          echo "--------------------------------"
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
