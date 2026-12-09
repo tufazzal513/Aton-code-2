@@ -438,7 +438,13 @@ fun SettingsScreen(
             // 3-tile quick status strip
             if (trimmedQuery.isEmpty()) {
                 item(key = "settings_status_strip") {
-                    val linuxInstalled = uiState.linuxEnvironment.isReady
+                    // Either environment counts as a working Linux side: the
+                    // native Termux prefix (slim builds) or the PRoot + Debian
+                    // rootfs (full builds). Checking only the latter made the
+                    // strip read "not installed" right after installing the
+                    // prefix.
+                    val linuxInstalled = uiState.linuxEnvironment.isReady ||
+                        viewModel.nativePrefixInstalled()
                     val linuxLabel = if (linuxInstalled) "installed" else "not installed"
                     val linuxColor = if (linuxInstalled) {
                         atonColors.success
@@ -1029,15 +1035,23 @@ fun SettingsScreen(
             }
 
             if (showLinux) {
-                item(key = "linux_section") {
-                    LinuxEnvironmentSectionCard(
-                        state = uiState.linuxEnvironment,
-                        diagnostics = linuxDiagnostics,
-                        onInstall = viewModel::installLinuxEnvironment,
-                        onReset = viewModel::resetLinuxEnvironment,
-                        onDiagnose = viewModel::runLinuxDiagnostics,
-                        onClearDiagnostics = viewModel::clearLinuxDiagnostics
-                    )
+                // In a slim build (`arm32-slim`) the PRoot binaries and the
+                // Debian rootfs are deliberately not packaged, so this card
+                // would only ever read "runtime missing / not installed" and
+                // offer buttons that cannot work. Hide it rather than show a
+                // dead end; the native prefix card below is the real path there.
+                val prootRuntimePresent = uiState.linuxEnvironment.isRuntimeAvailable
+                if (prootRuntimePresent) {
+                    item(key = "linux_section") {
+                        LinuxEnvironmentSectionCard(
+                            state = uiState.linuxEnvironment,
+                            diagnostics = linuxDiagnostics,
+                            onInstall = viewModel::installLinuxEnvironment,
+                            onReset = viewModel::resetLinuxEnvironment,
+                            onDiagnose = viewModel::runLinuxDiagnostics,
+                            onClearDiagnostics = viewModel::clearLinuxDiagnostics
+                        )
+                    }
                 }
                 item(key = "native_prefix_section") {
                     NativePrefixSectionCard(

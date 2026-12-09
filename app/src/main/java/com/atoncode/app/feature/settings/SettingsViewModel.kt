@@ -882,6 +882,13 @@ class SettingsViewModel(
     fun nativePtyAvailable(): Boolean = PtyEnvironment.hasLibtermux(nativeLibDir)
 
     /**
+     * True when the native Termux prefix has already been extracted. Used by the
+     * settings status strip so a slim build (no PRoot, no Debian rootfs) does not
+     * permanently read "not installed" after the prefix was installed fine.
+     */
+    fun nativePrefixInstalled(): Boolean = prefixManager?.isInstalled() ?: false
+
+    /**
      * Runs a real command through the native pseudo-terminal and prints what
      * came back.
      *
