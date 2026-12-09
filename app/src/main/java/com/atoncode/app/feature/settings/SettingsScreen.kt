@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
@@ -117,6 +118,7 @@ fun SettingsScreen(
     onOpenModels: (String?) -> Unit,
     onOpenWorkspace: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
+    onOpenApp: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -386,8 +388,12 @@ fun SettingsScreen(
         if (showAppHeader) {
             idx++ // App header
             if (groupOpen("App")) {
-                if (showAppearance) { map["appearance"] = idx; idx++ }
-                if (showAbout) { map["about"] = idx }
+                // One row for the whole App group now (S2-10 step 4).
+                if (showAppearance || showAbout) {
+                    map["appearance"] = idx
+                    map["about"] = idx
+                    idx++
+                }
             }
         }
         map
@@ -1243,20 +1249,25 @@ fun SettingsScreen(
                 }
             }
 
-            if (showAppearance && groupOpen("App")) {
-                item(key = "appearance_section") {
-                    AppearanceSectionCard(
-                        currentTheme = prefs.themeMode,
-                        currentLanguage = prefs.appLanguage,
-                        onSelectTheme = viewModel::setThemeMode,
-                        onSelectLanguage = viewModel::setAppLanguage
-                    )
-                }
-            }
-
-            if (showAbout && groupOpen("App")) {
-                item(key = "about_section") {
-                    AboutSectionCard()
+            if ((showAppearance || showAbout) && groupOpen("App")) {
+                item(key = "app_link_section") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_app_row"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        SettingsItemRow(
+                            title = "App",
+                            subtitle = "theme, language, version",
+                            icon = Icons.Rounded.Settings,
+                            tileTint = AtonTileTint.AMBER,
+                            showDivider = false,
+                            onClick = onOpenApp,
+                            testTag = "settings_open_app"
+                        )
+                    }
                 }
             }
         }

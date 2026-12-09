@@ -63,6 +63,7 @@ import com.atoncode.app.feature.providers.ProvidersListScreen
 import com.atoncode.app.feature.providers.ProvidersViewModel
 import com.atoncode.app.feature.sessions.SessionsScreen
 import com.atoncode.app.feature.sessions.SessionsViewModel
+import com.atoncode.app.feature.settings.SettingsAppScreen
 import com.atoncode.app.feature.settings.SettingsScreen
 import com.atoncode.app.feature.settings.SettingsTerminalScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
@@ -362,6 +363,9 @@ fun AtonNavHost(
                             onOpenWorkspace = {
                                 navController.navigate(SettingsWorkspaceRoute)
                             },
+                            onOpenApp = {
+                                navController.navigate(SettingsAppRoute)
+                            },
                             onBack = {
                                 if (!navController.popBackStack()) {
                                     navigateTopLevel(SessionsRoute)
@@ -417,6 +421,22 @@ fun AtonNavHost(
                             viewModel = vm,
                             onOpenStorage = { navController.navigate(StorageRoute) },
                             onOpenGitHub = { navController.navigate(GitHubRoute()) },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<SettingsAppRoute> {
+                        val vm: SettingsViewModel = viewModel(
+                            factory = SettingsViewModel.Factory(
+                                container.repository,
+                                container.preferencesRepository,
+                                container.linuxEnvironment,
+                                container.prefixManager,
+                                container.nativeLibDirPath
+                            )
+                        )
+                        SettingsAppScreen(
+                            viewModel = vm,
                             onBack = { navController.popBackStack() }
                         )
                     }

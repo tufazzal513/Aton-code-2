@@ -58,3 +58,7 @@ data object SettingsTerminalRoute
 @Serializable
 data object SettingsWorkspaceRoute
 
+/** S2-10 step 4: appearance + about. */
+@Serializable
+data object SettingsAppRoute
+
