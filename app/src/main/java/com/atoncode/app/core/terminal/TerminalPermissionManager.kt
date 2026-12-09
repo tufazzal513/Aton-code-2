@@ -412,11 +412,22 @@ object CommandRiskClassifier {
     private val blockedExecutables = setOf(
         "su", "sudo", "doas", "magisk", "tsu", "pkexec", "run-as",
         "chroot", "nsenter", "mount", "umount", "insmod", "rmmod", "modprobe",
-        "setenforce", "reboot", "shutdown", "poweroff", "halt", "mkfs", "fdisk", "dd",
-        "eval", "exec", "source", "."
+        "setenforce", "reboot", "shutdown", "poweroff", "halt", "mkfs", "fdisk", "dd"
     )
 
+    /**
+     * Shells and shell builtins that can run arbitrary code from a string, which
+     * would hide what actually executes from this classifier.
+     *
+     * An agent must never get them: it could turn `bash -c "rm -rf /"` into a
+     * single "moderate" command. A human at the terminal is different — it is
+     * their own machine and the interactive terminal genuinely needs `bash`.
+     * Those are returned as [CommandRiskLevel.HIGH_RISK] so the normal approval
+     * dialog is shown instead of a dead end.
+     */
     private val shellExecutables = setOf("sh", "bash", "zsh", "ash", "dash", "ksh", "mksh")
+
+    private val evalBuiltins = setOf("eval", "exec", "source", ".")
 
     private val safeReadOnly = setOf(
         "pwd", "echo", "printf", "ls", "dir", "whoami", "id", "uname", "date",
@@ -457,7 +468,12 @@ object CommandRiskClassifier {
     fun classify(
         parsed: ParsedShellCommand,
         workingDir: File,
-        allowedRoots: List<File>
+        allowedRoots: List<File>,
+        /**
+         * True when a person typed the command in the terminal UI. Agent-issued
+         * commands keep the stricter, non-negotiable rules.
+         */
+        interactive: Boolean = true
     ): CommandClassification {
         if (parsed.parseError != null) {
             return CommandClassification(
@@ -520,7 +536,7 @@ object CommandRiskClassifier {
             val lowerArgs = args.map { it.lowercase() }
 
             when {
-                exeName in blockedExecutables -> {
+                exeName in blockedExecutables || (exeName in evalBuiltins && !interactive) -> {
                     return CommandClassification(
                         riskLevel = CommandRiskLevel.BLOCKED,
                         category = TerminalCommandCategory.SYSTEM_MODIFICATION,
@@ -528,11 +544,29 @@ object CommandRiskClassifier {
                     )
                 }
 
-                exeName in shellExecutables -> {
+                exeName in evalBuiltins -> {
+                    bump(
+                        CommandRiskLevel.HIGH_RISK,
+                        TerminalCommandCategory.SYSTEM_MODIFICATION,
+                        "Shell builtin '$exeName' re-interprets its arguments as code; explicit confirmation required."
+                    )
+                }
+
+                exeName in shellExecutables && !interactive -> {
                     return CommandClassification(
                         riskLevel = CommandRiskLevel.BLOCKED,
                         category = TerminalCommandCategory.SYSTEM_MODIFICATION,
                         reason = "Nested shell invocation ('$exeName') is blocked to preserve argument inspection."
+                    )
+                }
+
+                exeName in shellExecutables -> {
+                    // A person typed this: allow it through the approval dialog
+                    // rather than refusing outright. Never auto-allowed (HIGH_RISK).
+                    bump(
+                        CommandRiskLevel.HIGH_RISK,
+                        TerminalCommandCategory.SYSTEM_MODIFICATION,
+                        "Shell '$exeName' runs further commands that are not inspected; explicit confirmation required."
                     )
                 }
 
@@ -752,7 +786,14 @@ class TerminalPermissionManager(
 
         // 2. Parse & classify command risk
         val parsed = ShellCommandParser.parse(rawCommand)
-        val classification = CommandRiskClassifier.classify(parsed, canonicalDir, allowedRoots)
+        val classification = CommandRiskClassifier.classify(
+            parsed,
+            canonicalDir,
+            allowedRoots,
+            // A person at the terminal is trusted with `bash`/`eval` (approval
+            // still applies); an agent is not, because it hides what runs.
+            interactive = !initiatedByAgent
+        )
 
         if (classification.riskLevel == CommandRiskLevel.BLOCKED) {
             return TerminalPermissionEvaluation(

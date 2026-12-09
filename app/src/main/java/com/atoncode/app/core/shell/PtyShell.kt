@@ -70,11 +70,11 @@ internal class PtyShell private constructor(val pty: LocalPtySession) {
         val deadline = System.currentTimeMillis() + command.timeoutMs
         while (true) {
             val transcript = pty.read()
-            // Only the bytes since the baseline belong to this command. If the
-            // emulator trimmed the scrollback the offset is meaningless, so
-            // fall back to the whole transcript rather than mis-slicing it.
-            val fresh = if (transcript.length >= baseline) transcript.substring(baseline) else transcript
-            val parsed = ShellSessionCommands.extractOutput(fresh)
+            // Only the bytes since the baseline belong to this command. The
+            // scrollback can be trimmed, which would shift the offset forward —
+            // passing it to extractOutput keeps a stale breadcrumb from ever
+            // matching, and clamps if the transcript got shorter.
+            val parsed = ShellSessionCommands.extractOutput(transcript, baseline)
             if (parsed != null) {
                 val duration = System.currentTimeMillis() - startedAt
                 if (parsed.output.isNotBlank()) {

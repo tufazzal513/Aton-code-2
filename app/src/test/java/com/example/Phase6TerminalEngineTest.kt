@@ -317,6 +317,40 @@ class Phase6TerminalEngineTest {
     }
 
     @Test
+    fun `test 06b a person may run bash but an agent may not`() {
+        val workDir = tempFolder.newFolder("shell_wd")
+
+        // A human at the terminal: allowed, but only behind approval.
+        val human = CommandRiskClassifier.classify(
+            ShellCommandParser.parse("bash -c 'echo hi'"), workDir, listOf(workDir), interactive = true
+        )
+        assertEquals(CommandRiskLevel.HIGH_RISK, human.riskLevel)
+        assertFalse(TerminalPermissionManager.isAlwaysAllowPermitted(human))
+
+        // The agent must never reach a nested shell: it would hide what runs.
+        val agent = CommandRiskClassifier.classify(
+            ShellCommandParser.parse("bash -c 'echo hi'"), workDir, listOf(workDir), interactive = false
+        )
+        assertEquals(CommandRiskLevel.BLOCKED, agent.riskLevel)
+
+        // Same split for the code-reinterpreting builtins.
+        val humanEval = CommandRiskClassifier.classify(
+            ShellCommandParser.parse("eval echo hi"), workDir, listOf(workDir), interactive = true
+        )
+        assertEquals(CommandRiskLevel.HIGH_RISK, humanEval.riskLevel)
+        val agentEval = CommandRiskClassifier.classify(
+            ShellCommandParser.parse("eval echo hi"), workDir, listOf(workDir), interactive = false
+        )
+        assertEquals(CommandRiskLevel.BLOCKED, agentEval.riskLevel)
+
+        // A real privilege escalation stays blocked for everyone.
+        val humanSu = CommandRiskClassifier.classify(
+            ShellCommandParser.parse("su -c id"), workDir, listOf(workDir), interactive = true
+        )
+        assertEquals(CommandRiskLevel.BLOCKED, humanSu.riskLevel)
+    }
+
+    @Test
     fun `test 07 blocked commands and plan mode blocks never hit backend`() = runTest {
         var backendCalled = false
         val fake = FakeTerminalBackend(handler = { cmd, _, _, _ ->

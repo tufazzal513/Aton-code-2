@@ -143,13 +143,18 @@ object ShellSessionCommands {
      * Everything between [BREADCRUMB_BEGIN] and [BREADCRUMB_MARK] is the real
      * output; the echoed command line and any prompt live outside that window.
      * Returns null until the breadcrumb is complete, so a caller can poll.
+     *
+     * @param fromIndex ignore everything before this offset. The pty transcript
+     *   keeps every previous command, so without it the *previous* command's
+     *   breadcrumb would be read back as if it belonged to this one.
      */
-    fun extractOutput(transcript: String): PtyCommandOutput? {
+    fun extractOutput(transcript: String, fromIndex: Int = 0): PtyCommandOutput? {
+        val window = transcript.substring(fromIndex.coerceIn(0, transcript.length))
         // The pty transcript keeps every previous command, so the *last*
         // begin-marker is the one belonging to the command just sent.
-        val begin = transcript.lastIndexOf(BREADCRUMB_BEGIN)
+        val begin = window.lastIndexOf(BREADCRUMB_BEGIN)
         if (begin < 0) return null
-        val afterBegin = transcript.substring(begin + BREADCRUMB_BEGIN.length)
+        val afterBegin = window.substring(begin + BREADCRUMB_BEGIN.length)
         val mark = afterBegin.indexOf(BREADCRUMB_MARK)
         if (mark < 0) return null
         val output = afterBegin.substring(0, mark).trim('\n', '\r')

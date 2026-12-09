@@ -242,6 +242,31 @@ class ShellCoreTest {
     }
 
     @Test
+    fun extractOutput_ignoresBreadcrumbsBeforeTheGivenIndex() {
+        // The previous command's breadcrumb is still in the scrollback. Without
+        // a baseline the first poll of the *next* command would match it and
+        // report the previous exit code.
+        val previous = "\n" + ShellSessionCommands.BREADCRUMB_BEGIN + "\nold\n" +
+            ShellSessionCommands.BREADCRUMB_MARK + ":0:/old" + ShellSessionCommands.BREADCRUMB_END
+        val partialCurrent = "\n" + ShellSessionCommands.BREADCRUMB_BEGIN + "\nnew\n"
+        val fullCurrent = partialCurrent + ShellSessionCommands.BREADCRUMB_MARK + ":7:/new" +
+            ShellSessionCommands.BREADCRUMB_END
+
+        // Only the previous command has replied: the new one must report nothing.
+        assertNull(ShellSessionCommands.extractOutput(previous, previous.length))
+
+        // The new command has started printing but its breadcrumb is incomplete.
+        assertNull(ShellSessionCommands.extractOutput(previous + partialCurrent, previous.length))
+
+        // Its breadcrumb has landed: now the new exit code is the one reported.
+        val parsed = ShellSessionCommands.extractOutput(previous + fullCurrent, previous.length)
+        assertNotNull(parsed)
+        assertEquals(7, parsed!!.exitCode)
+        assertEquals("/new", parsed.workingDirectory)
+        assertEquals("new", parsed.output)
+    }
+
+    @Test
     fun parseBreadcrumb_rejectsMalformed() {
         assertNull(ShellSessionCommands.parseBreadcrumb(""))
         assertNull(ShellSessionCommands.parseBreadcrumb("notanumber:/x"))
