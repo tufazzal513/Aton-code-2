@@ -64,6 +64,7 @@ import com.atoncode.app.feature.providers.ProvidersViewModel
 import com.atoncode.app.feature.sessions.SessionsScreen
 import com.atoncode.app.feature.sessions.SessionsViewModel
 import com.atoncode.app.feature.settings.SettingsScreen
+import com.atoncode.app.feature.settings.SettingsTerminalScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
 import com.atoncode.app.feature.github.GitHubControlCenterScreen
 import com.atoncode.app.feature.github.GitHubSection
@@ -360,6 +361,9 @@ fun AtonNavHost(
                             onOpenStorage = {
                                 navController.navigate(StorageRoute)
                             },
+                            onOpenTerminal = {
+                                navController.navigate(SettingsTerminalRoute)
+                            },
                             onBack = {
                                 if (!navController.popBackStack()) {
                                     navigateTopLevel(SessionsRoute)
@@ -382,6 +386,22 @@ fun AtonNavHost(
                             onOpenProject = { projectId ->
                                 navController.navigate(ProjectBrowserRoute(projectId))
                             }
+                        )
+                    }
+
+                    composable<SettingsTerminalRoute> {
+                        val vm: SettingsViewModel = viewModel(
+                            factory = SettingsViewModel.Factory(
+                                container.repository,
+                                container.preferencesRepository,
+                                container.linuxEnvironment,
+                                container.prefixManager,
+                                container.nativeLibDirPath
+                            )
+                        )
+                        SettingsTerminalScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() }
                         )
                     }
 

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,6 +85,7 @@ import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.mcp.McpTransportType
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonColors
@@ -114,12 +116,12 @@ fun SettingsScreen(
     onOpenModels: (String?) -> Unit,
     onOpenGitHub: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = uiState.preferences
-    val linuxDiagnostics by viewModel.linuxDiagnosticsState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val atonColors = LocalAtonColors.current
@@ -352,7 +354,14 @@ fun SettingsScreen(
             if (groupOpen("Agent")) {
                 if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
                 if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
-                if (showLinux) { map["linux"] = idx; idx++ }
+                // One row now, not three cards: the terminal group moved to its
+                // own screen, so "linux" and "terminal_behaviour" both point at
+                // that single link row.
+                if (showLinux || showTerminalBehaviour) {
+                    map["linux"] = idx
+                    map["terminal_behaviour"] = idx
+                    idx++
+                }
                 if (showMcp) { map["mcp"] = idx; idx++ }
                 if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
                 if (showBackgroundWork) { map["background_work"] = idx; idx++ }
@@ -1070,52 +1079,33 @@ fun SettingsScreen(
                 }
             }
 
-            if (showLinux && groupOpen("Agent")) {
-                // In a slim build (`arm32-slim`) the PRoot binaries and the
-                // Debian rootfs are deliberately not packaged, so this card
-                // would only ever read "runtime missing / not installed" and
-                // offer buttons that cannot work. Hide it rather than show a
-                // dead end; the native prefix card below is the real path there.
-                val prootRuntimePresent = uiState.linuxEnvironment.isRuntimeAvailable
-                if (prootRuntimePresent) {
-                    item(key = "linux_section") {
-                        LinuxEnvironmentSectionCard(
-                            state = uiState.linuxEnvironment,
-                            diagnostics = linuxDiagnostics,
-                            onInstall = viewModel::installLinuxEnvironment,
-                            onReset = viewModel::resetLinuxEnvironment,
-                            onDiagnose = viewModel::runLinuxDiagnostics,
-                            onClearDiagnostics = viewModel::clearLinuxDiagnostics
+            // The three terminal cards (Linux environment, native prefix,
+            // terminal behaviour) are several screens of content, so they live
+            // on their own page now. The home only needs one way in.
+            if ((showLinux || showTerminalBehaviour) && groupOpen("Agent")) {
+                item(key = "terminal_link_section") {
+                    val status = when {
+                        viewModel.nativePrefixInstalled() -> "native prefix installed"
+                        uiState.linuxEnvironment.isReady -> "Linux installed"
+                        else -> "not set up"
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_terminal_row"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        SettingsItemRow(
+                            title = "Terminal",
+                            subtitle = status,
+                            icon = Icons.Rounded.Terminal,
+                            tileTint = AtonTileTint.GREEN,
+                            showDivider = false,
+                            onClick = onOpenTerminal,
+                            testTag = "settings_open_terminal"
                         )
                     }
-                }
-                item(key = "native_prefix_section") {
-                    NativePrefixSectionCard(
-                        ptyAvailable = viewModel.nativePtyAvailable(),
-                        diagnostics = linuxDiagnostics,
-                        onProbe = viewModel::runNativePtyProbe,
-                        onInstall = viewModel::installNativePrefix,
-                        onClear = viewModel::clearLinuxDiagnostics
-                    )
-                }
-            }
-
-            if (showTerminalBehaviour && groupOpen("Agent")) {
-                item(key = "terminal_behaviour_section") {
-                    TerminalBehaviourSectionCard(
-                        approvalMode = prefs.terminalApprovalMode,
-                        timeoutSeconds = prefs.terminalTimeoutSeconds,
-                        outputLineLimit = prefs.terminalOutputLineLimit,
-                        historyEnabled = prefs.terminalHistoryEnabled,
-                        autoScroll = prefs.terminalAutoScroll,
-                        fontSizeSp = prefs.terminalFontSizeSp,
-                        onApprovalModeChange = viewModel::setTerminalApprovalMode,
-                        onTimeoutChange = viewModel::setTerminalTimeoutSeconds,
-                        onLineLimitChange = viewModel::setTerminalOutputLineLimit,
-                        onHistoryEnabledChange = viewModel::setTerminalHistoryEnabled,
-                        onAutoScrollChange = viewModel::setTerminalAutoScroll,
-                        onFontSizeChange = viewModel::setTerminalFontSizeSp
-                    )
                 }
             }
 

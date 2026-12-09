@@ -48,3 +48,8 @@ data class GitHubRoute(
 @Serializable
 data object StorageRoute
 
+/** S2-10 step 2: the terminal group has its own page instead of three cards
+ *  buried in the settings home scroll. */
+@Serializable
+data object SettingsTerminalRoute
+
