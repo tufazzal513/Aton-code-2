@@ -109,6 +109,10 @@ internal class PtyShell private constructor(val pty: LocalPtySession) {
 
             delay(POLL_INTERVAL_MS)
         }
+        // Unreachable: every branch inside the loop returns. Kotlin does not
+        // treat `while (true)` as the block's value, so the return type needs an
+        // explicit terminal expression.
+        error("unreachable")
     }
 
     fun close() {
