@@ -111,8 +111,30 @@ jobs:
           chmod +x .github/workflows/fetch-termux-bootstrap.sh
           .github/workflows/fetch-termux-bootstrap.sh "$GITHUB_WORKSPACE"
 
+      # The job log is not always reachable (redirect to a signed storage host),
+      # which left "unit tests failed" with no reason. Print the failing tests and
+      # any compile errors as annotations instead, so the cause is visible from
+      # the check run itself.
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          if gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/unit-tests.log; then
+            echo "All unit tests passed."
+            exit 0
+          fi
+
+          echo "=== COMPILE / RESOLUTION ERRORS ==="
+          grep -nE "^(e|w): |error:|Could not resolve|Execution failed for task" /tmp/unit-tests.log | head -n 80 || true
+
+          echo "=== FAILED TESTS ==="
+          if [ -d app/build/test-results/testDebugUnitTest ]; then
+            grep -rh -A6 "<failure" app/build/test-results/testDebugUnitTest 2>/dev/null | head -n 240 || true
+          else
+            echo "(no JUnit XML: the failure happened before any test ran)"
+          fi
+
+          echo "::error::unit tests failed; see COMPILE / RESOLUTION ERRORS and FAILED TESTS above"
+          exit 1
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
