@@ -80,7 +80,7 @@ fun BrowserScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var webViewRef by remember { mutableStateOf<WebView?>() }
+    var webViewRef by remember { mutableStateOf(null as WebView?) }
     // Keeps the newest ViewModel reachable from the WebViewClient lambdas
     // without rebuilding the WebView (which would reload the page).
     val latestViewModel by rememberUpdatedState(viewModel)
