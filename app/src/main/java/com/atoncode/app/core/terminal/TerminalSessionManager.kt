@@ -43,6 +43,7 @@ class TerminalSessionManager(
         }
         val existing = synchronized(orderedIds) {
             orderedIds.firstNotNullOfOrNull { id ->
+                if (id == STANDALONE_SESSION_ID) return@firstNotNullOfOrNull null
                 sessionsMap[id]?.takeIf { projectId == null || it.projectId == projectId }
             }
         }
@@ -66,12 +67,15 @@ class TerminalSessionManager(
         workingDir: File,
         resolution: WorkingDirectoryResolution? = null,
         maxOutputLines: Int = 1000,
-        processManager: TerminalProcessManager? = null
+        processManager: TerminalProcessManager? = null,
+        sessionId: String? = null,
+        makeActive: Boolean = true
     ): TerminalSession {
         evictOldestIdleIfFull(processManager)
         val num = sessionCounter.getAndIncrement()
         val resolvedTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: "Terminal $num"
-        val id = "term_${UUID.randomUUID().toString().take(8)}"
+        val id = sessionId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "term_${UUID.randomUUID().toString().take(8)}"
         val session = TerminalSession(
             id = id,
             initialTitle = resolvedTitle,
@@ -84,7 +88,40 @@ class TerminalSessionManager(
         synchronized(orderedIds) {
             orderedIds.add(id)
         }
-        _activeSessionId.value = id
+        // E5b: with makeActive = false the global active session is left untouched,
+        // so a standalone terminal can coexist with the IDE terminal.
+        if (makeActive) {
+            _activeSessionId.value = id
+        }
+        publishSessions()
+        return session
+    }
+
+    /**
+     * E5b: standalone terminal session, keyed by the stable [STANDALONE_SESSION_ID] so
+     * every visit to the Terminal tab reuses the same shell. It never becomes the
+     * global active session (the IDE terminal stays untouched).
+     */
+    fun getOrCreateStandaloneSession(
+        defaultDir: File,
+        maxOutputLines: Int = 1000,
+        processManager: TerminalProcessManager? = null
+    ): TerminalSession {
+        sessionsMap[STANDALONE_SESSION_ID]?.let { return it }
+        evictOldestIdleIfFull(processManager)
+        val session = TerminalSession(
+            id = STANDALONE_SESSION_ID,
+            initialTitle = "Standalone",
+            projectId = null,
+            initialWorkingDirectory = defaultDir,
+            maxOutputLines = maxOutputLines
+        )
+        sessionsMap[STANDALONE_SESSION_ID] = session
+        synchronized(orderedIds) {
+            if (!orderedIds.contains(STANDALONE_SESSION_ID)) {
+                orderedIds.add(STANDALONE_SESSION_ID)
+            }
+        }
         publishSessions()
         return session
     }
@@ -143,5 +180,10 @@ class TerminalSessionManager(
     private object Collections {
         fun <T> synchronizedList(list: MutableList<T>): MutableList<T> =
             java.util.Collections.synchronizedList(list)
+    }
+
+    companion object {
+        /** E5b: stable id for the standalone Terminal tab's dedicated shell. */
+        const val STANDALONE_SESSION_ID = "standalone"
     }
 }

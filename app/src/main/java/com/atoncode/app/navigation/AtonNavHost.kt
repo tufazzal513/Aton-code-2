@@ -589,13 +589,15 @@ fun AtonNavHost(
                                 initialSessionId = null,
                                 initialWorkingDirectory = null,
                                 repository = container.repository,
-                                preferencesRepository = container.preferencesRepository
+                                preferencesRepository = container.preferencesRepository,
+                                standalone = true
                             )
                         )
                         TerminalScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
-                            showBackButton = true
+                            showBackButton = true,
+                            onOpenDrawer = { scope.launch { drawerState.open() } }
                         )
                     }
 

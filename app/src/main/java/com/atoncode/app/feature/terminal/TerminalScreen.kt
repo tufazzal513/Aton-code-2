@@ -82,6 +82,7 @@ fun TerminalScreen(
     viewModel: TerminalViewModel,
     onBack: () -> Unit,
     showBackButton: Boolean = false,
+    onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -291,6 +292,17 @@ fun TerminalScreen(
                     ),
                     navigationIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (onOpenDrawer != null) {
+                                IconButton(
+                                    onClick = onOpenDrawer,
+                                    modifier = Modifier.testTag("terminal_app_drawer_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "Open navigation drawer"
+                                    )
+                                }
+                            }
                             if (showBackButton) {
                                 IconButton(
                                     onClick = onBack,

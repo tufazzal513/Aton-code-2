@@ -232,7 +232,9 @@ class TerminalEngine(
     suspend fun createNewSession(
         title: String? = null,
         projectId: String? = null,
-        requestedWorkingDir: String? = null
+        requestedWorkingDir: String? = null,
+        sessionId: String? = null,
+        makeActive: Boolean = true
     ): TerminalSession {
         val cfg = configProvider()
         val res = resolveWorkingDirectory(
@@ -247,9 +249,32 @@ class TerminalEngine(
             workingDir = dir,
             resolution = res,
             maxOutputLines = cfg.outputLineLimit,
-            processManager = processManager
+            processManager = processManager,
+            sessionId = sessionId,
+            makeActive = makeActive
         )
         detectEnvironment(session.id)
+        return session
+    }
+
+    /**
+     * E5b: dedicated, non-active session for the standalone Terminal tab. Reuses the
+     * same shell across visits (stable [TerminalSessionManager.STANDALONE_SESSION_ID])
+     * and never touches the global active session, so the IDE terminal is unaffected.
+     */
+    suspend fun getOrCreateStandaloneSession(): TerminalSession {
+        val cfg = configProvider()
+        val res = resolveWorkingDirectory(projectId = null, customDefaultDir = cfg.defaultWorkingDir)
+        val dir = res.resolvedDir ?: defaultWorkspaceDir()
+        val session = sessionManager.getOrCreateStandaloneSession(
+            defaultDir = dir,
+            maxOutputLines = cfg.outputLineLimit,
+            processManager = processManager
+        )
+        session.updateOutputLimits(cfg.outputLineLimit)
+        if (session.getEnvironmentInfo() == null) {
+            detectEnvironment(session.id)
+        }
         return session
     }
 

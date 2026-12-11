@@ -9,6 +9,7 @@ import com.atoncode.app.core.terminal.TerminalApprovalRequest
 import com.atoncode.app.core.terminal.TerminalEngine
 import com.atoncode.app.core.terminal.TerminalEnvironmentInfo
 import com.atoncode.app.core.terminal.TerminalOutputLine
+import com.atoncode.app.core.terminal.TerminalSessionManager
 import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.data.preferences.UserPreferencesRepository
@@ -19,8 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,10 +47,18 @@ class TerminalViewModel(
     private val initialWorkingDirectory: String?,
     private val repository: AtonRepository,
     private val preferencesRepository: UserPreferencesRepository,
-    private val initialCommand: String? = null
+    private val initialCommand: String? = null,
+    private val standalone: Boolean = false
 ) : ViewModel() {
 
     private val engine: TerminalEngine = repository.terminalEngine
+
+    /** E5b: the standalone tab binds to its own session, never the global active one. */
+    private val standaloneSessionId: String = TerminalSessionManager.STANDALONE_SESSION_ID
+
+    /** Canonical session id this view-model reads/writes (global, unless standalone). */
+    private fun targetActiveId(): String? =
+        if (standalone) standaloneSessionId else engine.activeSessionId.value
 
     private data class UiLocalState(
         val commandInput: String = "",
@@ -65,9 +73,9 @@ class TerminalViewModel(
     private val localState = MutableStateFlow(UiLocalState())
     private var pendingApprovalDeferred: CompletableDeferred<TerminalApprovalDecision>? = null
 
-    private val activeSessionFlow = engine.activeSessionId.flatMapLatest { activeId ->
-        val session = activeId?.let { engine.sessionManager.getSession(it) }
-        session?.snapshot ?: flowOf(null)
+    private val activeSessionFlow = engine.sessions.mapNotNull { sessions ->
+        val targetId = if (standalone) standaloneSessionId else engine.activeSessionId.value
+        sessions.firstOrNull { it.id == targetId }
     }
 
     val uiState: StateFlow<TerminalUiState> = combine(
@@ -116,6 +124,11 @@ class TerminalViewModel(
     }
 
     private suspend fun initializeSession() {
+        if (standalone) {
+            // E5b: a single, stable standalone shell — never the global active session.
+            engine.getOrCreateStandaloneSession()
+            return
+        }
         if (!initialSessionId.isNullOrBlank()) {
             val selected = engine.selectSession(initialSessionId)
             if (selected != null) {
@@ -178,7 +191,7 @@ class TerminalViewModel(
             return
         }
 
-        val activeId = engine.activeSessionId.value
+        val activeId = targetActiveId()
         val activeProj = activeId?.let { engine.sessionManager.getSession(it)?.projectId } ?: initialProjectId
 
         if (overrideCommand == null) {
@@ -213,7 +226,7 @@ class TerminalViewModel(
     }
 
     fun sendStdin() {
-        val activeId = engine.activeSessionId.value ?: return
+        val activeId = targetActiveId() ?: return
         val text = localState.value.stdinInput
         if (text.isEmpty()) return
         val sent = engine.sendInput(activeId, text)
@@ -225,7 +238,7 @@ class TerminalViewModel(
     }
 
     fun stopActiveCommand() {
-        val activeId = engine.activeSessionId.value ?: return
+        val activeId = targetActiveId() ?: return
         val stopped = engine.stopProcess(activeId)
         if (!stopped) {
             localState.update { it.copy(snackbarMessage = "No running command to stop.") }
@@ -234,10 +247,13 @@ class TerminalViewModel(
 
     fun createNewSession() {
         viewModelScope.launch {
-            val activeProj = engine.activeSessionId.value
+            val activeProj = targetActiveId()
                 ?.let { engine.sessionManager.getSession(it)?.projectId }
                 ?: initialProjectId
-            engine.createNewSession(projectId = activeProj)
+            engine.createNewSession(
+                projectId = activeProj,
+                makeActive = !standalone
+            )
         }
     }
 
@@ -255,7 +271,7 @@ class TerminalViewModel(
     }
 
     fun sendControlKey(keyChar: Char) {
-        val activeId = engine.activeSessionId.value ?: return
+        val activeId = targetActiveId() ?: return
         val session = engine.sessionManager.getSession(activeId) ?: return
         when (keyChar.uppercaseChar()) {
             'C' -> {
@@ -287,17 +303,20 @@ class TerminalViewModel(
     fun closeSession(sessionId: String) {
         engine.closeSession(sessionId)
         if (engine.sessionManager.listSessionSnapshots().isEmpty()) {
-            viewModelScope.launch { engine.getOrCreateDefaultSession(initialProjectId) }
+            viewModelScope.launch {
+                if (standalone) engine.getOrCreateStandaloneSession()
+                else engine.getOrCreateDefaultSession(initialProjectId)
+            }
         }
     }
 
     fun clearActiveOutput() {
-        val activeId = engine.activeSessionId.value ?: return
+        val activeId = targetActiveId() ?: return
         engine.sessionManager.getSession(activeId)?.clearOutput()
     }
 
     fun navigateHistoryUp() {
-        val activeId = engine.activeSessionId.value ?: return
+        val activeId = targetActiveId() ?: return
         val session = engine.sessionManager.getSession(activeId) ?: return
         val history = session.snapshot.value.commandHistory
         if (history.isEmpty()) return
@@ -314,7 +333,7 @@ class TerminalViewModel(
     }
 
     fun navigateHistoryDown() {
-        val activeId = engine.activeSessionId.value ?: return
+        val activeId = targetActiveId() ?: return
         val session = engine.sessionManager.getSession(activeId) ?: return
         val history = session.snapshot.value.commandHistory
         if (history.isEmpty()) return
@@ -345,7 +364,7 @@ class TerminalViewModel(
 
     fun refreshEnvironment() {
         viewModelScope.launch {
-            engine.detectEnvironment(engine.activeSessionId.value)
+            engine.detectEnvironment(targetActiveId())
         }
     }
 
@@ -370,7 +389,8 @@ class TerminalViewModel(
         private val initialWorkingDirectory: String?,
         private val repository: AtonRepository,
         private val preferencesRepository: UserPreferencesRepository,
-        private val initialCommand: String? = null
+        private val initialCommand: String? = null,
+        private val standalone: Boolean = false
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -380,7 +400,8 @@ class TerminalViewModel(
                 initialWorkingDirectory = initialWorkingDirectory,
                 repository = repository,
                 preferencesRepository = preferencesRepository,
-                initialCommand = initialCommand
+                initialCommand = initialCommand,
+                standalone = standalone
             ) as T
         }
     }
