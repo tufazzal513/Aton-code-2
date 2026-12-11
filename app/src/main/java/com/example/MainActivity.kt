@@ -27,8 +27,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs by appContainer.preferencesRepository.preferencesFlow
                 .collectAsStateWithLifecycle(initialValue = UserPreferences())
+            val themeTokens by appContainer.preferencesRepository.themeManager
+                .tokensFlow()
+                .collectAsStateWithLifecycle(initialValue = null)
 
-            AtonCodeTheme(themeMode = prefs.themeMode) {
+            AtonCodeTheme(themeMode = prefs.themeMode, tokens = themeTokens) {
                 AtonNavHost(container = appContainer)
             }
         }

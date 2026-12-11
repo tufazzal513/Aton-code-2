@@ -110,7 +110,7 @@ import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.ui.theme.LocalIdeColors
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSizeMode
@@ -139,9 +139,16 @@ fun IdeWorkspaceScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val systemIsDark = LocalAtonColors.current.isDark
-    val resolvedIdePalette = remember(uiState.editorColorScheme, systemIsDark) {
-        IdeColors.forScheme(uiState.editorColorScheme, systemIsDark)
+    val themeTokens = LocalAtonTokens.current
+    val systemIsDark = themeTokens.isDark
+    // AUTO follows the active app theme; an explicit editor scheme stays an
+    // override so users who liked Darcula keep it.
+    val resolvedIdePalette = remember(uiState.editorColorScheme, themeTokens) {
+        if (uiState.editorColorScheme == com.atoncode.app.domain.model.EditorColorScheme.AUTO) {
+            IdeColors.fromTokens(themeTokens)
+        } else {
+            IdeColors.forScheme(uiState.editorColorScheme, systemIsDark)
+        }
     }
     CompositionLocalProvider(LocalIdeColors provides resolvedIdePalette) {
     val ide = resolvedIdePalette
@@ -1902,7 +1909,7 @@ private fun IdeTabletStructurePane(
                     val kindBadgeColor = when (sym.kind.lowercase()) {
                         "class", "interface", "object", "type", "tag" -> ide.warning
                         "fun", "fn", "function", "def", "method", "call" -> ide.accentTextLight
-                        "val", "var", "const", "let", "key", "prop", "field" -> Color(0xFFC77DBB)
+                        "val", "var", "const", "let", "key", "prop", "field" -> ide.symbolBadge
                         else -> ide.ok
                     }
                     val badgeChar = sym.kind.trim().firstOrNull()?.uppercase() ?: "S"

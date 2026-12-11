@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun SettingsAppScreen(
     viewModel: SettingsViewModel,
+    onOpenThemeGallery: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -75,7 +76,8 @@ fun SettingsAppScreen(
                     currentTheme = prefs.themeMode,
                     currentLanguage = prefs.appLanguage,
                     onSelectTheme = viewModel::setThemeMode,
-                    onSelectLanguage = viewModel::setAppLanguage
+                    onSelectLanguage = viewModel::setAppLanguage,
+                    onOpenThemeGallery = onOpenThemeGallery
                 )
             }
 

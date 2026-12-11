@@ -124,6 +124,29 @@ data class SyntaxThemePalette(
             com.atoncode.app.domain.model.EditorColorScheme.DARCULA -> darcula()
             com.atoncode.app.domain.model.EditorColorScheme.INTELLI_LIGHT -> forDarkMode(false)
         }
+
+        /**
+         * Builds the editor highlight palette from the active theme tokens, so
+         * syntax colours follow the theme instead of a fixed scheme.
+         */
+        fun fromTokens(tokens: com.atoncode.app.core.ui.theme.AtonSyntaxColors): SyntaxThemePalette =
+            SyntaxThemePalette(
+                keyword = tokens.keyword,
+                string = tokens.string,
+                comment = tokens.comment,
+                number = tokens.number,
+                typeOrTag = tokens.tag,
+                searchHighlightBg = tokens.keyword.copy(alpha = 0.30f),
+                activeMatchBg = tokens.keyword.copy(alpha = 0.55f),
+                whitespace = tokens.comment.copy(alpha = 0.45f),
+                bracketMatchBg = tokens.comment.copy(alpha = 0.22f),
+                function = tokens.function,
+                property = tokens.property,
+                htmlTag = tokens.tag,
+                attributeOrAnnotation = tokens.attribute,
+                defaultText = tokens.defaultText,
+                todo = tokens.todo
+            )
     }
 }
 

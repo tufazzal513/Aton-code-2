@@ -5,6 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import com.atoncode.app.core.ui.theme.AtonTerminalColors
 
 object TerminalAnsiParser {
 
@@ -32,10 +33,17 @@ object TerminalAnsiParser {
         Color(0xFFFFFFFF)  // 7 Bright White
     )
 
-    fun parse(raw: String, defaultColor: Color): AnnotatedString {
+    fun parse(
+        raw: String,
+        defaultColor: Color,
+        palette: AtonTerminalColors? = null
+    ): AnnotatedString {
         if (!raw.contains("\u001B[")) {
             return AnnotatedString(raw)
         }
+
+        val standardColors = standard(palette)
+        val brightColors = bright(palette)
 
         return buildAnnotatedString {
             var currentIndex = 0
@@ -71,23 +79,23 @@ object TerminalAnsiParser {
                         }
                         1 -> currentBold = true
                         22 -> currentBold = false
-                        in 30..37 -> currentColor = STANDARD_COLORS[code - 30]
+                        in 30..37 -> currentColor = standardColors[code - 30]
                         39 -> currentColor = defaultColor
-                        in 40..47 -> currentBg = STANDARD_COLORS[code - 40]
+                        in 40..47 -> currentBg = standardColors[code - 40]
                         49 -> currentBg = null
-                        in 90..97 -> currentColor = BRIGHT_COLORS[code - 90]
-                        in 100..107 -> currentBg = BRIGHT_COLORS[code - 100]
+                        in 90..97 -> currentColor = brightColors[code - 90]
+                        in 100..107 -> currentBg = brightColors[code - 100]
                         38 -> {
                             // 38;5;N 256 color
                             if (i + 2 < codes.size && codes[i + 1] == 5) {
-                                currentColor = color256(codes[i + 2])
+                                currentColor = color256(codes[i + 2], palette)
                                 i += 2
                             }
                         }
                         48 -> {
                             // 48;5;N 256 background
                             if (i + 2 < codes.size && codes[i + 1] == 5) {
-                                currentBg = color256(codes[i + 2])
+                                currentBg = color256(codes[i + 2], palette)
                                 i += 2
                             }
                         }
@@ -112,7 +120,15 @@ object TerminalAnsiParser {
         }
     }
 
-    private fun color256(index: Int): Color {
+    /** The theme's 16 ANSI colours, or the legacy fixed palette when none is set. */
+    private fun standard(palette: AtonTerminalColors?): Array<Color> =
+        palette?.let { Array(8) { i -> it.ansiAt(i) } } ?: STANDARD_COLORS
+
+    private fun bright(palette: AtonTerminalColors?): Array<Color> =
+        palette?.let { Array(8) { i -> it.ansiAt(i + 8) } } ?: BRIGHT_COLORS
+
+    private fun color256(index: Int, palette: AtonTerminalColors?): Color {
+        if (palette != null) return palette.ansi256(index)
         return when {
             index in 0..7 -> STANDARD_COLORS[index]
             index in 8..15 -> BRIGHT_COLORS[index - 8]

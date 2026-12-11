@@ -3,6 +3,7 @@ package com.atoncode.app.core.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -19,67 +21,41 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.atoncode.app.domain.model.ThemeMode
 
-private val DarkColorScheme = darkColorScheme(
-    primary = AtonPrimaryBlue,
-    onPrimary = Color.White,
-    primaryContainer = AtonPrimaryBlueContainer,
-    onPrimaryContainer = Color(0xFFBFDBFE),
-    secondary = AtonAccentCyan,
-    onSecondary = Color(0xFF082F49),
-    secondaryContainer = AtonDarkSurfaceHigh,
-    onSecondaryContainer = AtonDarkTextPrimary,
-    tertiary = AtonPlanPurple,
-    onTertiary = Color.White,
-    tertiaryContainer = AtonPlanPurpleContainer,
-    onTertiaryContainer = Color(0xFFE9D5FF),
-    background = AtonDarkBackground,
-    onBackground = AtonDarkTextPrimary,
-    surface = AtonDarkSurface,
-    onSurface = AtonDarkTextPrimary,
-    surfaceVariant = AtonDarkSurfaceElevated,
-    onSurfaceVariant = AtonDarkTextSecondary,
-    surfaceContainerLowest = AtonDarkBackground,
-    surfaceContainerLow = AtonDarkSurface,
-    surfaceContainer = AtonDarkSurfaceElevated,
-    surfaceContainerHigh = AtonDarkSurfaceHigh,
-    outline = AtonDarkBorder,
-    outlineVariant = AtonDarkBorderSubtle,
-    error = AtonError,
-    onError = Color.White,
-    errorContainer = AtonErrorContainer,
-    onErrorContainer = Color(0xFFFECACA)
-)
+/**
+ * The active token tree. Every screen should read colours from here (or from
+ * `MaterialTheme.colorScheme`, which is built from the same tree).
+ *
+ * The older [LocalAtonColors] / [AtonSemanticColors] pair is kept working as a
+ * compatibility view of the status colours so existing call sites do not have
+ * to change in one go.
+ */
+val LocalAtonTokens = staticCompositionLocalOf { ThemeDerive.tokens(BuiltInThemes.Dark) }
 
-private val LightColorScheme = lightColorScheme(
-    primary = AtonPrimaryBluePressed,
-    onPrimary = Color.White,
-    primaryContainer = AtonLightPrimaryContainer,
-    onPrimaryContainer = Color(0xFF1E3A8A),
-    secondary = Color(0xFF0284C7),
-    onSecondary = Color.White,
-    secondaryContainer = AtonLightSurfaceHigh,
-    onSecondaryContainer = AtonLightTextPrimary,
-    tertiary = Color(0xFF7E22CE),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFF3E8FF),
-    onTertiaryContainer = Color(0xFF581C87),
-    background = AtonLightBackground,
-    onBackground = AtonLightTextPrimary,
-    surface = AtonLightSurface,
-    onSurface = AtonLightTextPrimary,
-    surfaceVariant = AtonLightSurfaceElevated,
-    onSurfaceVariant = AtonLightTextSecondary,
-    surfaceContainerLowest = AtonLightSurface,
-    surfaceContainerLow = AtonLightBackground,
-    surfaceContainer = AtonLightSurfaceElevated,
-    surfaceContainerHigh = AtonLightSurfaceHigh,
-    outline = AtonLightBorder,
-    outlineVariant = Color(0xFFE2E8F0),
-    error = AtonError,
-    onError = Color.White,
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF991B1B)
-)
+object AtonDimens {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+
+    val radiusSm = 8.dp
+    val radiusMd = 12.dp
+    val radiusLg = 16.dp
+    val radiusPill = 999.dp
+}
+
+/**
+ * Legacy spacing scale. Prefer [AtonDimens]; this is kept so nothing breaks
+ * while screens migrate.
+ */
+@Deprecated("Use AtonDimens", ReplaceWith("AtonDimens"))
+object AtonSpacing {
+    val xs = AtonDimens.xs
+    val sm = AtonDimens.sm
+    val md = AtonDimens.md
+    val lg = AtonDimens.lg
+    val xl = AtonDimens.xl
+}
 
 val AtonShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -89,14 +65,11 @@ val AtonShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
-object AtonSpacing {
-    val xs = 4.dp
-    val sm = 8.dp
-    val md = 12.dp
-    val lg = 16.dp
-    val xl = 24.dp
-}
-
+/**
+ * Compatibility group for the pre-token semantic colours. Values are projected
+ * straight from the active [AtonTokens], so anything still reading
+ * `LocalAtonColors.current` follows the theme correctly.
+ */
 @Immutable
 data class AtonSemanticColors(
     val isDark: Boolean,
@@ -116,71 +89,94 @@ data class AtonSemanticColors(
 )
 
 val LocalAtonColors = staticCompositionLocalOf {
-    AtonSemanticColors(
-        isDark = true,
-        success = AtonSuccess,
-        successContainer = AtonSuccessContainer,
-        warning = AtonWarning,
-        warningContainer = AtonWarningContainer,
-        planAccent = AtonPlanPurple,
-        planContainer = AtonPlanPurpleContainer,
-        infoAccent = AtonAccentCyan,
-        infoContainer = Color(0xFF0E2F44),
-        bannerTealContainer = AtonTealBannerDark,
-        bannerTealContent = AtonTealBannerDarkContent,
-        codeSurface = Color(0xFF0D1117),
-        subtleBorder = AtonDarkBorder,
-        mutedText = AtonDarkTextMuted
+    semanticFrom(ThemeDerive.tokens(BuiltInThemes.Dark))
+}
+
+private fun semanticFrom(tokens: AtonTokens): AtonSemanticColors = AtonSemanticColors(
+    isDark = tokens.isDark,
+    success = tokens.status.success,
+    successContainer = tokens.status.successContainer,
+    warning = tokens.status.warning,
+    warningContainer = tokens.status.warningContainer,
+    planAccent = tokens.status.plan,
+    planContainer = tokens.status.planContainer,
+    infoAccent = tokens.status.info,
+    infoContainer = tokens.status.infoContainer,
+    bannerTealContainer = tokens.status.infoContainer,
+    bannerTealContent = tokens.status.onInfoContainer,
+    codeSurface = tokens.code.background,
+    subtleBorder = tokens.line.border,
+    mutedText = tokens.text.muted
+)
+
+/** Builds a Material 3 [ColorScheme] from a token tree. */
+fun materialColorScheme(tokens: AtonTokens): ColorScheme {
+    val base = if (tokens.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = tokens.accent.primary,
+        onPrimary = tokens.accent.onPrimary,
+        primaryContainer = tokens.accent.primaryContainer,
+        onPrimaryContainer = tokens.accent.onPrimaryContainer,
+        secondary = tokens.accent.secondary,
+        onSecondary = tokens.accent.onSecondary,
+        secondaryContainer = tokens.surface.surfaceVariant,
+        onSecondaryContainer = tokens.text.primary,
+        tertiary = tokens.accent.tertiary,
+        onTertiary = tokens.accent.onTertiary,
+        tertiaryContainer = tokens.status.planContainer,
+        onTertiaryContainer = tokens.status.onPlanContainer,
+        background = tokens.surface.background,
+        onBackground = tokens.text.primary,
+        surface = tokens.surface.surface,
+        onSurface = tokens.text.primary,
+        surfaceVariant = tokens.surface.surfaceVariant,
+        onSurfaceVariant = tokens.text.secondary,
+        surfaceContainerLowest = tokens.surface.background,
+        surfaceContainerLow = tokens.surface.surface,
+        surfaceContainer = tokens.surface.card,
+        surfaceContainerHigh = tokens.surface.surfaceHigh,
+        outline = tokens.line.outline,
+        outlineVariant = tokens.line.border,
+        error = tokens.status.danger,
+        onError = Contrast.bestOn(tokens.status.danger),
+        errorContainer = tokens.status.dangerContainer,
+        onErrorContainer = tokens.status.onDangerContainer,
+        surfaceTint = tokens.accent.primary,
+        scrim = tokens.surface.overlay
     )
+}
+
+private fun legacyTokens(themeMode: ThemeMode, systemDark: Boolean): AtonTokens {
+    val seed = when (themeMode) {
+        ThemeMode.DARK -> BuiltInThemes.Dark
+        ThemeMode.LIGHT -> BuiltInThemes.Light
+        ThemeMode.SYSTEM -> if (systemDark) BuiltInThemes.Dark else BuiltInThemes.Light
+    }
+    return ThemeDerive.tokens(seed)
 }
 
 @Composable
 fun AtonCodeTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
+    tokens: AtonTokens? = null,
     content: @Composable () -> Unit
 ) {
-    val isDark = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val systemDark = isSystemInDarkTheme()
+    // Resolve the seed OUTSIDE any conditional so the number of remember() slots
+    // is identical on every recomposition (a remember() inside a `when` branch
+    // corrupts the slot table when the branch changes).
+    val resolved = remember(tokens, themeMode, systemDark) {
+        when {
+            // SYSTEM follows the platform: use a built-in theme that matches the
+            // current dark/light setting, even if a custom theme is active.
+            themeMode == ThemeMode.SYSTEM && (tokens == null || tokens.isDark != systemDark) ->
+                legacyTokens(themeMode, systemDark)
+            tokens != null -> tokens
+            else -> legacyTokens(themeMode, systemDark)
+        }
     }
-
-    val colorScheme = if (isDark) DarkColorScheme else LightColorScheme
-    val semanticColors = if (isDark) {
-        AtonSemanticColors(
-            isDark = true,
-            success = AtonSuccess,
-            successContainer = AtonSuccessContainer,
-            warning = AtonWarning,
-            warningContainer = AtonWarningContainer,
-            planAccent = AtonPlanPurple,
-            planContainer = AtonPlanPurpleContainer,
-            infoAccent = AtonAccentCyan,
-            infoContainer = Color(0xFF0E2F44),
-            bannerTealContainer = AtonTealBannerDark,
-            bannerTealContent = AtonTealBannerDarkContent,
-            codeSurface = Color(0xFF0D1117),
-            subtleBorder = AtonDarkBorder,
-            mutedText = AtonDarkTextMuted
-        )
-    } else {
-        AtonSemanticColors(
-            isDark = false,
-            success = Color(0xFF15803D),
-            successContainer = Color(0xFFDCFCE7),
-            warning = Color(0xFFB45309),
-            warningContainer = Color(0xFFFEF3C7),
-            planAccent = Color(0xFF7E22CE),
-            planContainer = Color(0xFFF3E8FF),
-            infoAccent = Color(0xFF0369A1),
-            infoContainer = Color(0xFFE0F2FE),
-            bannerTealContainer = AtonTealBannerLight,
-            bannerTealContent = AtonTealBannerLightContent,
-            codeSurface = Color(0xFFF1F5F9),
-            subtleBorder = AtonLightBorder,
-            mutedText = AtonLightTextSecondary
-        )
-    }
+    val colorScheme = remember(resolved) { materialColorScheme(resolved) }
+    val semanticColors = remember(resolved) { semanticFrom(resolved) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -192,15 +188,16 @@ fun AtonCodeTheme(
                 @Suppress("DEPRECATION")
                 window.navigationBarColor = Color.Transparent.toArgb()
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !isDark
-                controller.isAppearanceLightNavigationBars = !isDark
+                controller.isAppearanceLightStatusBars = !resolved.isDark
+                controller.isAppearanceLightNavigationBars = !resolved.isDark
             }
         }
     }
 
     CompositionLocalProvider(
+        LocalAtonTokens provides resolved,
         LocalAtonColors provides semanticColors,
-        LocalIdeColors provides IdeColors.forDarkMode(isDark)
+        LocalIdeColors provides IdeColors.fromTokens(resolved)
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

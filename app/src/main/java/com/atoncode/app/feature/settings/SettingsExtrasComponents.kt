@@ -1604,7 +1604,8 @@ fun AppearanceSectionCard(
     currentTheme: ThemeMode,
     currentLanguage: String = "system",
     onSelectTheme: (ThemeMode) -> Unit,
-    onSelectLanguage: (String) -> Unit = {}
+    onSelectLanguage: (String) -> Unit = {},
+    onOpenThemeGallery: (() -> Unit)? = null
 ) {
     val atonColors = LocalAtonColors.current
     val languageOptions = remember { listOf("system" to "System", "en" to "English", "bn" to "বাংলা") }
@@ -1643,6 +1644,19 @@ fun AppearanceSectionCard(
                 onSelect = onSelectTheme,
                 testTagPrefix = "theme_segment"
             )
+            if (onOpenThemeGallery != null) {
+                TextButton(
+                    onClick = onOpenThemeGallery,
+                    modifier = Modifier.testTag("open_theme_gallery")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text("Theme gallery", modifier = Modifier.padding(start = 8.dp))
+                }
+            }
             HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
             Text(
                 text = "App language",

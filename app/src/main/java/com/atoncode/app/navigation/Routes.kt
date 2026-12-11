@@ -62,3 +62,7 @@ data object SettingsWorkspaceRoute
 @Serializable
 data object SettingsAppRoute
 
+/** Theme gallery, opened from Settings → App → Appearance. */
+@Serializable
+data object ThemeGalleryRoute
+

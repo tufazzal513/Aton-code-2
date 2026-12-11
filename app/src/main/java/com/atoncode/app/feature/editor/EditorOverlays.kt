@@ -571,9 +571,9 @@ fun IdeAutocompletePopup(
                     val badgeColor = when (item.kind) {
                         CompletionKind.KEYWORD -> ide.accentTextLight
                         CompletionKind.FUNCTION -> ide.folderIcon
-                        CompletionKind.SYMBOL -> Color(0xFFC77DBB)
-                        CompletionKind.TAG -> Color(0xFFD5B778)
-                        CompletionKind.ATTRIBUTE -> Color(0xFFB3AE60)
+                        CompletionKind.SYMBOL -> ide.symbolBadge
+                        CompletionKind.TAG -> ide.tagBadge
+                        CompletionKind.ATTRIBUTE -> ide.attributeBadge
                         CompletionKind.SNIPPET -> ide.ok
                     }
                     val highlightedLabel = remember(item.label, typedPrefix, ide.accentTextLight, ide.text) {

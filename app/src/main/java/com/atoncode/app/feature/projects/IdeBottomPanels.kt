@@ -102,6 +102,7 @@ import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
 import com.atoncode.app.core.shell.KeyModifier
 import com.atoncode.app.core.shell.TerminalExtraKeys
 import com.atoncode.app.core.terminal.TerminalAnsiParser
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.terminal.TerminalApprovalDecision
 import com.atoncode.app.core.terminal.TerminalApprovalRequest
 import com.atoncode.app.core.terminal.TerminalOutputType
@@ -144,6 +145,7 @@ fun RunToolWindowContent(
     onOpenInTerminal: () -> Unit = {}
 ) {
     val ide = IdeColors.current()
+    val tokens = LocalAtonTokens.current
     val listState = rememberLazyListState()
     var autoScrollToEnd by remember { mutableStateOf(true) }
     var softWrapLines by remember { mutableStateOf(true) }
@@ -420,7 +422,7 @@ fun RunToolWindowContent(
                         else -> ide.text
                     }
                     val rendered = remember(line.text, lineColor, ide.accentTextLight) {
-                        annotateRunLineUrls(TerminalAnsiParser.parse(line.text, lineColor), ide.accentTextLight)
+                        annotateRunLineUrls(TerminalAnsiParser.parse(line.text, lineColor, tokens.terminal), ide.accentTextLight)
                     }
                     Text(
                         text = rendered,
@@ -512,6 +514,7 @@ fun TerminalToolWindowContent(
     onSendSpecialKeys: (String) -> Unit = {}
 ) {
     val ide = IdeColors.current()
+    val tokens = LocalAtonTokens.current
     val lines = snapshot?.outputLines.orEmpty()
     val listState = rememberLazyListState()
     val cwdLabel = snapshot?.currentWorkingDirectory?.ifBlank { projectPath } ?: projectPath

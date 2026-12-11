@@ -120,11 +120,9 @@ import com.atoncode.app.core.files.TreeNodeRow
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.components.LoadingIndicator
-import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
 import com.atoncode.app.domain.model.ProjectTreeViewMode
@@ -200,17 +198,18 @@ fun tileTintForExtension(extension: String): AtonTileTint {
 
 @Composable
 fun treeIconColorForNode(node: FileNode, isIgnored: Boolean): Color {
-    val isDark = LocalAtonColors.current.isDark || isSystemInDarkTheme()
+    val ide = IdeColors.current()
+    val isDark = ide.isDark || isSystemInDarkTheme()
     if (node.isDirectory) {
-        return if (isIgnored) {
-            if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
-        } else {
-            if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-        }
+        // Directory/ignored chrome follows the active theme.
+        return if (isIgnored) ide.ignored else ide.folderIcon
     }
     if (isIgnored) {
-        return if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+        return ide.ignored
     }
+    // Per-language tints below are brand colours (HTML is orange, Kotlin purple,
+    // …) and intentionally do NOT follow the theme — same allow-list as
+    // `FileTypeIcon`. They only pick a dark/light variant.
     return when (node.extension.lowercase()) {
         "html", "htm" -> if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
         "css", "scss", "sass", "less" -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)

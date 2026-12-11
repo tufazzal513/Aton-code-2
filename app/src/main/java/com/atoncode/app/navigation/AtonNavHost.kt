@@ -68,6 +68,7 @@ import com.atoncode.app.feature.settings.SettingsScreen
 import com.atoncode.app.feature.settings.SettingsTerminalScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
 import com.atoncode.app.feature.settings.SettingsWorkspaceScreen
+import com.atoncode.app.feature.settings.ThemeGalleryScreen
 import com.atoncode.app.feature.github.GitHubControlCenterScreen
 import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
@@ -436,6 +437,23 @@ fun AtonNavHost(
                             )
                         )
                         SettingsAppScreen(
+                            viewModel = vm,
+                            onOpenThemeGallery = { navController.navigate(ThemeGalleryRoute) },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<ThemeGalleryRoute> {
+                        val vm: SettingsViewModel = viewModel(
+                            factory = SettingsViewModel.Factory(
+                                container.repository,
+                                container.preferencesRepository,
+                                container.linuxEnvironment,
+                                container.prefixManager,
+                                container.nativeLibDirPath
+                            )
+                        )
+                        ThemeGalleryScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() }
                         )

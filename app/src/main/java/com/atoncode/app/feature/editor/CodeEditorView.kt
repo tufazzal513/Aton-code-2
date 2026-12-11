@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -116,6 +115,7 @@ import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.FileReadResult
 import com.atoncode.app.feature.projects.EditorStatusBar
 import com.atoncode.app.feature.projects.GoToLineDialog
@@ -336,12 +336,21 @@ fun CodeEditorPane(
     modifier: Modifier = Modifier
 ) {
     val ideColors = IdeColors.current()
+    val themeTokens = LocalAtonTokens.current
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val language = remember(extension) { CodeLanguage.fromExtension(extension) }
-    val palette = remember(editorColorScheme, ideColors.isDark) {
-        SyntaxThemePalette.forScheme(editorColorScheme, ideColors.isDark)
+    // Keyed on the token tree itself, not just its dark/light flag: switching
+    // between two dark themes must still rebuild the syntax palette.
+    val palette = remember(editorColorScheme, themeTokens) {
+        if (editorColorScheme == com.atoncode.app.domain.model.EditorColorScheme.AUTO) {
+            // AUTO follows the active app theme (for both dark and light themes).
+            SyntaxThemePalette.fromTokens(themeTokens.syntax)
+        } else {
+            // An explicit scheme (Darcula / IntelliJ Light) stays an override.
+            SyntaxThemePalette.forScheme(editorColorScheme, themeTokens.isDark)
+        }
     }
     val extLower = remember(extension) { extension.trim().lowercase().removePrefix(".") }
     val isMarkdown = extLower == "md" || extLower == "markdown"

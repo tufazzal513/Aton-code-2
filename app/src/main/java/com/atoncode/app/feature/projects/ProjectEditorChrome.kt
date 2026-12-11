@@ -623,11 +623,7 @@ fun EditorStatusBar(
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (!isReadOnly) {
-                    val statusTint = if (isModified) {
-                        if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFFFBBF24) else androidx.compose.ui.graphics.Color(0xFFD97706)
-                    } else {
-                        if (atonColors.isDark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF16A34A)
-                    }
+                    val statusTint = if (isModified) atonColors.warning else atonColors.success
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),

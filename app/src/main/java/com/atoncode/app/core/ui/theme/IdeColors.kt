@@ -3,7 +3,6 @@ package com.atoncode.app.core.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +34,11 @@ data class IdePalette(
     val atonBannerBg: Color,
     val atonBannerFg: Color,
     val folderIcon: Color,
-    val runChipBg: Color
+    val runChipBg: Color,
+    /** Badge colours for the symbol/completion popups, derived from the theme. */
+    val symbolBadge: Color,
+    val tagBadge: Color,
+    val attributeBadge: Color
 )
 
 object IdeColors {
@@ -63,7 +66,10 @@ object IdeColors {
         atonBannerBg = Color(0xFF332914),
         atonBannerFg = Color(0xFFF2C55C),
         folderIcon = Color(0xFF56A8F5),
-        runChipBg = Color(0xFF34373B)
+        runChipBg = Color(0xFF34373B),
+        symbolBadge = Color(0xFFC77DBB),
+        tagBadge = Color(0xFFD5B778),
+        attributeBadge = Color(0xFFB3AE60)
     )
 
     val Light = IdePalette(
@@ -90,7 +96,10 @@ object IdeColors {
         atonBannerBg = Color(0xFFFEF3C7),
         atonBannerFg = Color(0xFF92400E),
         folderIcon = Color(0xFF3574F0),
-        runChipBg = Color(0xFFEBECF0)
+        runChipBg = Color(0xFFEBECF0),
+        symbolBadge = Color(0xFF8E3BA6),
+        tagBadge = Color(0xFF8A5A00),
+        attributeBadge = Color(0xFF6B6F76)
     )
 
     val Darcula = IdePalette(
@@ -117,10 +126,51 @@ object IdeColors {
         atonBannerBg = Color(0xFF3A301A),
         atonBannerFg = Color(0xFFFFC66D),
         folderIcon = Color(0xFF6897BB),
-        runChipBg = Color(0xFF46494B)
+        runChipBg = Color(0xFF46494B),
+        symbolBadge = Color(0xFFC77DBB),
+        tagBadge = Color(0xFFD5B778),
+        attributeBadge = Color(0xFFB3AE60)
     )
 
     fun forDarkMode(isDark: Boolean): IdePalette = if (isDark) Dark else Light
+
+    /**
+     * Projects a token tree into the legacy [IdePalette] shape so every IDE
+     * surface follows the active theme instead of a hard-coded scheme.
+     */
+    fun fromTokens(tokens: AtonTokens): IdePalette = IdePalette(
+        isDark = tokens.isDark,
+        editorBg = tokens.editor.background,
+        panelBg = tokens.editor.panel,
+        border = tokens.line.border,
+        text = tokens.editor.text,
+        muted = tokens.editor.muted,
+        accent = tokens.accent.primary,
+        accentTextLight = Contrast.ensureContrast(
+            ThemeDerive.mix(tokens.accent.primary, tokens.text.primary, 0.35f),
+            tokens.editor.panel,
+            Contrast.AA_LARGE
+        ),
+        selection = tokens.editor.selection,
+        currentLine = tokens.editor.currentLine,
+        matchedBracketBg = tokens.editor.matchedBracket,
+        error = tokens.status.danger,
+        warning = tokens.status.warning,
+        ok = tokens.status.success,
+        gitModified = tokens.editor.gitModified,
+        gitAdded = tokens.editor.gitAdded,
+        gitUnversioned = tokens.editor.gitUnversioned,
+        ignored = tokens.text.muted,
+        popupBg = tokens.editor.popup,
+        keycapBg = tokens.editor.keycap,
+        atonBannerBg = tokens.status.warningContainer,
+        atonBannerFg = tokens.status.onWarningContainer,
+        folderIcon = tokens.accent.secondary,
+        runChipBg = tokens.surface.surfaceVariant,
+        symbolBadge = tokens.syntax.property,
+        tagBadge = tokens.syntax.tag,
+        attributeBadge = tokens.syntax.attribute
+    )
 
     fun forScheme(
         scheme: com.atoncode.app.domain.model.EditorColorScheme,
