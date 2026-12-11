@@ -228,7 +228,7 @@ private fun DrawerSectionLabel(text: String) {
 private fun DrawerNavItem(
     icon: ImageVector,
     label: String,
-    selected: Boolean,
+    selected: Boolean = false,
     testTag: String,
     subtitle: String? = null,
     onClick: () -> Unit

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Step 3 (mini Android Studio): the built-in Browser console needs to reach a
+  local dev server that the terminal starts (e.g. `python -m http.server 8000`
+  or `flutter run -d web-server`), and those servers speak plain HTTP on the
+  loopback interface. Cleartext is therefore allowed ONLY for localhost /
+  127.0.0.1; every other host keeps the platform default (cleartext blocked,
+  HTTPS enforced).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
