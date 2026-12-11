@@ -67,6 +67,8 @@ enum class AiResponseLanguage(val code: String, val label: String) {
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val activeThemeId: String = "",
+    val customThemesJson: String = "",
     val defaultAgentMode: AgentMode = AgentMode.BUILD,
     val reasoningEffort: ReasoningEffort = ReasoningEffort.MEDIUM,
     val autoKeyFallback: Boolean = true,
@@ -143,6 +145,8 @@ class UserPreferencesRepository internal constructor(
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACTIVE_THEME_ID = stringPreferencesKey("active_theme_id")
+        val CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
         val DEFAULT_AGENT_MODE = stringPreferencesKey("default_agent_mode")
         val REASONING_EFFORT = stringPreferencesKey("reasoning_effort")
         val AUTO_KEY_FALLBACK = booleanPreferencesKey("auto_key_fallback")
@@ -208,6 +212,8 @@ class UserPreferencesRepository internal constructor(
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
         UserPreferences(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+            activeThemeId = prefs[Keys.ACTIVE_THEME_ID] ?: "",
+            customThemesJson = prefs[Keys.CUSTOM_THEMES_JSON] ?: "",
             defaultAgentMode = prefs[Keys.DEFAULT_AGENT_MODE]?.let { runCatching { AgentMode.valueOf(it) }.getOrNull() } ?: AgentMode.BUILD,
             reasoningEffort = prefs[Keys.REASONING_EFFORT]?.let { runCatching { ReasoningEffort.valueOf(it) }.getOrNull() } ?: ReasoningEffort.AUTO,
             autoKeyFallback = prefs[Keys.AUTO_KEY_FALLBACK] ?: true,
@@ -283,6 +289,22 @@ class UserPreferencesRepository internal constructor(
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    /**
+     * Shared with [com.atoncode.app.core.ui.theme.ThemeManager] so the gallery
+     * and the preferences screen write to the same three keys.
+     */
+    val themeManager: com.atoncode.app.core.ui.theme.ThemeManager by lazy {
+        com.atoncode.app.core.ui.theme.ThemeManager(dataStore)
+    }
+
+    suspend fun setActiveThemeId(id: String) {
+        dataStore.edit { it[Keys.ACTIVE_THEME_ID] = id }
+    }
+
+    suspend fun setCustomThemesJson(jsonText: String) {
+        dataStore.edit { it[Keys.CUSTOM_THEMES_JSON] = jsonText }
     }
 
     suspend fun setDefaultAgentMode(mode: AgentMode) {

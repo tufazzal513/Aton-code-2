@@ -193,7 +193,11 @@ fun TerminalOutputView(
                                 TerminalOutputType.STDOUT -> MaterialTheme.colorScheme.onSurface
                             }
                             val annotated = androidx.compose.runtime.remember(line.text, textColor) {
-                                com.atoncode.app.core.terminal.TerminalAnsiParser.parse(line.text, textColor)
+                                com.atoncode.app.core.terminal.TerminalAnsiParser.parse(
+                                    line.text,
+                                    textColor,
+                                    com.atoncode.app.core.ui.theme.LocalAtonTokens.current.terminal
+                                )
                             }
                             Text(
                                 text = annotated,

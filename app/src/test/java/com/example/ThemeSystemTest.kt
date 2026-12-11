@@ -1,0 +1,145 @@
+package com.example
+
+import com.atoncode.app.core.ui.theme.AtonThemeSeed
+import com.atoncode.app.core.ui.theme.BuiltInThemes
+import com.atoncode.app.core.ui.theme.Contrast
+import com.atoncode.app.core.ui.theme.ThemeDerive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Guards the theme pipeline: the WCAG helpers, the two built-in themes and the
+ * seed → token derivation. Runs on the JVM (no Android), so the Android Studio
+ * "test" task can execute it without a device.
+ *
+ * If a future theme edit drops a body-text pair below AA this test fails before
+ * it can reach the UI.
+ */
+class ThemeSystemTest {
+
+    @Test
+    fun `contrast ratio of black and white is 21`() {
+        val ratio = Contrast.ratio(
+            androidx.compose.ui.graphics.Color.Black,
+            androidx.compose.ui.graphics.Color.White
+        )
+        assertEquals(21.0, ratio, 0.05)
+    }
+
+    @Test
+    fun `identical colours have ratio 1`() {
+        val c = androidx.compose.ui.graphics.Color(0xFF3B82F6)
+        assertEquals(1.0, Contrast.ratio(c, c), 0.001)
+    }
+
+    @Test
+    fun `built-in dark theme keeps body text and accents readable`() {
+        val tokens = ThemeDerive.tokens(BuiltInThemes.Dark)
+        val bg = tokens.surface.background
+        val card = tokens.surface.card
+
+        assertTrue("text.primary on background", Contrast.passes(tokens.text.primary, bg))
+        assertTrue("text.secondary on background", Contrast.passes(tokens.text.secondary, bg))
+        assertTrue("text.muted on background", Contrast.passes(tokens.text.muted, bg))
+        assertTrue("text.primary on card", Contrast.passes(tokens.text.primary, card))
+
+        // Accent colours used as small text/icons only need the large-text floor.
+        assertTrue("accent.primary", Contrast.passes(tokens.accent.primary, bg, Contrast.AA_LARGE))
+        assertTrue("accent.secondary", Contrast.passes(tokens.accent.secondary, bg, Contrast.AA_LARGE))
+        assertTrue("accent.tertiary", Contrast.passes(tokens.accent.tertiary, bg, Contrast.AA_LARGE))
+
+        // A filled primary button must keep its label readable.
+        assertTrue(
+            "onPrimary on primary",
+            Contrast.passes(tokens.accent.onPrimary, tokens.accent.primary, Contrast.AA_TEXT)
+        )
+    }
+
+    @Test
+    fun `built-in light theme keeps body text and accents readable`() {
+        val tokens = ThemeDerive.tokens(BuiltInThemes.Light)
+        val bg = tokens.surface.background
+        val card = tokens.surface.card
+
+        assertTrue("text.primary on background", Contrast.passes(tokens.text.primary, bg))
+        assertTrue("text.secondary on background", Contrast.passes(tokens.text.secondary, bg))
+        assertTrue("text.muted on background", Contrast.passes(tokens.text.muted, bg))
+        assertTrue("text.primary on card", Contrast.passes(tokens.text.primary, card))
+
+        assertTrue("accent.primary", Contrast.passes(tokens.accent.primary, bg, Contrast.AA_LARGE))
+        assertTrue("accent.secondary", Contrast.passes(tokens.accent.secondary, bg, Contrast.AA_LARGE))
+        assertTrue(
+            "onPrimary on primary",
+            Contrast.passes(tokens.accent.onPrimary, tokens.accent.primary, Contrast.AA_TEXT)
+        )
+    }
+
+    @Test
+    fun `every syntax colour is readable on the code background`() {
+        for (seed in listOf(BuiltInThemes.Dark, BuiltInThemes.Light)) {
+            val tokens = ThemeDerive.tokens(seed)
+            val codeBg = tokens.code.background
+            val s = tokens.syntax
+            val named = listOf(
+                "keyword" to s.keyword,
+                "type" to s.type,
+                "string" to s.string,
+                "number" to s.number,
+                "comment" to s.comment,
+                "function" to s.function,
+                "property" to s.property,
+                "annotation" to s.annotation,
+                "tag" to s.tag,
+                "attribute" to s.attribute,
+                "defaultText" to s.defaultText
+            )
+            for ((name, color) in named) {
+                assertTrue(
+                    "${seed.name}: syntax $name on code bg",
+                    Contrast.passes(color, codeBg, Contrast.AA_TEXT)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `status colours stay readable on the background`() {
+        for (seed in listOf(BuiltInThemes.Dark, BuiltInThemes.Light)) {
+            val tokens = ThemeDerive.tokens(seed)
+            val bg = tokens.surface.background
+            val status = tokens.status
+            assertTrue("${seed.name} success", Contrast.passes(status.success, bg))
+            assertTrue("${seed.name} warning", Contrast.passes(status.warning, bg))
+            assertTrue("${seed.name} danger", Contrast.passes(status.danger, bg))
+            assertTrue("${seed.name} info", Contrast.passes(status.info, bg))
+        }
+    }
+
+    @Test
+    fun `a low-contrast custom seed is auto-corrected`() {
+        // Deliberately terrible: near-black text on a near-black background.
+        val seed = BuiltInThemes.Dark.copy(
+            name = "Broken",
+            text = "#141414",
+            textSecondary = "#1A1A1A"
+        )
+        val tokens = ThemeDerive.tokens(seed)
+        assertTrue(
+            "corrected text.primary",
+            Contrast.passes(tokens.text.primary, tokens.surface.background)
+        )
+    }
+
+    @Test
+    fun `seed hex round-trips`() {
+        val seed = BuiltInThemes.Dark
+        assertEquals("#6B76F5", AtonThemeSeed.toHex(seed.primaryColor))
+    }
+
+    @Test
+    fun `terminal palette has sixteen ansi slots`() {
+        val tokens = ThemeDerive.tokens(BuiltInThemes.Dark)
+        assertEquals(16, tokens.terminal.ansi.size)
+    }
+}

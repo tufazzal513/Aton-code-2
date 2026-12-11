@@ -25,6 +25,9 @@ import com.atoncode.app.core.mcp.McpTransportType
 import com.atoncode.app.core.shell.NativePtyProbe
 import com.atoncode.app.core.shell.PrefixManager
 import com.atoncode.app.core.shell.PtyEnvironment
+import com.atoncode.app.core.ui.theme.AtonThemeSeed
+import com.atoncode.app.core.ui.theme.BuiltInThemes
+import com.atoncode.app.core.ui.theme.ThemeManager
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferences
@@ -273,6 +276,38 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+    }
+
+    // ---- Theme gallery -----------------------------------------------------
+
+    /** The gallery's list of themes plus the active id. */
+    val themeManager: ThemeManager get() = preferencesRepository.themeManager
+
+    val themeState: StateFlow<ThemeManager.State> = preferencesRepository.themeManager
+        .stateFlow()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ThemeManager.State(BuiltInThemes.all, BuiltInThemes.ATON_DARK_ID)
+        )
+
+    fun selectTheme(id: String) {
+        viewModelScope.launch { preferencesRepository.themeManager.setActiveTheme(id) }
+    }
+
+    fun saveCustomTheme(seed: AtonThemeSeed) {
+        viewModelScope.launch { preferencesRepository.themeManager.upsertCustomTheme(seed) }
+    }
+
+    fun applyCustomTheme(seed: AtonThemeSeed) {
+        viewModelScope.launch {
+            val id = preferencesRepository.themeManager.upsertCustomTheme(seed)
+            preferencesRepository.themeManager.setActiveTheme(id)
+        }
+    }
+
+    fun deleteCustomTheme(id: String) {
+        viewModelScope.launch { preferencesRepository.themeManager.deleteCustomTheme(id) }
     }
 
     fun setAppLanguage(languageCode: String) {

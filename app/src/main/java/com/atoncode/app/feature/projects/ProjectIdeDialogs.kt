@@ -1510,7 +1510,7 @@ fun CodeStructureBottomSheet(
                         val kindBadgeColor = when (sym.kind.lowercase()) {
                             "class", "interface", "object", "type", "tag" -> ide.warning
                             "fun", "fn", "function", "def", "method", "call" -> ide.accentTextLight
-                            "val", "var", "const", "let", "key", "prop", "field" -> Color(0xFFC77DBB)
+                            "val", "var", "const", "let", "key", "prop", "field" -> ide.symbolBadge
                             else -> ide.ok
                         }
                         val badgeChar = sym.kind.trim().firstOrNull()?.uppercase() ?: "S"
