@@ -66,3 +66,23 @@ data object SettingsAppRoute
 @Serializable
 data object ThemeGalleryRoute
 
+/** S3: the shell drawer's Chat tab. Renders the most recent chat inline
+ *  (AntiGem-style chat-centric home) and falls back to a "new chat" empty state.
+ *  The session list itself stays on [SessionsRoute], reachable from the drawer. */
+@Serializable
+data object ChatHomeRoute
+
+/** S3: standalone terminal page. `feature/terminal/TerminalScreen.kt` already
+ *  existed but was never routed; this wires it into the shell drawer. */
+@Serializable
+data object TerminalRoute
+
+/** S3 (functional-lite): in-app browser / HTML preview page. `url` carries an
+ *  optional initial target (http(s):// or a local file path). */
+@Serializable
+data class BrowserRoute(val url: String? = null)
+
+/** S3 (functional-lite): run page. Deep work lands in Step 7. */
+@Serializable
+data object RunRoute
+
