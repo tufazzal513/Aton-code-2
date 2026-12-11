@@ -43,6 +43,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.atoncode.app.AppContainer
+import com.atoncode.app.feature.browser.BrowserScreen
+import com.atoncode.app.feature.browser.BrowserViewModel
+import com.atoncode.app.feature.chat.ChatHomeScreen
 import com.atoncode.app.feature.chat.SessionDetailScreen
 import com.atoncode.app.feature.chat.SessionDetailViewModel
 import com.atoncode.app.feature.projects.ImportProjectScreen
@@ -61,6 +64,8 @@ import com.atoncode.app.feature.providers.ProviderDetailScreen
 import com.atoncode.app.feature.providers.ProviderDetailViewModel
 import com.atoncode.app.feature.providers.ProvidersListScreen
 import com.atoncode.app.feature.providers.ProvidersViewModel
+import com.atoncode.app.feature.run.RunScreen
+import com.atoncode.app.feature.run.RunViewModel
 import com.atoncode.app.feature.sessions.SessionsScreen
 import com.atoncode.app.feature.sessions.SessionsViewModel
 import com.atoncode.app.feature.settings.SettingsAppScreen
@@ -74,6 +79,8 @@ import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
 import com.atoncode.app.feature.storage.StorageScreen
 import com.atoncode.app.feature.storage.StorageViewModel
+import com.atoncode.app.feature.terminal.TerminalScreen
+import com.atoncode.app.feature.terminal.TerminalViewModel
 
 private data class TopLevelTab(
     val route: Any,
@@ -454,6 +461,65 @@ fun AtonNavHost(
                             )
                         )
                         ThemeGalleryScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<ChatHomeRoute> {
+                        ChatHomeScreen(
+                            container = container,
+                            onOpenDrawer = { },
+                            onOpenSettings = { navigateTopLevel(SettingsRoute) },
+                            onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
+                            onOpenProjectFiles = { projectId ->
+                                navController.navigate(ProjectBrowserRoute(projectId))
+                            },
+                            onOpenProjectFileInEditor = { projectId, relPath, lineNumber ->
+                                navController.navigate(
+                                    ProjectBrowserRoute(
+                                        projectId = projectId,
+                                        initialFilePath = relPath,
+                                        initialLine = lineNumber
+                                    )
+                                )
+                            }
+                        )
+                    }
+
+                    composable<TerminalRoute> {
+                        val vm: TerminalViewModel = viewModel(
+                            factory = TerminalViewModel.Factory(
+                                initialProjectId = null,
+                                initialSessionId = null,
+                                initialWorkingDirectory = null,
+                                repository = container.repository,
+                                preferencesRepository = container.preferencesRepository
+                            )
+                        )
+                        TerminalScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            showBackButton = true
+                        )
+                    }
+
+                    composable<BrowserRoute> { entry ->
+                        val route = entry.toRoute<BrowserRoute>()
+                        val vm: BrowserViewModel = viewModel(
+                            factory = BrowserViewModel.Factory(route.url)
+                        )
+                        BrowserScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<RunRoute> {
+                        val vm: RunViewModel = viewModel(
+                            factory = RunViewModel.Factory(container.repository, null)
+                        )
+                        RunScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() }
                         )

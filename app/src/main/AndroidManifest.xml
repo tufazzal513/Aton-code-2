@@ -65,6 +65,18 @@
             android:foregroundServiceType="dataSync" />
 
         <!--
+          S3: the standalone Terminal route starts this service (it was declared
+          nowhere before, so starting it would have thrown
+          "Unable to start service ... not found"). It calls
+          ServiceCompat.startForeground(..., TYPE_DATA_SYNC), so the type must be
+          declared to match. Same permission set as AgentBackgroundService.
+        -->
+        <service
+            android:name="com.atoncode.app.core.terminal.TerminalForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!--
           Termux:API-style bridge. The guest shell calls this receiver with
           `am broadcast -a ${applicationId}.api`; it must be exported so the
           `am` command (invoked from the guest) can deliver the broadcast.
