@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -120,6 +121,7 @@ fun SettingsScreen(
     onOpenTerminal: () -> Unit = {},
     onOpenApp: () -> Unit = {},
     onBack: () -> Unit = {},
+    onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -421,12 +423,20 @@ fun SettingsScreen(
                 ),
                 navigationIcon = {
                     IconButton(
-                        onClick = onBack,
+                        onClick = onOpenDrawer ?: onBack,
                         modifier = Modifier.testTag("settings_back_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
+                            imageVector = if (onOpenDrawer != null) {
+                                Icons.Rounded.Menu
+                            } else {
+                                Icons.AutoMirrored.Rounded.ArrowBack
+                            },
+                            contentDescription = if (onOpenDrawer != null) {
+                                "Open navigation drawer"
+                            } else {
+                                "Back"
+                            }
                         )
                     }
                 },

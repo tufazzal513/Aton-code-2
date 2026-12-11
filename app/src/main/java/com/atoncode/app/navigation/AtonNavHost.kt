@@ -363,7 +363,8 @@ fun AtonNavHost(
                                 },
                                 onOpenSettings = {
                                     navigateTopLevel(SettingsRoute)
-                                }
+                                },
+                                onOpenDrawer = { scope.launch { drawerState.open() } }
                             )
                         }
 
@@ -396,7 +397,8 @@ fun AtonNavHost(
                             },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
-                            }
+                            },
+                            onOpenDrawer = { scope.launch { drawerState.open() } }
                         )
                     }
 
@@ -470,7 +472,8 @@ fun AtonNavHost(
                                 if (!navController.popBackStack()) {
                                     navigateTopLevel(SessionsRoute)
                                 }
-                            }
+                            },
+                            onOpenDrawer = { scope.launch { drawerState.open() } }
                         )
                     }
 
