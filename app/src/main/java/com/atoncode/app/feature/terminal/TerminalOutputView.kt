@@ -47,6 +47,7 @@ import com.atoncode.app.core.terminal.TerminalOutputLine
 import com.atoncode.app.core.terminal.TerminalOutputType
 import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 private val StarterCommands = listOf("pwd", "ls -la", "id", "uname -a")
 
@@ -63,6 +64,7 @@ fun TerminalOutputView(
     listState: LazyListState = rememberLazyListState()
 ) {
     val atonColors = LocalAtonColors.current
+    val terminalColors = LocalAtonTokens.current.terminal
 
     LaunchedEffect(lines.size, autoScroll) {
         if (autoScroll && lines.isNotEmpty()) {
@@ -192,11 +194,11 @@ fun TerminalOutputView(
                                 TerminalOutputType.STATUS -> MaterialTheme.colorScheme.secondary
                                 TerminalOutputType.STDOUT -> MaterialTheme.colorScheme.onSurface
                             }
-                            val annotated = androidx.compose.runtime.remember(line.text, textColor) {
+                            val annotated = androidx.compose.runtime.remember(line.text, textColor, terminalColors) {
                                 com.atoncode.app.core.terminal.TerminalAnsiParser.parse(
                                     line.text,
                                     textColor,
-                                    com.atoncode.app.core.ui.theme.LocalAtonTokens.current.terminal
+                                    terminalColors
                                 )
                             }
                             Text(

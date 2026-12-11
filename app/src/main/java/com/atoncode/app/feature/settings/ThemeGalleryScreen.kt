@@ -73,7 +73,8 @@ fun ThemeGalleryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.themeState.collectAsStateWithLifecycle()
-    var editorTarget by remember { mutableStateOf<ThemeEditorTarget?>() }
+    // null when the editor dialog is closed; holds the seed being edited/duplicated otherwise.
+    var editorTarget: ThemeEditorTarget? by remember { mutableStateOf(null) }
 
     val activeSeed = state.active
 
