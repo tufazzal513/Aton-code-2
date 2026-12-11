@@ -24,11 +24,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.atoncode.app.AppContainer
-import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
-import com.atoncode.app.data.preferences.UserPreferences
-import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.core.ui.components.EmptyState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -80,14 +78,13 @@ fun ChatHomeScreen(
             onOpenProjectFileInEditor = onOpenProjectFileInEditor,
             modifier = modifier
         )
-        return
+    } else {
+        ChatHomeEmptyState(
+            container = container,
+            onOpenDrawer = onOpenDrawer,
+            modifier = modifier
+        )
     }
-
-    ChatHomeEmptyState(
-        container = container,
-        onOpenDrawer = onOpenDrawer,
-        modifier = modifier
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,12 +94,6 @@ private fun ChatHomeEmptyState(
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val prefs by container.preferencesRepository.preferencesFlow.collectAsStateWithLifecycle(
-        initialValue = UserPreferences()
-    )
-    val providers by container.repository.providers.collectAsStateWithLifecycle(
-        initialValue = emptyList()
-    )
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
 
@@ -143,7 +134,10 @@ private fun ChatHomeEmptyState(
                 if (creating) return@EmptyState
                 creating = true
                 scope.launch {
-                    createQuickSession(container.repository, prefs, providers)
+                    // A brand-new session is created and it immediately becomes
+                    // the latest session, so ChatHome renders it inline on the
+                    // next recomposition; no explicit navigation is required.
+                    createDefaultSession(container)
                     creating = false
                 }
             },
@@ -157,12 +151,13 @@ private fun ChatHomeEmptyState(
  * Mirrors [com.atoncode.app.feature.sessions.SessionsViewModel.startQuickSession]
  * for the "no project, just chat" case: resolve the default provider/model from
  * preferences, fall back to the first enabled provider, then persist the session.
+ *
+ * Returns the new session id so callers (e.g. the drawer's "New chat") can
+ * navigate straight to it.
  */
-private suspend fun createQuickSession(
-    repository: AtonRepository,
-    prefs: UserPreferences,
-    providers: List<ProviderEntity>
-): String {
+internal suspend fun createDefaultSession(container: AppContainer): String {
+    val prefs = container.preferencesRepository.preferencesFlow.first()
+    val providers = container.repository.providers.first()
     val providerId = prefs.defaultProviderId.ifBlank {
         providers.firstOrNull { it.isEnabled }?.id ?: "anthropic"
     }
@@ -170,7 +165,7 @@ private suspend fun createQuickSession(
     val modelId = prefs.defaultModelId.ifBlank {
         provider?.customModelId?.ifBlank { provider.defaultModelId }.orEmpty()
     }
-    val session = repository.createSession(
+    val session = container.repository.createSession(
         title = "",
         project = null,
         providerId = providerId,

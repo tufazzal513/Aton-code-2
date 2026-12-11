@@ -11,11 +11,17 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -24,9 +30,11 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +56,7 @@ import com.atoncode.app.feature.browser.BrowserViewModel
 import com.atoncode.app.feature.chat.ChatHomeScreen
 import com.atoncode.app.feature.chat.SessionDetailScreen
 import com.atoncode.app.feature.chat.SessionDetailViewModel
+import com.atoncode.app.feature.chat.createDefaultSession
 import com.atoncode.app.feature.projects.ImportProjectScreen
 import com.atoncode.app.feature.projects.ImportProjectViewModel
 import com.atoncode.app.feature.projects.ProjectBrowserScreen
@@ -90,18 +99,44 @@ private data class TopLevelTab(
     val testTag: String
 )
 
+/** Phone bottom bar (and the first three rail slots): Chat · Projects · Settings. */
 private val TopLevelTabs = listOf(
-    TopLevelTab(SessionsRoute, "Sessions", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_sessions"),
+    TopLevelTab(ChatHomeRoute, "Chat", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_chat"),
     TopLevelTab(ProjectsRoute, "Projects", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_projects"),
     TopLevelTab(SettingsRoute, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 )
 
+/**
+ * S3: tools that live in the drawer on phones must still be reachable on a
+ * permanent rail (>=600dp has no drawer), so they are appended to the rail.
+ */
+private val RailExtraTabs = listOf(
+    TopLevelTab(SessionsRoute, "Chat history", Icons.Rounded.History, Icons.Rounded.History, "nav_sessions"),
+    TopLevelTab(TerminalRoute, "Terminal", Icons.Rounded.Terminal, Icons.Rounded.Terminal, "nav_terminal"),
+    TopLevelTab(BrowserRoute(), "Browser", Icons.Rounded.Public, Icons.Rounded.Public, "nav_browser"),
+    TopLevelTab(RunRoute, "Run", Icons.Rounded.PlayArrow, Icons.Rounded.PlayArrow, "nav_run")
+)
+
 private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
-    if (destination == null) return route == SessionsRoute
+    if (destination == null) return route == ChatHomeRoute
     return when (route) {
+        ChatHomeRoute -> destination.hasRoute<ChatHomeRoute>() ||
+            destination.hasRoute<SessionDetailRoute>()
         SessionsRoute -> destination.hasRoute<SessionsRoute>()
-        ProjectsRoute -> destination.hasRoute<ProjectsRoute>()
-        SettingsRoute -> destination.hasRoute<SettingsRoute>()
+        ProjectsRoute -> destination.hasRoute<ProjectsRoute>() ||
+            destination.hasRoute<ProjectBrowserRoute>() ||
+            destination.hasRoute<ProjectInfoRoute>() ||
+            destination.hasRoute<ImportProjectRoute>()
+        SettingsRoute -> destination.hasRoute<SettingsRoute>() ||
+            destination.hasRoute<StorageRoute>() ||
+            destination.hasRoute<SettingsTerminalRoute>() ||
+            destination.hasRoute<SettingsWorkspaceRoute>() ||
+            destination.hasRoute<SettingsAppRoute>() ||
+            destination.hasRoute<ThemeGalleryRoute>() ||
+            destination.hasRoute<ProvidersRoute>()
+        TerminalRoute -> destination.hasRoute<TerminalRoute>()
+        BrowserRoute -> destination.hasRoute<BrowserRoute>()
+        RunRoute -> destination.hasRoute<RunRoute>()
         else -> false
     }
 }
@@ -116,6 +151,11 @@ fun AtonNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
 
+    val sessionEntities by container.repository.sessions
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+
     val agentStates by container.repository.agentRunManager.agentStates.collectAsStateWithLifecycle()
     val activeBackgroundTasks by container.repository.activeBackgroundTasks
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -128,9 +168,21 @@ fun AtonNavHost(
     }
 
     val isTopLevel = currentDest == null ||
+        currentDest.hasRoute<ChatHomeRoute>() ||
         currentDest.hasRoute<SessionsRoute>() ||
         currentDest.hasRoute<ProjectsRoute>() ||
-        currentDest.hasRoute<SettingsRoute>()
+        currentDest.hasRoute<SettingsRoute>() ||
+        currentDest.hasRoute<TerminalRoute>() ||
+        currentDest.hasRoute<BrowserRoute>() ||
+        currentDest.hasRoute<RunRoute>()
+
+    /** Open a chat session: replaces the current chat so ChatHome never churns. */
+    fun openSession(sessionId: String) {
+        navController.navigate(SessionDetailRoute(sessionId)) {
+            popUpTo(ChatHomeRoute) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
 
     fun navigateTopLevel(route: Any) {
         navController.navigate(route) {
@@ -145,135 +197,174 @@ fun AtonNavHost(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (isTopLevel && !useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        TopLevelTabs.forEach { tab ->
-                            val selected = isTabSelected(currentDest, tab.route)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(tab.route) },
-                                icon = {
-                                    val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
-                                    if (tab.route == SessionsRoute && runningAgentCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
-                                                    Text(
-                                                        text = runningAgentCount.toString(),
-                                                        style = MaterialTheme.typography.labelSmall
-                                                    )
-                                                }
-                                            }
-                                        ) {
-                                            Icon(iconVector, contentDescription = tab.label)
-                                        }
-                                    } else {
-                                        Icon(iconVector, contentDescription = tab.label)
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (isTopLevel && useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        TopLevelTabs.forEach { tab ->
-                            val selected = isTabSelected(currentDest, tab.route)
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(tab.route) },
-                                icon = {
-                                    val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
-                                    if (tab.route == SessionsRoute && runningAgentCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
-                                                    Text(
-                                                        text = runningAgentCount.toString(),
-                                                        style = MaterialTheme.typography.labelSmall
-                                                    )
-                                                }
-                                            }
-                                        ) {
-                                            Icon(iconVector, contentDescription = tab.label)
-                                        }
-                                    } else {
-                                        Icon(iconVector, contentDescription = tab.label)
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
-                }
+        // A horizontal swipe must never fight a horizontally-scrolling surface
+        // (the IDE editor/terminal, the standalone terminal, the web view), so
+        // edge gestures are enabled only on the plain list/settings screens.
+        // The hamburger keeps working everywhere a top bar exists.
+        val gesturesEnabled = !useRail && (currentDest == null ||
+            currentDest.hasRoute<ChatHomeRoute>() ||
+            currentDest.hasRoute<SessionsRoute>() ||
+            currentDest.hasRoute<ProjectsRoute>() ||
+            currentDest.hasRoute<SettingsRoute>())
 
-                NavHost(
-                    navController = navController,
-                    startDestination = SessionsRoute,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    composable<SessionsRoute> {
-                        val vm: SessionsViewModel = viewModel(
-                            factory = SessionsViewModel.Factory(container.repository, container.preferencesRepository)
-                        )
-                        SessionsScreen(
-                            viewModel = vm,
-                            onOpenSession = { sessionId ->
-                                navController.navigate(SessionDetailRoute(sessionId))
-                            },
-                            onOpenProviders = {
-                                navigateTopLevel(SettingsRoute)
-                            },
-                            onOpenSettings = {
-                                navigateTopLevel(SettingsRoute)
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = gesturesEnabled,
+            drawerContent = {
+                AtonAppDrawerContent(
+                    sessions = sessionEntities,
+                    currentSessionId = backStackEntry
+                        ?.takeIf { it.destination.hasRoute<SessionDetailRoute>() }
+                        ?.toRoute<SessionDetailRoute>()
+                        ?.sessionId,
+                    onNewChat = {
+                        scope.launch {
+                            createDefaultSession(container)
+                            drawerState.close()
+                            // The new session becomes the most recently updated
+                            // one, so ChatHome renders it inline; returning to
+                            // ChatHomeRoute both opens it and keeps the bottom bar.
+                            navigateTopLevel(ChatHomeRoute)
+                        }
+                    },
+                    onOpenAllChats = { navigateTopLevel(SessionsRoute) },
+                    onOpenSession = { sessionId -> openSession(sessionId) },
+                    onOpenProjects = { navigateTopLevel(ProjectsRoute) },
+                    onOpenTerminal = { navigateTopLevel(TerminalRoute) },
+                    onOpenBrowser = { navigateTopLevel(BrowserRoute()) },
+                    onOpenRun = { navigateTopLevel(RunRoute) },
+                    onOpenSettings = { navigateTopLevel(SettingsRoute) },
+                    onClose = { scope.launch { drawerState.close() } }
+                )
+            }
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    if (isTopLevel && !useRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp
+                        ) {
+                            TopLevelTabs.forEach { tab ->
+                                val selected = isTabSelected(currentDest, tab.route)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(tab.route) },
+                                    icon = {
+                                        val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                        if (tab.route == ChatHomeRoute && runningAgentCount > 0) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
+                                                        Text(
+                                                            text = runningAgentCount.toString(),
+                                                            style = MaterialTheme.typography.labelSmall
+                                                        )
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(iconVector, contentDescription = tab.label)
+                                            }
+                                        } else {
+                                            Icon(iconVector, contentDescription = tab.label)
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
                             }
-                        )
+                        }
                     }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (isTopLevel && useRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            (TopLevelTabs + RailExtraTabs).forEach { tab ->
+                                val selected = isTabSelected(currentDest, tab.route)
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(tab.route) },
+                                    icon = {
+                                        val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                        if (tab.route == ChatHomeRoute && runningAgentCount > 0) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge(modifier = Modifier.testTag("nav_sessions_running_badge")) {
+                                                        Text(
+                                                            text = runningAgentCount.toString(),
+                                                            style = MaterialTheme.typography.labelSmall
+                                                        )
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(iconVector, contentDescription = tab.label)
+                                            }
+                                        } else {
+                                            Icon(iconVector, contentDescription = tab.label)
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
+                        }
+                    }
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = ChatHomeRoute,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        composable<SessionsRoute> {
+                            val vm: SessionsViewModel = viewModel(
+                                factory = SessionsViewModel.Factory(container.repository, container.preferencesRepository)
+                            )
+                            SessionsScreen(
+                                viewModel = vm,
+                                onOpenSession = { sessionId -> openSession(sessionId) },
+                                onOpenProviders = {
+                                    navigateTopLevel(SettingsRoute)
+                                },
+                                onOpenSettings = {
+                                    navigateTopLevel(SettingsRoute)
+                                }
+                            )
+                        }
 
                     composable<ProjectsRoute> {
                         val vm: ProjectsViewModel = viewModel(
@@ -469,7 +560,7 @@ fun AtonNavHost(
                     composable<ChatHomeRoute> {
                         ChatHomeScreen(
                             container = container,
-                            onOpenDrawer = { },
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
                             onOpenSettings = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
                             onOpenProjectFiles = { projectId ->
@@ -541,8 +632,7 @@ fun AtonNavHost(
                                 navController.navigate(SessionDetailRoute(newSessionId)) {
                                     popUpTo(SessionDetailRoute(route.sessionId)) { inclusive = true }
                                 }
-                            },
-                            onOpenProviders = { navigateTopLevel(SettingsRoute) },
+                            },                            onOpenProviders = { navigateTopLevel(SettingsRoute) },
                             onOpenModels = { providerId -> navController.navigate(ModelsRoute(providerId)) },
                             onOpenSettings = { navigateTopLevel(SettingsRoute) },
                             onOpenProjectFiles = { projectId ->
@@ -680,6 +770,7 @@ fun AtonNavHost(
                     }
                 }
             }
+        }
         }
     }
 }
