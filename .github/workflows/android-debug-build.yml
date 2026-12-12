@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       build_profile:
-        description: "full = every ABI + PRoot + Debian rootfs; arm32-slim = armeabi-v7a only, native Termux prefix only"
+        description: "full = every ABI; arm32-slim = armeabi-v7a only"
         type: choice
         options:
           - full
@@ -23,15 +23,11 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      # The debug APK is huge (~146 MB) because it bundles, for three ABIs, the
-      # PRoot binaries, both Debian rootfs images and both Termux bootstraps.
-      # On a slow connection that download truncates and the APK arrives corrupt
-      # ("ZipException: invalid stored block lengths"), which looks like a build
-      # bug but is not — CI's own `unzip -t` passes on the same file.
-      #
-      # `arm32-slim` builds only armeabi-v7a and skips the PRoot/Debian half
-      # entirely, because the native Termux prefix (libtermux.so + bootstrap)
-      # needs neither. That is the right profile for a 32-bit phone.
+      # `arm32-slim` builds only armeabi-v7a and is the right profile for a
+      # 32-bit phone. It stays wired to the (still-present) native library that
+      # a dependency ships; it no longer gates any downloaded runtime, because
+      # the in-app PRoot/Debian/Termux payload was removed in v2 Step 2 (the
+      # app now relies on the phone's own /system/bin/sh only).
       BUILD_PROFILE: ${{ github.event.inputs.build_profile || 'full' }}
 
     steps:
@@ -81,35 +77,6 @@ jobs:
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
-
-      # The bundled Linux environment ships PRoot binaries and a Debian rootfs.
-      # Both are fetched/staged here instead of being committed, so the repo
-      # stays small and every build gets a freshly verified runtime.
-      #
-      # Skipped entirely for `arm32-slim`: the native Termux prefix (the whole
-      # point of the slim profile) uses libtermux.so plus the bootstrap zip and
-      # never touches PRoot, so shipping a Debian rootfs would only inflate the
-      # download.
-      - name: Fetch in-app Linux runtime (PRoot + Debian rootfs)
-        if: env.BUILD_PROFILE != 'arm32-slim'
-        run: |
-          chmod +x .github/workflows/fetch-linux-runtime.sh
-          .github/workflows/fetch-linux-runtime.sh "$GITHUB_WORKSPACE"
-
-      # The native Termux prefix (Part D). Its binaries are patched in place at
-      # runtime — `com.termux` and `aton.codes` are both 10 bytes — so the
-      # official bootstrap is used as shipped, with no rebuild.
-      #
-      # Blocking: the bootstrap is bundled into the APK and is what makes the
-      # native prefix possible, so a silent download failure would ship an APK
-      # whose prefix cannot be provisioned. The step's own sanity checks
-      # (PK magic, bin/bash, SYMLINKS.txt) guard against a truncated file.
-      - name: Fetch Termux bootstrap (native prefix)
-        env:
-          ABI_ARCHES: ${{ env.BUILD_PROFILE == 'arm32-slim' && 'armeabi-v7a:arm' || 'armeabi-v7a:arm arm64-v8a:aarch64' }}
-        run: |
-          chmod +x .github/workflows/fetch-termux-bootstrap.sh
-          .github/workflows/fetch-termux-bootstrap.sh "$GITHUB_WORKSPACE"
 
       # The job log is not always reachable (redirect to a signed storage host),
       # which left "unit tests failed" with no reason. Print the failing tests and
@@ -167,110 +134,6 @@ jobs:
             echo "::error::Generated Debug APK is empty ($APK_SIZE bytes)"
             exit 1
           fi
-
-      # The app reports "PRoot runtime missing" from nativeLibraryDir at
-      # runtime. Whether the libraries are actually inside the APK is a
-      # different question, and it must be answered here rather than guessed
-      # from the build log: mergeDebugNativeLibs succeeding says nothing about
-      # what packageDebug decided to store. If this step fails, the problem is
-      # the build; if it passes and the device still reports missing files, the
-      # problem is the path the app looks in.
-      - name: Verify PRoot runtime is inside the APK
-        if: env.BUILD_PROFILE != 'arm32-slim'
-        run: |
-          set -euo pipefail
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          LISTING="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep '^lib/' || true)"
-          echo "--- native libraries in the APK ---"
-          printf '%s\n' "$LISTING"
-          echo "-----------------------------------"
-
-          missing=0
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            for lib in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
-              if ! printf '%s\n' "$LISTING" | grep -qx "lib/$abi/$lib"; then
-                echo "::error::lib/$abi/$lib is NOT packaged in the APK"
-                missing=1
-              fi
-            done
-          done
-          if [ "$missing" -ne 0 ]; then
-            echo "The PRoot staging step ran but its output did not reach the APK."
-            exit 1
-          fi
-          echo "All expected PRoot libraries are packaged."
-
-      - name: Verify the Debian rootfs is inside the APK
-        if: env.BUILD_PROFILE != 'arm32-slim'
-        run: |
-          set -euo pipefail
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          ASSETS="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep '^assets/linux/' || true)"
-          echo "--- linux assets in the APK ---"
-          printf '%s\n' "$ASSETS"
-          echo "---------------------------------"
-          for arch in arm64 arm; do
-            if ! printf '%s\n' "$ASSETS" | grep -qx "assets/linux/debian-rootfs-$arch.tar.gz.bin"; then
-              echo "::error::assets/linux/debian-rootfs-$arch.tar.gz.bin is NOT packaged in the APK"
-              exit 1
-            fi
-          done
-          echo "All expected Debian rootfs assets are present."
-
-      # Mirrors the PRoot check above: the bootstrap zip is what the app will
-      # extract into the native prefix, so confirm the staged assets really
-      # reached the APK instead of trusting the earlier download step.
-      - name: Verify the Termux bootstrap is inside the APK
-        run: |
-          set -euo pipefail
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          BOOTSTRAPS="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep '^assets/termux/' || true)"
-          echo "--- termux assets in the APK ---"
-          printf '%s\n' "$BOOTSTRAPS"
-          echo "--------------------------------"
-          if [ "$BUILD_PROFILE" = "arm32-slim" ]; then
-            EXPECTED_ABIS="armeabi-v7a"
-          else
-            EXPECTED_ABIS="arm64-v8a armeabi-v7a"
-          fi
-          for abi in $EXPECTED_ABIS; do
-            if ! printf '%s\n' "$BOOTSTRAPS" | grep -qx "assets/termux/bootstrap-$abi.zip.bin"; then
-              echo "::error::assets/termux/bootstrap-$abi.zip.bin is NOT packaged in the APK"
-              exit 1
-            fi
-          done
-          echo "All expected Termux bootstrap assets are present."
-
-      # The native prefix is driven by Termux's own pty library, not by PRoot.
-      # Its abiFilters include armeabi-v7a, but the merge step succeeding says
-      # nothing about what packageDebug stored; if the 32-bit library is absent
-      # from the APK, the "Test native PTY" button cannot work on this device no
-      # matter what the Kotlin does. Checked here so a packaging surprise is
-      # caught before the APK is handed to a phone.
-      - name: Verify libtermux.so is inside the APK
-        run: |
-          set -euo pipefail
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          LIBS="$(unzip -l "$APK_PATH" | awk '{print $4}' | grep 'lib/.*/libtermux\.so' || true)"
-          echo "--- libtermux.so in the APK ---"
-          printf '%s\n' "$LIBS"
-          echo "-------------------------------"
-          if [ -z "$LIBS" ]; then
-            echo "::error::libtermux.so is NOT packaged in the APK at all; the native pty cannot work"
-            exit 1
-          fi
-          if [ "$BUILD_PROFILE" = "arm32-slim" ]; then
-            EXPECTED_ABIS="armeabi-v7a"
-          else
-            EXPECTED_ABIS="arm64-v8a armeabi-v7a"
-          fi
-          for abi in $EXPECTED_ABIS; do
-            if ! printf '%s\n' "$LIBS" | grep -qx "lib/$abi/libtermux.so"; then
-              echo "::error::lib/$abi/libtermux.so is NOT packaged in the APK"
-              exit 1
-            fi
-          done
-          echo "libtermux.so is packaged for every expected ABI ($EXPECTED_ABIS)."
 
       # The checks above read the ZIP central directory, which is stored
       # uncompressed and survives a corrupt deflate stream. `unzip -t` is the
