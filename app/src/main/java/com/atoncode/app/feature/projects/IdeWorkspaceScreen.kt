@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.ViewList
@@ -177,14 +176,11 @@ fun IdeWorkspaceScreen(
     var activeBottomTab by remember { mutableStateOf<IdeBottomToolTab?>(null) }
     var bottomPanelHeightDp by remember { mutableFloatStateOf(260f) }
     var restoredBottomPanelState by remember { mutableStateOf(false) }
-    var showRunConfigDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.project?.id, uiState.ideBottomPanelTab, uiState.ideBottomPanelHeightDp) {
         if (!restoredBottomPanelState) {
             bottomPanelHeightDp = uiState.ideBottomPanelHeightDp
-            activeBottomTab = uiState.ideBottomPanelTab.takeIf { it.isNotBlank() }?.let { raw ->
-                runCatching { IdeBottomToolTab.valueOf(raw) }.getOrNull()
-            }
+            activeBottomTab = IdeBottomPanelTabs.parse(uiState.ideBottomPanelTab)
             if (uiState.project != null || uiState.ideBottomPanelTab.isNotEmpty() || uiState.ideBottomPanelHeightDp != 260f) {
                 restoredBottomPanelState = true
             }
@@ -374,14 +370,6 @@ fun IdeWorkspaceScreen(
             statusColumnNumber = col
             statusSelectionLength = 0
         }
-    }
-
-    val runConfigLabel = uiState.selectedRunConfig?.name ?: "Run"
-    fun launchSelectedRunConfig() {
-        selectBottomTab(IdeBottomToolTab.RUN)
-        viewModel.runSelectedConfiguration(
-            onOpenHtmlPreview = { node -> openNodeExternally(node, "text/html") }
-        )
     }
 
     @Composable
@@ -675,8 +663,6 @@ fun IdeWorkspaceScreen(
                         wordWrap = uiState.editorWordWrap,
                         showWhitespace = uiState.editorShowWhitespace,
                         showLineNumbers = uiState.editorShowLineNumbers,
-                        runConfigLabel = runConfigLabel,
-                        isRunActive = uiState.isRunActive,
                         onMenuClick = {
                             if (isWideScreen) {
                                 showTabletTreePane = !showTabletTreePane
@@ -694,9 +680,6 @@ fun IdeWorkspaceScreen(
                         onOpenProjectSessions = {
                             activeBottomTab = IdeBottomToolTab.ATON
                         },
-                        onRunClick = { launchSelectedRunConfig() },
-                        onStopRunClick = viewModel::stopActiveRun,
-                        onRunConfigChipClick = { showRunConfigDialog = true },
                         onSearchEverywhere = {
                             viewModel.refreshSearchEverywhere()
                             searchEverywhereScope = SearchEverywhereScope.ALL
@@ -1157,22 +1140,6 @@ fun IdeWorkspaceScreen(
                                         projectDiagnosticsScanning = uiState.projectDiagnosticsScanning,
                                         onRefreshProblems = viewModel::scanProjectProblems,
                                         onOpenProblemLocation = { relPath, ln -> viewModel.openFileAtLine(relPath, ln) },
-                                        runConfigs = uiState.runConfigs,
-                                        selectedRunConfig = uiState.selectedRunConfig,
-                                        runOutputLines = uiState.runOutputLines,
-                                        isRunActive = uiState.isRunActive,
-                                        runStartedAtMs = uiState.runStartedAtMs,
-                                        runExitCode = uiState.runExitCode,
-                                        runDurationMs = uiState.runDurationMs,
-                                        onOpenRunConfigDialog = { showRunConfigDialog = true },
-                                        onRunSelectedConfig = { launchSelectedRunConfig() },
-                                        onRerunSelectedConfig = {
-                                            if (uiState.isRunActive) viewModel.stopActiveRun()
-                                            launchSelectedRunConfig()
-                                        },
-                                        onStopActiveRun = viewModel::stopActiveRun,
-                                        onClearRunOutput = viewModel::clearRunOutput,
-                                        onCopyRunOutput = { txt -> copyToClipboard("run log", txt) },
                                         terminalSnapshot = uiState.ideTerminalSnapshot,
                                         terminalCommandInput = uiState.ideTerminalCommandInput,
                                         terminalStdinInput = uiState.ideTerminalStdinInput,
@@ -1510,14 +1477,8 @@ fun IdeWorkspaceScreen(
 
     searchEverywhereScope?.let { initialScope ->
         val openSymbols = remember(uiState.openTabs) { viewModel.openTabsOutlineSymbols() }
-        val quickActions = remember(activeTab, uiState.showHiddenFiles, uiState.editorWordWrap, runConfigLabel, uiState.isRunActive) {
+        val quickActions = remember(activeTab, uiState.showHiddenFiles, uiState.editorWordWrap) {
             buildList {
-                add(SearchEverywhereAction("run_selected", "Run '$runConfigLabel'", "Execute active run configuration") {
-                    launchSelectedRunConfig()
-                })
-                add(SearchEverywhereAction("run_configs", "Edit Run Configurations", "Select or configure run targets") {
-                    showRunConfigDialog = true
-                })
                 add(SearchEverywhereAction("find_files", "Find in files", "Search text across the project") {
                     findInFilesReplaceMode = false
                 })
@@ -1646,25 +1607,6 @@ fun IdeWorkspaceScreen(
         )
     }
 
-    if (showRunConfigDialog) {
-        RunConfigurationsDialog(
-            configs = uiState.runConfigs,
-            selectedConfigId = uiState.selectedRunConfig?.id,
-            onSelectConfig = viewModel::selectRunConfig,
-            onRunSelected = { launchSelectedRunConfig() },
-            onAddCustomConfig = { name, cmd, workDir, target ->
-                viewModel.addCustomRunConfig(
-                    name = name,
-                    command = cmd,
-                    workingDirRelPath = workDir,
-                    targetType = target
-                )
-            },
-            onDeleteCustomConfig = viewModel::deleteCustomRunConfig,
-            onDismiss = { showRunConfigDialog = false }
-        )
-    }
-
     uiState.pendingTerminalApproval?.let { req ->
         IdeTerminalApprovalDialog(
             request = req,
@@ -1736,15 +1678,6 @@ private fun IdeTabletToolRail(
             testTag = "rail_aton_button"
         )
         Spacer(modifier = Modifier.weight(1f))
-        IdeRailButton(
-            icon = Icons.Rounded.PlayArrow,
-            label = "Run",
-            selected = activeBottomTab == IdeBottomToolTab.RUN,
-            showActiveDot = isRunActive,
-            activeDotColor = ide.ok,
-            onClick = { onToggleBottomTab(IdeBottomToolTab.RUN) },
-            testTag = "rail_run_button"
-        )
         IdeRailButton(
             icon = Icons.Rounded.ErrorOutline,
             label = if (problemsCount > 0) "Problems ($problemsCount)" else "Problems",

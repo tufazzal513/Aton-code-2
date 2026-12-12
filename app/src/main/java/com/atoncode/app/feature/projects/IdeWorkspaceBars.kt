@@ -57,7 +57,6 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Preview
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
@@ -103,8 +102,6 @@ import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.files.GitFileStatus
-import com.atoncode.app.core.files.IdeRunConfig
-import com.atoncode.app.core.files.IdeRunLogLine
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
 import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.core.ui.components.FileTypeIcon
@@ -119,7 +116,6 @@ import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorTabState
 
 enum class IdeBottomToolTab(val label: String) {
-    RUN("Run"),
     TERMINAL("Terminal"),
     PROBLEMS("Problems"),
     GIT("Git"),
@@ -138,16 +134,11 @@ fun IdeTopToolbar(
     wordWrap: Boolean,
     showWhitespace: Boolean,
     showLineNumbers: Boolean,
-    runConfigLabel: String,
-    isRunActive: Boolean = false,
     onMenuClick: () -> Unit,
     onSwitchProject: (String) -> Unit,
     onBackToProjects: () -> Unit,
     onOpenProjectInfo: () -> Unit,
     onOpenProjectSessions: () -> Unit,
-    onRunClick: () -> Unit,
-    onStopRunClick: () -> Unit = {},
-    onRunConfigChipClick: () -> Unit,
     onSearchEverywhere: () -> Unit,
     onSaveActiveTab: () -> Unit,
     onNewFile: () -> Unit,
@@ -364,63 +355,6 @@ fun IdeTopToolbar(
                             tint = ide.accentTextLight,
                             modifier = Modifier.size(19.dp)
                         )
-                    }
-                }
-
-                // Run configuration chip
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ide.runChipBg,
-                    border = BorderStroke(1.dp, ide.border),
-                    modifier = Modifier
-                        .height(30.dp)
-                        .testTag("ide_run_config_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 6.dp, end = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = if (isRunActive) onStopRunClick else onRunClick)
-                                .padding(2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isRunActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isRunActive) "Stop active run" else "Run configuration",
-                                tint = if (isRunActive) ide.error else ide.ok,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .clickable(onClick = onRunConfigChipClick)
-                                .padding(horizontal = 3.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = runConfigLabel,
-                                style = IdeTypography.tabs.copy(
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = ide.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 88.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Select run configuration",
-                                tint = ide.muted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
                     }
                 }
 
@@ -807,14 +741,6 @@ fun IdeToolWindowBar(
                     selected = isFindOpen,
                     onClick = onFindClick,
                     testTag = "tool_bar_find",
-                    modifier = Modifier.weight(1f)
-                )
-                ToolWindowBarItem(
-                    icon = Icons.Rounded.PlayArrow,
-                    label = "Run",
-                    selected = activeBottomTab == IdeBottomToolTab.RUN,
-                    onClick = { onBottomTabClick(IdeBottomToolTab.RUN) },
-                    testTag = "tool_bar_run",
                     modifier = Modifier.weight(1f)
                 )
                 ToolWindowBarItem(
@@ -1223,19 +1149,6 @@ fun IdeBottomToolPanel(
     projectDiagnosticsScanning: Boolean = false,
     onRefreshProblems: () -> Unit = {},
     onOpenProblemLocation: (String, Int) -> Unit = { path, _ -> onOpenFile(path) },
-    runConfigs: List<IdeRunConfig> = emptyList(),
-    selectedRunConfig: IdeRunConfig? = null,
-    runOutputLines: List<IdeRunLogLine> = emptyList(),
-    isRunActive: Boolean = false,
-    runStartedAtMs: Long? = null,
-    runExitCode: Int? = null,
-    runDurationMs: Long? = null,
-    onOpenRunConfigDialog: () -> Unit = {},
-    onRunSelectedConfig: () -> Unit = {},
-    onRerunSelectedConfig: () -> Unit = { onRunSelectedConfig() },
-    onStopActiveRun: () -> Unit = {},
-    onClearRunOutput: () -> Unit = {},
-    onCopyRunOutput: (String) -> Unit = {},
     terminalSnapshot: TerminalSessionSnapshot? = null,
     terminalCommandInput: String = "",
     terminalStdinInput: String = "",
@@ -1330,7 +1243,6 @@ fun IdeBottomToolPanel(
                         ) {
                             Text(
                                 text = when (tab) {
-                                    IdeBottomToolTab.RUN -> if (isRunActive) "Run •" else "Run"
                                     IdeBottomToolTab.PROBLEMS -> if (combinedProblemsCount > 0) "Problems ($combinedProblemsCount)" else "Problems"
                                     IdeBottomToolTab.GIT -> if (gitStatuses.isNotEmpty()) "Git (${gitStatuses.size})" else "Git"
                                     IdeBottomToolTab.ATON -> if (sessions.isNotEmpty()) "ATON (${sessions.size})" else "ATON"
@@ -1440,25 +1352,6 @@ fun IdeBottomToolPanel(
                             onHistoryDown = onTerminalHistoryDown,
                             onClearOutput = onClearTerminalOutput,
                             onSendSpecialKeys = onTerminalSpecialKeys
-                        )
-                    }
-                    IdeBottomToolTab.RUN -> {
-                        RunToolWindowContent(
-                            projectName = projectName,
-                            runConfigs = runConfigs,
-                            selectedRunConfig = selectedRunConfig,
-                            runOutputLines = runOutputLines,
-                            isRunActive = isRunActive,
-                            runExitCode = runExitCode,
-                            runDurationMs = runDurationMs,
-                            onOpenConfigDialog = onOpenRunConfigDialog,
-                            onRunSelected = onRunSelectedConfig,
-                            onStopRun = onStopActiveRun,
-                            onClearOutput = onClearRunOutput,
-                            onCopyOutput = onCopyRunOutput,
-                            runStartedAtMs = runStartedAtMs,
-                            onRerunSelected = onRerunSelectedConfig,
-                            onOpenInTerminal = onOpenInTerminal
                         )
                     }
                     IdeBottomToolTab.PROBLEMS -> {
