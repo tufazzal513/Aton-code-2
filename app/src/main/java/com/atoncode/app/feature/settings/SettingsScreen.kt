@@ -1335,57 +1335,15 @@ fun SettingsScreen(
             onClearCompleted = viewModel::clearCompletedBackgroundTasks,
             onDismiss = { activeDialog = null }
         )
-        ActiveSettingsDialog.CLEAR_HISTORY -> AlertDialog(
-            onDismissRequest = { activeDialog = null },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Clear session history?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("Deletes all AI coding sessions and chat messages. Your API keys, providers, and project folders remain intact.") },
-            dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.clearSessionHistory()
-                        activeDialog = null
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) { Text("Clear all") }
-            }
-        )
-        ActiveSettingsDialog.PRIVACY -> AlertDialog(
-            onDismissRequest = { activeDialog = null },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Privacy & security", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text("ATON CODE requires no account and routes zero traffic through an application-owned AI proxy. API keys are encrypted locally using Android Keystore AES-256-GCM. When you send a prompt, your device communicates directly with your selected AI provider, which receives the prompt and any project context or files you approve.")
+        ActiveSettingsDialog.CLEAR_HISTORY -> ClearHistoryConfirmDialog(
+            onConfirm = {
+                viewModel.clearSessionHistory()
+                activeDialog = null
             },
-            confirmButton = {
-                Button(
-                    onClick = { activeDialog = null },
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Close") }
-            }
+            onDismiss = { activeDialog = null }
         )
-        ActiveSettingsDialog.LICENSES -> AlertDialog(
-            onDismissRequest = { activeDialog = null },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Open-source licenses", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text("Built with Kotlin, Jetpack Compose, Material Design 3, AndroidX Room, DataStore, Navigation Compose, OkHttp, and Kotlinx Serialization under Apache 2.0.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = { activeDialog = null },
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Close") }
-            }
-        )
+        ActiveSettingsDialog.PRIVACY -> PrivacyDialog(onDismiss = { activeDialog = null })
+        ActiveSettingsDialog.LICENSES -> LicensesDialog(onDismiss = { activeDialog = null })
         null -> Unit
     }
 
@@ -1513,34 +1471,13 @@ fun SettingsScreen(
 
     val pendingDelete = deleteConfirmProvider
     if (pendingDelete != null) {
-        AlertDialog(
-            onDismissRequest = { deleteConfirmProvider = null },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Remove ${pendingDelete.name}?", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text("Removes its saved API keys and disconnects this provider from your active list.")
+        DeleteProviderConfirmDialog(
+            providerName = pendingDelete.name,
+            onConfirm = {
+                viewModel.deleteOrDisconnectProvider(pendingDelete.id)
+                deleteConfirmProvider = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmProvider = null }) {
-                    Text("Cancel")
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteOrDisconnectProvider(pendingDelete.id)
-                        deleteConfirmProvider = null
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text("Remove")
-                }
-            }
+            onDismiss = { deleteConfirmProvider = null }
         )
     }
 
@@ -1577,81 +1514,24 @@ fun SettingsScreen(
     }
 
     if (showExportWithKeysConfirm) {
-        AlertDialog(
-            onDismissRequest = { showExportWithKeysConfirm = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Export with keys?", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text("This file will contain your API keys in plain text. Keep it private.")
+        ExportWithKeysConfirmDialog(
+            onConfirm = {
+                showExportWithKeysConfirm = false
+                exportProvidersWithKeysLauncher.launch("aton-providers-backup-with-keys.json")
             },
-            dismissButton = {
-                TextButton(onClick = { showExportWithKeysConfirm = false }) {
-                    Text("Cancel")
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showExportWithKeysConfirm = false
-                        exportProvidersWithKeysLauncher.launch("aton-providers-backup-with-keys.json")
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier.testTag("export_with_keys_confirm_btn")
-                ) {
-                    Text("Export")
-                }
-            }
+            onDismiss = { showExportWithKeysConfirm = false }
         )
     }
 
     if (showPasteBackupDialog) {
-        var pastedJson by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showPasteBackupDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Paste providers JSON", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                OutlinedTextField(
-                    value = pastedJson,
-                    onValueChange = { pastedJson = it },
-                    label = { Text("Backup JSON") },
-                    placeholder = { Text("{\"format\":\"clozed-providers\", ...}") },
-                    minLines = 5,
-                    maxLines = 10,
-                    shape = RoundedCornerShape(12.dp),
-                    textStyle = AtonMonoTypography.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_paste_json_input")
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { showPasteBackupDialog = false }) {
-                    Text("Cancel")
+        PasteBackupJsonDialog(
+            onImport = { content ->
+                showPasteBackupDialog = false
+                if (content.isNotEmpty()) {
+                    viewModel.importProvidersBackupJson(content)
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val content = pastedJson.trim()
-                        showPasteBackupDialog = false
-                        if (content.isNotEmpty()) {
-                            viewModel.importProvidersBackupJson(content)
-                        }
-                    },
-                    enabled = pastedJson.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.testTag("settings_paste_json_confirm_btn")
-                ) {
-                    Text("Import")
-                }
-            }
+            onDismiss = { showPasteBackupDialog = false }
         )
     }
 }
