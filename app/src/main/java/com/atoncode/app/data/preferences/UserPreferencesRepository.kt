@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,7 +19,9 @@ import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.TerminalApprovalMode
 import com.atoncode.app.domain.model.ThemeMode
 import com.atoncode.app.domain.model.ToolCallingMode
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -209,7 +212,19 @@ class UserPreferencesRepository internal constructor(
         val IDE_BOTTOM_PANEL_HEIGHT_DP = floatPreferencesKey("ide_bottom_panel_height_dp")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
+    /**
+     * A corrupt or unreadable preferences file must not crash the app.
+     *
+     * Only [IOException] is swallowed — that is the documented DataStore failure
+     * for damaged files (CorruptionException is an IOException) and for a full
+     * disk. Anything else is a programming error and is rethrown so it is not
+     * hidden.
+     */
+    private val safeData: Flow<Preferences> = dataStore.data.catch { error ->
+        if (error is IOException) emit(emptyPreferences()) else throw error
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = safeData.map { prefs ->
         UserPreferences(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             activeThemeId = prefs[Keys.ACTIVE_THEME_ID] ?: "",
@@ -283,7 +298,7 @@ class UserPreferencesRepository internal constructor(
         )
     }
 
-    val aiResponseLanguageFlow: Flow<AiResponseLanguage> = dataStore.data.map { prefs ->
+    val aiResponseLanguageFlow: Flow<AiResponseLanguage> = safeData.map { prefs ->
         AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE])
     }
 
