@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
@@ -65,7 +64,6 @@ fun AtonAppDrawerContent(
     onOpenProjects: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    onOpenRun: () -> Unit,
     onOpenSettings: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -196,12 +194,6 @@ fun AtonAppDrawerContent(
                     label = "Browser / Preview",
                     testTag = "drawer_browser",
                     onClick = { onOpenBrowser(); onClose() }
-                )
-                DrawerNavItem(
-                    icon = Icons.Rounded.PlayArrow,
-                    label = "Run",
-                    testTag = "drawer_run",
-                    onClick = { onOpenRun(); onClose() }
                 )
                 DrawerNavItem(
                     icon = Icons.Rounded.Settings,

@@ -82,7 +82,3 @@ data object TerminalRoute
 @Serializable
 data class BrowserRoute(val url: String? = null)
 
-/** S3 (functional-lite): run page. Deep work lands in Step 7. */
-@Serializable
-data object RunRoute
-

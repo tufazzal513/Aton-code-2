@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
@@ -73,8 +72,6 @@ import com.atoncode.app.feature.providers.ProviderDetailScreen
 import com.atoncode.app.feature.providers.ProviderDetailViewModel
 import com.atoncode.app.feature.providers.ProvidersListScreen
 import com.atoncode.app.feature.providers.ProvidersViewModel
-import com.atoncode.app.feature.run.RunScreen
-import com.atoncode.app.feature.run.RunViewModel
 import com.atoncode.app.feature.sessions.SessionsScreen
 import com.atoncode.app.feature.sessions.SessionsViewModel
 import com.atoncode.app.feature.settings.SettingsAppScreen
@@ -114,8 +111,7 @@ private val TopLevelTabs = listOf(
 private val RailExtraTabs = listOf(
     TopLevelTab(SessionsRoute, "Chat history", Icons.Rounded.History, Icons.Rounded.History, "nav_sessions"),
     TopLevelTab(TerminalRoute, "Terminal", Icons.Rounded.Terminal, Icons.Rounded.Terminal, "nav_terminal"),
-    TopLevelTab(BrowserRoute(), "Browser", Icons.Rounded.Public, Icons.Rounded.Public, "nav_browser"),
-    TopLevelTab(RunRoute, "Run", Icons.Rounded.PlayArrow, Icons.Rounded.PlayArrow, "nav_run")
+    TopLevelTab(BrowserRoute(), "Browser", Icons.Rounded.Public, Icons.Rounded.Public, "nav_browser")
 )
 
 private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
@@ -137,7 +133,6 @@ private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
             destination.hasRoute<ProvidersRoute>()
         TerminalRoute -> destination.hasRoute<TerminalRoute>()
         BrowserRoute -> destination.hasRoute<BrowserRoute>()
-        RunRoute -> destination.hasRoute<RunRoute>()
         else -> false
     }
 }
@@ -174,8 +169,7 @@ fun AtonNavHost(
         currentDest.hasRoute<ProjectsRoute>() ||
         currentDest.hasRoute<SettingsRoute>() ||
         currentDest.hasRoute<TerminalRoute>() ||
-        currentDest.hasRoute<BrowserRoute>() ||
-        currentDest.hasRoute<RunRoute>()
+        currentDest.hasRoute<BrowserRoute>()
 
     /** Open a chat session: replaces the current chat so ChatHome never churns. */
     fun openSession(sessionId: String) {
@@ -233,7 +227,6 @@ fun AtonNavHost(
                     onOpenProjects = { navigateTopLevel(ProjectsRoute) },
                     onOpenTerminal = { navigateTopLevel(TerminalRoute) },
                     onOpenBrowser = { navigateTopLevel(BrowserRoute()) },
-                    onOpenRun = { navigateTopLevel(RunRoute) },
                     onOpenSettings = { navigateTopLevel(SettingsRoute) },
                     onClose = { scope.launch { drawerState.close() } }
                 )
@@ -607,16 +600,6 @@ fun AtonNavHost(
                             factory = BrowserViewModel.Factory(route.url)
                         )
                         BrowserScreen(
-                            viewModel = vm,
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
-
-                    composable<RunRoute> {
-                        val vm: RunViewModel = viewModel(
-                            factory = RunViewModel.Factory(container.repository, null)
-                        )
-                        RunScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() }
                         )

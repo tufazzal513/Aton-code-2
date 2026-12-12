@@ -22,6 +22,7 @@ import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.files.ProjectSearchFileResult
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.files.ProjectTreeEngine
+import com.atoncode.app.core.files.ShellQuoting
 import com.atoncode.app.core.files.TreeNodeRow
 import com.atoncode.app.core.files.UndoableFileAction
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
@@ -3688,11 +3689,11 @@ class ProjectBrowserViewModel(
         val stagePart = if (targets.isEmpty() || targets.size == state.gitStatuses.size) {
             "git add -A"
         } else {
-            "git add -- ${targets.joinToString(" ") { IdeRunConfigManager.shellQuoteArg(it) }}"
+            "git add -- ${targets.joinToString(" ") { ShellQuoting.shellQuoteArg(it) }}"
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isGitActionBusy = true) }
-            val cmd = "$stagePart && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)}"
+            val cmd = "$stagePart && git commit -m ${ShellQuoting.shellQuoteArg(msg)}"
             val res = repository.terminalEngine.executeCommand(
                 rawCommand = cmd,
                 terminalSessionId = state.ideTerminalSessionId,
@@ -3735,12 +3736,12 @@ class ProjectBrowserViewModel(
                 val stagePart = if (targets.isEmpty() || targets.size == state.gitStatuses.size) {
                     "git add -A"
                 } else {
-                    "git add -- ${targets.joinToString(" ") { IdeRunConfigManager.shellQuoteArg(it) }}"
+                    "git add -- ${targets.joinToString(" ") { ShellQuoting.shellQuoteArg(it) }}"
                 }
                 val cmd = if (canGitHubPush) {
-                    "$stagePart && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)}"
+                    "$stagePart && git commit -m ${ShellQuoting.shellQuoteArg(msg)}"
                 } else {
-                    "$stagePart && git commit -m ${IdeRunConfigManager.shellQuoteArg(msg)} && git push"
+                    "$stagePart && git commit -m ${ShellQuoting.shellQuoteArg(msg)} && git push"
                 }
                 val localRes = repository.terminalEngine.executeCommand(
                     rawCommand = cmd,
