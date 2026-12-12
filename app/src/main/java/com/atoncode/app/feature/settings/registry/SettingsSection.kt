@@ -48,6 +48,7 @@ enum class SettingsSection(
 
 /** Sub-pages a setting can open. Mapped to real navigation routes in the UI layer. */
 enum class SettingsSubPage {
+    GENERAL,
     APP,
     AI,
     DEVELOP,
