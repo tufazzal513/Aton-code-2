@@ -586,10 +586,6 @@ fun IdeWorkspaceScreen(
                             }
                             true
                         }
-                        keyEvent.isShiftPressed && keyEvent.key == Key.F10 -> {
-                            launchSelectedRunConfig()
-                            true
-                        }
                         keyEvent.isCtrlPressed && keyEvent.isShiftPressed && keyEvent.key == Key.N -> {
                             viewModel.refreshSearchEverywhere()
                             searchEverywhereScope = SearchEverywhereScope.FILES
