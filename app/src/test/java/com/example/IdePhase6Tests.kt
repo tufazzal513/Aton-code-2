@@ -3,9 +3,6 @@ package com.example
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.atoncode.app.core.agent.DiffEngine
-import com.atoncode.app.core.files.IdeRunConfig
-import com.atoncode.app.core.files.IdeRunConfigManager
-import com.atoncode.app.core.files.IdeRunTargetType
 import com.atoncode.app.core.files.LocalDirectoryFileStore
 import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.ui.theme.IdeColors
@@ -205,39 +202,6 @@ class IdePhase6Tests {
         val cssDiags = CodeDiagnosticsAnalyzer.analyze(badCss, CodeLanguage.CSS)
         assertEquals(1, cssDiags.count { it.code == "CSS_EMPTY_BLOCK" })
         assertEquals(DiagnosticSeverity.WARNING, cssDiags.first { it.code == "CSS_EMPTY_BLOCK" }.severity)
-    }
-
-    @Test
-    fun `run config manager handles env round trip posix quoting and gradle auto configs`() = runTest {
-        val cfg = IdeRunConfig(
-            id = "run_srv",
-            name = "Serve Dev",
-            command = "npm run dev",
-            workingDirRelPath = "web",
-            targetType = IdeRunTargetType.SHELL_COMMAND,
-            isCustom = true,
-            env = mapOf("PORT" to "8080", "MSG" to "hello 'world'")
-        )
-        val encoded = IdeRunConfigManager.encodeRunConfigsJson(listOf(cfg))
-        val parsed = IdeRunConfigManager.parseRunConfigsJson(encoded)
-        assertEquals(1, parsed.size)
-        assertEquals(mapOf("PORT" to "8080", "MSG" to "hello 'world'"), parsed.first().env)
-
-        val prefixed = IdeRunConfigManager.buildCommandWithEnv(
-            command = "node server.js",
-            env = linkedMapOf(
-                "PORT" to "3000",
-                "BAD-KEY" to "ignored",
-                "GREETING" to "it's ok"
-            )
-        )
-        assertEquals("PORT='3000' GREETING='it'\"'\"'s ok' node server.js", prefixed)
-
-        val gradleConfigs = IdeRunConfigManager.detectAutoRunConfigs(
-            knownFiles = listOf(fakeNode("build.gradle.kts"))
-        )
-        assertTrue(gradleConfigs.any { it.id == "auto_gradle_assemble" && it.command == "gradle assembleDebug" })
-        assertTrue(gradleConfigs.any { it.id == "auto_gradle_test" && it.command == "gradle test" })
     }
 
     @Test

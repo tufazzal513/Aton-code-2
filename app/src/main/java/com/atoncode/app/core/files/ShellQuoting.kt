@@ -4,9 +4,8 @@ package com.atoncode.app.core.files
  * POSIX single-quote escaping shared by the IDE (git commit paths) and the
  * terminal layers.
  *
- * Moved out of [IdeRunConfigManager] so that dropping the in-app Run system
- * (PIVOT v2) does not break the git-commit command builders that still need to
- * quote arbitrary file paths and commit messages.
+ * Moved out of the removed in-app Run system (PIVOT v2) so that the git-commit
+ * command builders can still quote arbitrary file paths and commit messages.
  */
 object ShellQuoting {
 

@@ -11,10 +11,6 @@ import com.atoncode.app.core.files.EntryPropertiesSummary
 import com.atoncode.app.core.files.FileOpProgress
 import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.files.GitLightInspector
-import com.atoncode.app.core.files.IdeRunConfig
-import com.atoncode.app.core.files.IdeRunConfigManager
-import com.atoncode.app.core.files.IdeRunLogLine
-import com.atoncode.app.core.files.IdeRunTargetType
 import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.files.ProjectFileOpsEngine
@@ -497,14 +493,7 @@ data class ProjectBrowserUiState(
     val findInFilesSkippedIgnoredCount: Int = 0,
     val findInFilesError: String? = null,
     val localHistorySnapshots: List<LocalHistorySnapshot> = emptyList(),
-    // Phase 4: Run configs, embedded Terminal, Project-wide Problems, Interactive Git
-    val runConfigs: List<IdeRunConfig> = emptyList(),
-    val selectedRunConfigId: String? = null,
-    val runOutputLines: List<IdeRunLogLine> = emptyList(),
-    val isRunActive: Boolean = false,
-    val runStartedAtMs: Long? = null,
-    val runExitCode: Int? = null,
-    val runDurationMs: Long? = null,
+    // Phase 4: embedded Terminal, Project-wide Problems, Interactive Git
     val ideTerminalSessionId: String? = null,
     val ideTerminalSnapshot: TerminalSessionSnapshot? = null,
     val ideTerminalCommandInput: String = "",
@@ -521,9 +510,6 @@ data class ProjectBrowserUiState(
 ) {
     val activeTab: EditorTabState?
         get() = openTabs.firstOrNull { it.relativePath == activeTabPath } ?: openTabs.lastOrNull()
-
-    val selectedRunConfig: IdeRunConfig?
-        get() = runConfigs.firstOrNull { it.id == selectedRunConfigId } ?: runConfigs.firstOrNull()
 }
 
 class ProjectBrowserViewModel(
@@ -554,10 +540,8 @@ class ProjectBrowserViewModel(
     private var findInFilesJob: Job? = null
     private var searchEverywhereTextJob: Job? = null
     private var terminalSnapshotJob: Job? = null
-    private var runExecutionJob: Job? = null
     private var projectProblemsJob: Job? = null
     private var terminalHistoryCursor: Int = -1
-    private var runTerminalSessionId: String? = null
     private var pendingTerminalApprovalDeferred: CompletableDeferred<TerminalApprovalDecision>? = null
     private var pendingConflictDeferred: CompletableDeferred<Pair<ConflictResolution, Boolean>>? = null
     private var pendingNavigationOpenTarget: Pair<String, Int?>? = null
@@ -660,10 +644,7 @@ class ProjectBrowserViewModel(
         tabPersistJob?.cancel()
         recoverySaveJob?.cancel()
         terminalSnapshotJob?.cancel()
-        runExecutionJob?.cancel()
         projectProblemsJob?.cancel()
-        runTerminalSessionId?.let { repository.terminalEngine.stopProcess(it) }
-        runTerminalSessionId = null
         terminalHistoryCursor = -1
         treeChildrenCache.clear()
         folderCaps.clear()
@@ -688,12 +669,6 @@ class ProjectBrowserViewModel(
                     selectedTab = 0,
                     expandedFolders = savedExpanded,
                     treeRows = emptyList(),
-                    runConfigs = emptyList(),
-                    selectedRunConfigId = null,
-                    runOutputLines = emptyList(),
-                    isRunActive = false,
-                    runExitCode = null,
-                    runDurationMs = null,
                     projectDiagnostics = emptyList(),
                     projectDiagnosticsScannedFiles = 0,
                     gitStatuses = emptyMap(),
@@ -727,22 +702,12 @@ class ProjectBrowserViewModel(
                     knownFiles = knownFiles
                 )
                 val storage = repository.resolveProjectStorage(projectId)
-                val loadedRunConfigs = IdeRunConfigManager.loadProjectRunConfigs(
-                    storage = storage,
-                    knownFiles = knownFiles,
-                    activeFilePath = _uiState.value.activeTabPath
-                )
                 val syncStatus = if (storage != null) {
                     repository.gitHubRepository.commitManager.inspectWorkspaceSyncStatus(storage).getOrNull()
                         ?.takeIf { it.isSynced }
                 } else null
                 _uiState.update {
                     val statuses = gitSnapshot.fileStatuses
-                    val nextSelectedRunId = if (loadedRunConfigs.any { cfg -> cfg.id == it.selectedRunConfigId }) {
-                        it.selectedRunConfigId
-                    } else {
-                        loadedRunConfigs.firstOrNull()?.id
-                    }
                     it.copy(
                         totalIndexedCount = summary.totalIndexedCount,
                         totalSizeBytes = summary.totalSizeBytes,
@@ -755,9 +720,7 @@ class ProjectBrowserViewModel(
                         allProjectFiles = buildFlatFilesList(it.showHiddenFiles, it.sortOrder),
                         folderChildCounts = buildFolderChildCounts(it.showHiddenFiles),
                         recentFiles = buildRecentFiles(it.showHiddenFiles),
-                        changedFiles = buildChangedFiles(statuses),
-                        runConfigs = loadedRunConfigs,
-                        selectedRunConfigId = nextSelectedRunId
+                        changedFiles = buildChangedFiles(statuses)
                     )
                 }
                 scanProjectProblems()
@@ -955,17 +918,7 @@ class ProjectBrowserViewModel(
                 projectRoot = localRoot,
                 knownFiles = knownFiles
             )
-            val loadedRunConfigs = IdeRunConfigManager.loadProjectRunConfigs(
-                storage = storage,
-                knownFiles = knownFiles,
-                activeFilePath = latest.activeTabPath
-            )
             _uiState.update {
-                val nextSelectedRunId = if (loadedRunConfigs.any { cfg -> cfg.id == it.selectedRunConfigId }) {
-                    it.selectedRunConfigId
-                } else {
-                    loadedRunConfigs.firstOrNull()?.id
-                }
                 it.copy(
                     treeRows = rows,
                     allProjectFiles = buildFlatFilesList(latest.showHiddenFiles, latest.sortOrder),
@@ -976,8 +929,6 @@ class ProjectBrowserViewModel(
                     gitBranch = gitSnapshot.branch ?: it.gitBranch,
                     gitStatuses = gitSnapshot.fileStatuses,
                     isGitRepo = gitSnapshot.isGitRepo,
-                    runConfigs = loadedRunConfigs,
-                    selectedRunConfigId = nextSelectedRunId,
                     isRefreshingTree = false
                 )
             }
@@ -2937,7 +2888,7 @@ class ProjectBrowserViewModel(
     /** Points the embedded IDE terminal at [dir] and changes into it. */
     fun openTerminalInDirectory(dir: String?) {
         if (dir.isNullOrBlank()) return
-        runIdeTerminalCommand("cd ${IdeRunConfigManager.shellQuoteArg(dir)}")
+        runIdeTerminalCommand("cd ${ShellQuoting.shellQuoteArg(dir)}")
     }
 
     fun revealInSystemFiles(node: FileNode?) {
@@ -3157,241 +3108,15 @@ class ProjectBrowserViewModel(
     }
 
     // =========================================================================
-    // PHASE 4: Run Configurations, Embedded Terminal, Problems Scan & Git Panel
+    // PHASE 4: Embedded Terminal, Problems Scan & Git Panel
     // =========================================================================
-
-    fun selectRunConfig(configId: String) {
-        _uiState.update { it.copy(selectedRunConfigId = configId) }
-    }
-
-    fun addCustomRunConfig(
-        name: String,
-        command: String,
-        workingDirRelPath: String = "",
-        targetType: IdeRunTargetType = IdeRunTargetType.SHELL_COMMAND
-    ) {
-        val cleanName = name.trim()
-        val cleanCmd = command.trim()
-        if (cleanName.isEmpty() || (cleanCmd.isEmpty() && targetType != IdeRunTargetType.HTML_PREVIEW)) {
-            reportStatus("Provide a name and command for the run configuration")
-            return
-        }
-        val newCfg = IdeRunConfig(
-            id = "custom_${java.util.UUID.randomUUID().toString().take(8)}",
-            name = cleanName,
-            command = cleanCmd,
-            workingDirRelPath = workingDirRelPath.trim().trim('/'),
-            targetType = targetType,
-            isCustom = true
-        )
-        viewModelScope.launch {
-            val storage = repository.resolveProjectStorage(_uiState.value.activeProjectId) ?: return@launch
-            val customUpdated = _uiState.value.runConfigs.filter { it.isCustom } + newCfg
-            IdeRunConfigManager.saveCustomRunConfigs(storage, customUpdated).onFailure { err ->
-                reportStatus(err.message ?: "Failed to save .aton/run.json")
-            }
-            val knownFiles = (indexedFilesCache + treeChildrenCache.values.flatten()).distinctBy { it.relativePath }
-            val reloaded = IdeRunConfigManager.loadProjectRunConfigs(
-                storage = storage,
-                knownFiles = knownFiles,
-                activeFilePath = _uiState.value.activeTabPath
-            )
-            _uiState.update {
-                it.copy(
-                    runConfigs = reloaded,
-                    selectedRunConfigId = newCfg.id,
-                    statusMessage = "Saved run configuration '${newCfg.name}'"
-                )
-            }
-            refreshTreeOnly(showSpinner = false)
-        }
-    }
-
-    fun deleteCustomRunConfig(configId: String) {
-        viewModelScope.launch {
-            val storage = repository.resolveProjectStorage(_uiState.value.activeProjectId) ?: return@launch
-            val remainingCustom = _uiState.value.runConfigs.filter { it.isCustom && it.id != configId }
-            IdeRunConfigManager.saveCustomRunConfigs(storage, remainingCustom)
-            val knownFiles = (indexedFilesCache + treeChildrenCache.values.flatten()).distinctBy { it.relativePath }
-            val reloaded = IdeRunConfigManager.loadProjectRunConfigs(
-                storage = storage,
-                knownFiles = knownFiles,
-                activeFilePath = _uiState.value.activeTabPath
-            )
-            _uiState.update {
-                it.copy(
-                    runConfigs = reloaded,
-                    selectedRunConfigId = reloaded.firstOrNull()?.id
-                )
-            }
-        }
-    }
-
-    fun runSelectedConfiguration(
-        onOpenHtmlPreview: (FileNode) -> Unit = {}
-    ) {
-        val config = _uiState.value.selectedRunConfig ?: IdeRunConfig(
-            id = "auto_ls",
-            name = "Inspect files",
-            command = "ls -la",
-            targetType = IdeRunTargetType.SHELL_COMMAND
-        )
-        val project = _uiState.value.project
-        if (config.targetType == IdeRunTargetType.HTML_PREVIEW) {
-            val targetPath = config.command.trim().trim('/')
-            val known = (indexedFilesCache + treeChildrenCache.values.flatten())
-            val node = known.firstOrNull { it.relativePath.equals(targetPath, ignoreCase = true) }
-                ?: FileNode(
-                    name = targetPath.substringAfterLast('/'),
-                    relativePath = targetPath,
-                    uriString = "",
-                    isDirectory = false,
-                    sizeBytes = 0L,
-                    extension = targetPath.substringAfterLast('.', "html"),
-                    lastModified = 0L
-                )
-            appendRunLogLine("Opening ${node.relativePath} in external browser preview…", isSystem = true)
-            onOpenHtmlPreview(node)
-            return
-        }
-
-        val effectiveCommand = IdeRunConfigManager.buildCommandWithEnv(config.command, config.env)
-
-        if (_uiState.value.isRunActive) {
-            reportStatus("A Run process is already active. Stop it first.")
-            return
-        }
-
-        runExecutionJob?.cancel()
-        runExecutionJob = viewModelScope.launch {
-            val engine = repository.terminalEngine
-            val projectId = _uiState.value.activeProjectId
-            val runSession = runTerminalSessionId?.let { engine.sessionManager.getSession(it) }
-                ?: engine.createNewSession(title = "Run · ${project?.name ?: "Project"}", projectId = projectId)
-                    .also { runTerminalSessionId = it.id }
-
-            val workDirOverride = resolvePosixRunWorkingDir(project, config.workingDirRelPath)
-            val startLogs = listOf(
-                IdeRunLogLine(
-                    id = java.util.UUID.randomUUID().toString(),
-                    text = "▶ [${config.name}] $ $effectiveCommand",
-                    isSystem = true
-                )
-            )
-            val safNote = if (project != null && project.treeUri.isNotBlank()) {
-                listOf(
-                    IdeRunLogLine(
-                        id = java.util.UUID.randomUUID().toString(),
-                        text = "SAF folder uses content:// URIs; POSIX commands run inside ATON's sandbox.",
-                        isSystem = true
-                    )
-                )
-            } else emptyList()
-
-            _uiState.update {
-                it.copy(
-                    runOutputLines = (it.runOutputLines + startLogs + safNote).takeLast(600),
-                    isRunActive = true,
-                    runStartedAtMs = System.currentTimeMillis(),
-                    runExitCode = null,
-                    runDurationMs = null
-                )
-            }
-
-            val result = engine.executeCommand(
-                rawCommand = effectiveCommand,
-                terminalSessionId = runSession.id,
-                workingDirectoryOverride = workDirOverride,
-                projectId = projectId,
-                timeoutSecondsOverride = 120,
-                initiatedByAgent = false,
-                onEvent = { ev ->
-                    when (ev) {
-                        is TerminalEvent.StdoutChunk -> {
-                            ev.text.lines().forEach { line ->
-                                appendRunLogLine(line, isStderr = false)
-                            }
-                        }
-                        is TerminalEvent.StderrChunk -> {
-                            ev.text.lines().forEach { line ->
-                                appendRunLogLine(line, isStderr = true)
-                            }
-                        }
-                        is TerminalEvent.TimedOut -> {
-                            appendRunLogLine("Process timed out after ${ev.timeoutMs / 1000}s.", isStderr = true, isSystem = true)
-                        }
-                        is TerminalEvent.Cancelled -> {
-                            appendRunLogLine("Process cancelled.", isSystem = true)
-                        }
-                        is TerminalEvent.ProcessFailed -> {
-                            appendRunLogLine(ev.errorMessage, isStderr = true)
-                        }
-                        else -> Unit
-                    }
-                },
-                approvalRequester = { req -> requestTerminalApprovalFromUser(req) }
-            )
-
-            val summaryLine = buildString {
-                append("■ Process finished (")
-                append(result.status)
-                result.exitCode?.let { append(", exit code $it") }
-                append(", ${result.durationMs}ms)")
-            }
-            if (!result.errorMessage.isNullOrBlank() &&
-                _uiState.value.runOutputLines.lastOrNull()?.text != result.errorMessage
-            ) {
-                appendRunLogLine(result.errorMessage, isStderr = true)
-            }
-            appendRunLogLine(summaryLine, isSystem = true)
-            _uiState.update {
-                it.copy(
-                    isRunActive = false,
-                    runStartedAtMs = null,
-                    runExitCode = result.exitCode,
-                    runDurationMs = result.durationMs
-                )
-            }
-            refreshTreeOnly(showSpinner = false)
-        }
-    }
-
-    private fun resolvePosixRunWorkingDir(project: ProjectEntity?, relSubdir: String): String? {
-        if (project == null || project.treeUri.isNotBlank() || project.displayPath.isBlank()) return null
-        val root = com.atoncode.app.core.files.ProjectPathResolver.resolveAbsolutePath(project.displayPath) ?: return null
-        val cleanSub = relSubdir.trim().trim('/')
-        return if (cleanSub.isEmpty()) root else java.io.File(root, cleanSub).absolutePath
-    }
-
-    private fun appendRunLogLine(text: String, isStderr: Boolean = false, isSystem: Boolean = false) {
-        val line = IdeRunLogLine(
-            id = java.util.UUID.randomUUID().toString(),
-            text = text,
-            isStderr = isStderr,
-            isSystem = isSystem
-        )
-        _uiState.update {
-            it.copy(runOutputLines = (it.runOutputLines + line).takeLast(600))
-        }
-    }
-
-    fun stopActiveRun() {
-        val sid = runTerminalSessionId ?: return
-        repository.terminalEngine.stopProcess(sid)
-    }
-
-    fun clearRunOutput() {
-        _uiState.update { it.copy(runOutputLines = emptyList(), runStartedAtMs = null, runExitCode = null, runDurationMs = null) }
-    }
-
-    // Embedded Terminal Engine Integration
 
     private fun initializeIdeTerminalSession(projectId: String) {
         terminalSnapshotJob?.cancel()
         terminalSnapshotJob = viewModelScope.launch {
             val engine = repository.terminalEngine
             val existing = engine.sessionManager.listSessionSnapshots()
-                .firstOrNull { it.projectId == projectId && it.id != runTerminalSessionId }
+                .firstOrNull { it.projectId == projectId }
             val session = existing?.let { engine.sessionManager.getSession(it.id) }
                 ?: engine.getOrCreateDefaultSession(projectId)
             val env = engine.detectEnvironment(session.id)
@@ -3859,9 +3584,7 @@ class ProjectBrowserViewModel(
         findInFilesJob?.cancel()
         searchEverywhereTextJob?.cancel()
         terminalSnapshotJob?.cancel()
-        runExecutionJob?.cancel()
         projectProblemsJob?.cancel()
-        runTerminalSessionId?.let { repository.terminalEngine.stopProcess(it) }
         runCatching { trashRootDir().deleteRecursively() }
     }
 

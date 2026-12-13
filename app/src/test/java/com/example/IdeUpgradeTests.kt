@@ -4,9 +4,6 @@ import com.atoncode.app.core.agent.DiffEngine
 import com.atoncode.app.core.files.ConflictResolution
 import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.files.GitLightInspector
-import com.atoncode.app.core.files.IdeRunConfig
-import com.atoncode.app.core.files.IdeRunConfigManager
-import com.atoncode.app.core.files.IdeRunTargetType
 import com.atoncode.app.core.files.LocalDirectoryFileStore
 import com.atoncode.app.core.files.NewFileTemplate
 import com.atoncode.app.core.files.PathSanitizer
@@ -793,52 +790,6 @@ class IdeUpgradeTests {
     // -------------------------------------------------------------------------
     // PHASE 4: Run configurations, Project-wide Problems scanner
     // -------------------------------------------------------------------------
-
-    @Test
-    fun `run config manager loads saves merges auto-detected targets and quotes paths safely`() = runTest {
-        val projDir = tempFolder.newFolder("run_cfg_proj")
-        val store = LocalDirectoryFileStore(projDir)
-        store.createFile("index.html", "<!DOCTYPE html><h1>Hi</h1>").getOrThrow()
-        store.createFile("package.json", """{"name":"demo","scripts":{"dev":"vite","test":"vitest"}}""").getOrThrow()
-        store.createFile("main.py", "print('hello')").getOrThrow()
-        store.createFile("helper.sh", "echo ok").getOrThrow()
-        store.createDirectory(".aton").getOrThrow()
-
-        val customList = listOf(
-            IdeRunConfig(
-                id = "custom_serve",
-                name = "Shell Dev",
-                command = "npm run dev",
-                workingDirRelPath = "web",
-                targetType = IdeRunTargetType.SHELL_COMMAND,
-                isCustom = true
-            )
-        )
-        IdeRunConfigManager.saveCustomRunConfigs(store, customList).getOrThrow()
-        val encoded = store.readFile(IdeRunConfigManager.RUN_CONFIG_PATH).getOrThrow().content
-        val parsed = IdeRunConfigManager.parseRunConfigsJson(encoded)
-        assertEquals(1, parsed.size)
-        assertEquals(IdeRunTargetType.SHELL_COMMAND, parsed.first().targetType)
-        assertEquals("web", parsed.first().workingDirRelPath)
-
-        val known = listOf(
-            fakeNode("index.html"),
-            fakeNode("package.json"),
-            fakeNode("main.py"),
-            fakeNode("helper.sh")
-        )
-        val merged = IdeRunConfigManager.loadProjectRunConfigs(
-            storage = store,
-            knownFiles = known,
-            activeFilePath = "src/extra.py"
-        )
-        assertEquals("custom_serve", merged.first().id)
-        assertTrue(merged.any { it.targetType == IdeRunTargetType.HTML_PREVIEW && it.command == "index.html" })
-        assertTrue(merged.any { it.command == "npm run dev" })
-        assertTrue(merged.any { it.command == "python3 'main.py'" })
-        assertTrue(merged.any { it.command == "python3 'src/extra.py'" })
-        assertEquals("'dir with/quote'\"'\"'s.py'", IdeRunConfigManager.shellQuoteArg("dir with/quote's.py"))
-    }
 
     @Test
     fun `project problems scanner aggregates diagnostics across project ignores vendor and honors live buffers`() = runTest {
