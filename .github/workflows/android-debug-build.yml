@@ -2,14 +2,6 @@ name: Android Debug APK Build
 
 on:
   workflow_dispatch:
-    inputs:
-      build_profile:
-        description: "full = every ABI; arm32-slim = armeabi-v7a only"
-        type: choice
-        options:
-          - full
-          - arm32-slim
-        default: full
   push:
     branches:
       - main
@@ -21,14 +13,6 @@ jobs:
   build-debug-apk:
     name: Test & Build Debug APK
     runs-on: ubuntu-latest
-
-    env:
-      # `arm32-slim` builds only armeabi-v7a and is the right profile for a
-      # 32-bit phone. It stays wired to the (still-present) native library that
-      # a dependency ships; it no longer gates any downloaded runtime, because
-      # the in-app PRoot/Debian/Termux payload was removed in v2 Step 2 (the
-      # app now relies on the phone's own /system/bin/sh only).
-      BUILD_PROFILE: ${{ github.event.inputs.build_profile || 'full' }}
 
     steps:
       - name: Checkout repository

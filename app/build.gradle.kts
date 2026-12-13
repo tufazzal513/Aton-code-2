@@ -31,22 +31,6 @@ android {
     versionCode = 1
     versionName = "1.0.0"
 
-    // BUILD_PROFILE=arm32-slim (set by .github/workflows/android-debug-build.yml)
-    // limits the APK to armeabi-v7a. The default build ships three ABIs plus the
-    // PRoot/Debian runtime and lands around 146 MB; over a slow mobile link that
-    // download truncates and the APK arrives corrupt ("invalid stored block
-    // lengths"), which is a download problem, not a build one. The slim profile
-    // is for 32-bit phones that only ever need the native Termux prefix.
-    //
-    // Only the debug build is filtered: the release APK is signed with the
-    // upload key and must stay multi-ABI for distribution.
-    val buildProfile = System.getenv("BUILD_PROFILE") ?: "full"
-    if (buildProfile == "arm32-slim") {
-      ndk {
-        abiFilters.add("armeabi-v7a")
-      }
-    }
-
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -86,23 +70,6 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
-  }
-  // --- In-app Linux environment -------------------------------------------
-  // The only location an app may execute from on Android 10+ is
-  // nativeLibraryDir, which is populated from jniLibs/. That extraction only
-  // happens when legacy packaging is on; with the modern default the libraries
-  // stay compressed inside the APK and execve() fails.
-  packaging {
-    jniLibs {
-      useLegacyPackaging = true
-    }
-  }
-  androidResources {
-    // The Debian rootfs is a ~30 MB gzip stream that must reach the app
-    // byte-for-byte. It is stored as .bin (not .gz) because AGP would
-    // auto-decompress a .gz asset, and it is added to noCompress so it is not
-    // re-compressed into the APK either.
-    noCompress += listOf("bin")
   }
   buildFeatures {
     compose = true
@@ -160,12 +127,6 @@ dependencies {
   implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  // Rootfs extraction happens in-process: Android answers raw fork() with
-  // ENOSYS for app processes, so shelling out to tar is not an option.
-  implementation(libs.commons.compress)
-  implementation(libs.xz)
-  // Native PTY + VT100/xterm emulator for the shell (libtermux.so via JitPack).
-  implementation(libs.termux.terminal.emulator)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
