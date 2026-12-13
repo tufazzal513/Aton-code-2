@@ -1075,8 +1075,6 @@ fun AdvancedToolsSectionCard(
     onOpenPermissionsManager: () -> Unit,
     onOpenWebSearch: () -> Unit = {},
     onOpenGitHub: () -> Unit = {},
-    onOpenTerminal: () -> Unit = {},
-    onOpenTerminalSettings: () -> Unit = {},
     onOpenBackgroundTasks: () -> Unit,
     onExportWorkspace: () -> Unit,
     onClearHistory: () -> Unit,

@@ -14,7 +14,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DrawerValue
@@ -76,7 +75,6 @@ import com.atoncode.app.feature.sessions.SessionsScreen
 import com.atoncode.app.feature.sessions.SessionsViewModel
 import com.atoncode.app.feature.settings.SettingsAppScreen
 import com.atoncode.app.feature.settings.SettingsScreen
-import com.atoncode.app.feature.settings.SettingsTerminalScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
 import com.atoncode.app.feature.settings.SettingsWorkspaceScreen
 import com.atoncode.app.feature.settings.ThemeGalleryScreen
@@ -85,8 +83,6 @@ import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
 import com.atoncode.app.feature.storage.StorageScreen
 import com.atoncode.app.feature.storage.StorageViewModel
-import com.atoncode.app.feature.terminal.TerminalScreen
-import com.atoncode.app.feature.terminal.TerminalViewModel
 import kotlinx.coroutines.launch
 
 private data class TopLevelTab(
@@ -110,7 +106,6 @@ private val TopLevelTabs = listOf(
  */
 private val RailExtraTabs = listOf(
     TopLevelTab(SessionsRoute, "Chat history", Icons.Rounded.History, Icons.Rounded.History, "nav_sessions"),
-    TopLevelTab(TerminalRoute, "Terminal", Icons.Rounded.Terminal, Icons.Rounded.Terminal, "nav_terminal"),
     TopLevelTab(BrowserRoute(), "Browser", Icons.Rounded.Public, Icons.Rounded.Public, "nav_browser")
 )
 
@@ -126,12 +121,10 @@ private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
             destination.hasRoute<ImportProjectRoute>()
         SettingsRoute -> destination.hasRoute<SettingsRoute>() ||
             destination.hasRoute<StorageRoute>() ||
-            destination.hasRoute<SettingsTerminalRoute>() ||
             destination.hasRoute<SettingsWorkspaceRoute>() ||
             destination.hasRoute<SettingsAppRoute>() ||
             destination.hasRoute<ThemeGalleryRoute>() ||
             destination.hasRoute<ProvidersRoute>()
-        TerminalRoute -> destination.hasRoute<TerminalRoute>()
         BrowserRoute -> destination.hasRoute<BrowserRoute>()
         else -> false
     }
@@ -168,7 +161,6 @@ fun AtonNavHost(
         currentDest.hasRoute<SessionsRoute>() ||
         currentDest.hasRoute<ProjectsRoute>() ||
         currentDest.hasRoute<SettingsRoute>() ||
-        currentDest.hasRoute<TerminalRoute>() ||
         currentDest.hasRoute<BrowserRoute>()
 
     /** Open a chat session: replaces the current chat so ChatHome never churns. */
@@ -225,7 +217,6 @@ fun AtonNavHost(
                     onOpenAllChats = { navigateTopLevel(SessionsRoute) },
                     onOpenSession = { sessionId -> openSession(sessionId) },
                     onOpenProjects = { navigateTopLevel(ProjectsRoute) },
-                    onOpenTerminal = { navigateTopLevel(TerminalRoute) },
                     onOpenBrowser = { navigateTopLevel(BrowserRoute()) },
                     onOpenSettings = { navigateTopLevel(SettingsRoute) },
                     onClose = { scope.launch { drawerState.close() } }
@@ -452,9 +443,6 @@ fun AtonNavHost(
                             onOpenModels = { providerId ->
                                 navController.navigate(ModelsRoute(providerId))
                             },
-                            onOpenTerminal = {
-                                navController.navigate(SettingsTerminalRoute)
-                            },
                             onOpenWorkspace = {
                                 navController.navigate(SettingsWorkspaceRoute)
                             },
@@ -484,22 +472,6 @@ fun AtonNavHost(
                             onOpenProject = { projectId ->
                                 navController.navigate(ProjectBrowserRoute(projectId))
                             }
-                        )
-                    }
-
-                    composable<SettingsTerminalRoute> {
-                        val vm: SettingsViewModel = viewModel(
-                            factory = SettingsViewModel.Factory(
-                                container.repository,
-                                container.preferencesRepository,
-                                container.linuxEnvironment,
-                                container.prefixManager,
-                                container.nativeLibDirPath
-                            )
-                        )
-                        SettingsTerminalScreen(
-                            viewModel = vm,
-                            onBack = { navController.popBackStack() }
                         )
                     }
 
@@ -572,25 +544,6 @@ fun AtonNavHost(
                                     )
                                 )
                             }
-                        )
-                    }
-
-                    composable<TerminalRoute> {
-                        val vm: TerminalViewModel = viewModel(
-                            factory = TerminalViewModel.Factory(
-                                initialProjectId = null,
-                                initialSessionId = null,
-                                initialWorkingDirectory = null,
-                                repository = container.repository,
-                                preferencesRepository = container.preferencesRepository,
-                                standalone = true
-                            )
-                        )
-                        TerminalScreen(
-                            viewModel = vm,
-                            onBack = { navController.popBackStack() },
-                            showBackButton = true,
-                            onOpenDrawer = { scope.launch { drawerState.open() } }
                         )
                     }
 

@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -118,7 +117,6 @@ fun SettingsScreen(
     onOpenAddProvider: (String?) -> Unit,
     onOpenModels: (String?) -> Unit,
     onOpenWorkspace: () -> Unit = {},
-    onOpenTerminal: () -> Unit = {},
     onOpenApp: () -> Unit = {},
     onBack: () -> Unit = {},
     onOpenDrawer: (() -> Unit)? = null,
@@ -292,13 +290,6 @@ fun SettingsScreen(
     )
     val showAutoApprove = matches("auto-approve", "permissions", "full project access", "risky")
     val showPermissionRules = matches("permission rules", "wildcard", "allow", "ask", "deny")
-    val showLinux = matches(
-        "linux", "debian", "proot", "rootfs", "environment", "apt", "python", "node", "gcc"
-    )
-    val showTerminalBehaviour = matches(
-        "terminal", "approval mode", "timeout", "font size", "auto-scroll",
-        "auto scroll", "history", "output lines"
-    )
     val showMcp = matches(
         "mcp", "servers", "tools", "http",
         *uiState.mcpServers.map { it.name }.toTypedArray()
@@ -322,8 +313,8 @@ fun SettingsScreen(
     val showAbout = matches("about", "version", "privacy", "keystore", "open-source")
 
     val showAiHeader = showProviders || showAutoSwitch || showReasoning || showSkills
-    val showAgentHeader = showAutoApprove || showPermissionRules || showLinux ||
-        showTerminalBehaviour || showMcp ||
+    val showAgentHeader = showAutoApprove || showPermissionRules ||
+        showMcp ||
         showCustomCommands || showBackgroundWork || showCommandsExec
     val showWorkspaceHeader = showStorage || showEditorFiles || showGitHub || showConnection
     val showAppHeader = showAppearance || showAbout
@@ -358,14 +349,6 @@ fun SettingsScreen(
             if (groupOpen("Agent")) {
                 if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
                 if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
-                // One row now, not three cards: the terminal group moved to its
-                // own screen, so "linux" and "terminal_behaviour" both point at
-                // that single link row.
-                if (showLinux || showTerminalBehaviour) {
-                    map["linux"] = idx
-                    map["terminal_behaviour"] = idx
-                    idx++
-                }
                 if (showMcp) { map["mcp"] = idx; idx++ }
                 if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
                 if (showBackgroundWork) { map["background_work"] = idx; idx++ }
@@ -1098,36 +1081,6 @@ fun SettingsScreen(
                         onDeleteRule = viewModel::deletePermissionRule,
                         onAddRuleClick = { showAddPermRuleDialog = true }
                     )
-                }
-            }
-
-            // The three terminal cards (Linux environment, native prefix,
-            // terminal behaviour) are several screens of content, so they live
-            // on their own page now. The home only needs one way in.
-            if ((showLinux || showTerminalBehaviour) && groupOpen("Agent")) {
-                item(key = "terminal_link_section") {
-                    val status = when {
-                        viewModel.nativePrefixInstalled() -> "native prefix installed"
-                        uiState.linuxEnvironment.isReady -> "Linux installed"
-                        else -> "not set up"
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_terminal_row"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface
-                    ) {
-                        SettingsItemRow(
-                            title = "Terminal",
-                            subtitle = status,
-                            icon = Icons.Rounded.Terminal,
-                            tileTint = AtonTileTint.GREEN,
-                            showDivider = false,
-                            onClick = onOpenTerminal,
-                            testTag = "settings_open_terminal"
-                        )
-                    }
                 }
             }
 

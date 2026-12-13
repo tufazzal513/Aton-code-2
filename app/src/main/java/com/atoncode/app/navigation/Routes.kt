@@ -48,11 +48,6 @@ data class GitHubRoute(
 @Serializable
 data object StorageRoute
 
-/** S2-10 step 2: the terminal group has its own page instead of three cards
- *  buried in the settings home scroll. */
-@Serializable
-data object SettingsTerminalRoute
-
 /** S2-10 step 3: same split for the workspace group (storage, editor, GitHub,
  *  connection). */
 @Serializable
@@ -71,11 +66,6 @@ data object ThemeGalleryRoute
  *  The session list itself stays on [SessionsRoute], reachable from the drawer. */
 @Serializable
 data object ChatHomeRoute
-
-/** S3: standalone terminal page. `feature/terminal/TerminalScreen.kt` already
- *  existed but was never routed; this wires it into the shell drawer. */
-@Serializable
-data object TerminalRoute
 
 /** S3 (functional-lite): in-app browser / HTML preview page. `url` carries an
  *  optional initial target (http(s):// or a local file path). */

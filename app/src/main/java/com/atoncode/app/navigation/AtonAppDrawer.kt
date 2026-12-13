@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,7 +61,6 @@ fun AtonAppDrawerContent(
     onOpenAllChats: () -> Unit,
     onOpenSession: (String) -> Unit,
     onOpenProjects: () -> Unit,
-    onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenSettings: () -> Unit,
     onClose: () -> Unit
@@ -182,12 +180,6 @@ fun AtonAppDrawerContent(
                     label = "Projects",
                     testTag = "drawer_projects",
                     onClick = { onOpenProjects(); onClose() }
-                )
-                DrawerNavItem(
-                    icon = Icons.Rounded.Terminal,
-                    label = "Terminal",
-                    testTag = "drawer_terminal",
-                    onClick = { onOpenTerminal(); onClose() }
                 )
                 DrawerNavItem(
                     icon = Icons.Rounded.Public,
