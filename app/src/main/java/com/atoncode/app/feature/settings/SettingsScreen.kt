@@ -60,7 +60,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,9 +75,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.background.VoiceCompletionHelper
 import com.atoncode.app.core.database.CustomCommandEntity
@@ -132,7 +128,6 @@ fun SettingsScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var activeDialog by remember { mutableStateOf<ActiveSettingsDialog?>(null) }
-    val lifecycleOwner = LocalLifecycleOwner.current
     var showChooseProviderSheet by remember { mutableStateOf(false) }
     var showCustomProviderDialog by remember { mutableStateOf(false) }
     var customDialogEditingProvider by remember { mutableStateOf<ProviderEntity?>(null) }
@@ -233,20 +228,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.refreshLinuxEnvironment()
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshLinuxEnvironment()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(uiState.statusMessage) {
@@ -483,19 +464,6 @@ fun SettingsScreen(
             // 3-tile quick status strip
             if (trimmedQuery.isEmpty()) {
                 item(key = "settings_status_strip") {
-                    // Either environment counts as a working Linux side: the
-                    // native Termux prefix (slim builds) or the PRoot + Debian
-                    // rootfs (full builds). Checking only the latter made the
-                    // strip read "not installed" right after installing the
-                    // prefix.
-                    val linuxInstalled = uiState.linuxEnvironment.isReady ||
-                        viewModel.nativePrefixInstalled()
-                    val linuxLabel = if (linuxInstalled) "installed" else "not installed"
-                    val linuxColor = if (linuxInstalled) {
-                        atonColors.success
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
                     val githubAccount = uiState.gitHubActiveAccount
                     val githubSubtitle = githubAccount?.let { "@${it.login}" } ?: "not connected"
 
@@ -514,18 +482,6 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("settings_strip_providers")
-                        )
-                        SettingsStatusStripTile(
-                            title = "Linux",
-                            subtitle = linuxLabel,
-                            subtitleColor = linuxColor,
-                            onClick = {
-                                expandedGroup = "Agent"
-                                pendingScrollSection = "linux"
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_strip_linux")
                         )
                         SettingsStatusStripTile(
                             title = "GitHub",
@@ -552,7 +508,7 @@ fun SettingsScreen(
                     EmptyState(
                         icon = Icons.Rounded.SearchOff,
                         title = "No matching settings",
-                        subtitle = "Try another keyword like providers, Linux, GitHub, or language.",
+                        subtitle = "Try another keyword like providers, GitHub, or language.",
                         actionLabel = "Clear search",
                         onAction = { searchQuery = "" },
                         testTag = "settings_search_empty"

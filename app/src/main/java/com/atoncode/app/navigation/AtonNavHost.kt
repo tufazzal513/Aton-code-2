@@ -356,7 +356,7 @@ fun AtonNavHost(
                         val vm: ProjectsViewModel = viewModel(
                             factory = ProjectsViewModel.Factory(
                                 container.repository,
-                                container.preferencesRepository,
+                                container.preferencesRepository
                                 container.projectFileManager
                             )
                         )
@@ -425,10 +425,7 @@ fun AtonNavHost(
                         val vm: SettingsViewModel = viewModel(
                             factory = SettingsViewModel.Factory(
                                 container.repository,
-                                container.preferencesRepository,
-                                container.linuxEnvironment,
-                                container.prefixManager,
-                                container.nativeLibDirPath
+                                container.preferencesRepository
                             )
                         )
                         SettingsScreen(
@@ -462,7 +459,7 @@ fun AtonNavHost(
                         val vm: StorageViewModel = viewModel(
                             factory = StorageViewModel.Factory(
                                 container.repository,
-                                container.preferencesRepository,
+                                container.preferencesRepository
                                 container.projectFileManager
                             )
                         )
@@ -479,10 +476,7 @@ fun AtonNavHost(
                         val vm: SettingsViewModel = viewModel(
                             factory = SettingsViewModel.Factory(
                                 container.repository,
-                                container.preferencesRepository,
-                                container.linuxEnvironment,
-                                container.prefixManager,
-                                container.nativeLibDirPath
+                                container.preferencesRepository
                             )
                         )
                         SettingsWorkspaceScreen(
@@ -497,10 +491,7 @@ fun AtonNavHost(
                         val vm: SettingsViewModel = viewModel(
                             factory = SettingsViewModel.Factory(
                                 container.repository,
-                                container.preferencesRepository,
-                                container.linuxEnvironment,
-                                container.prefixManager,
-                                container.nativeLibDirPath
+                                container.preferencesRepository
                             )
                         )
                         SettingsAppScreen(
@@ -514,10 +505,7 @@ fun AtonNavHost(
                         val vm: SettingsViewModel = viewModel(
                             factory = SettingsViewModel.Factory(
                                 container.repository,
-                                container.preferencesRepository,
-                                container.linuxEnvironment,
-                                container.prefixManager,
-                                container.nativeLibDirPath
+                                container.preferencesRepository
                             )
                         )
                         ThemeGalleryScreen(

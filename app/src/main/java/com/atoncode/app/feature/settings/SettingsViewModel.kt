@@ -22,9 +22,6 @@ import com.atoncode.app.core.mcp.McpRuntimeSnapshot
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.core.mcp.McpToolRegistry
 import com.atoncode.app.core.mcp.McpTransportType
-import com.atoncode.app.core.shell.NativePtyProbe
-import com.atoncode.app.core.shell.PrefixManager
-import com.atoncode.app.core.shell.PtyEnvironment
 import com.atoncode.app.core.ui.theme.AtonThemeSeed
 import com.atoncode.app.core.ui.theme.BuiltInThemes
 import com.atoncode.app.core.ui.theme.ThemeManager
@@ -82,23 +79,12 @@ data class SettingsUiState(
     val isPollingGitHubDevice: Boolean = false,
     val gitHubAuthError: String? = null,
     val storageStatus: com.atoncode.app.data.repository.WorkspaceStorageStatus =
-        com.atoncode.app.data.repository.WorkspaceStorageStatus(),
-    /** Bundled Debian/PRoot environment. Null until the manager is reachable. */
-    val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentState =
-        com.atoncode.app.core.linux.LinuxEnvironmentState()
+        com.atoncode.app.data.repository.WorkspaceStorageStatus()
 )
 
 class SettingsViewModel(
     private val repository: AtonRepository,
-    private val preferencesRepository: UserPreferencesRepository,
-    private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null,
-    /**
-     * Installs the native Termux prefix. Null when the app was created without a
-     * `Context` (unit tests); the section then reports "unavailable".
-     */
-    private val prefixManager: PrefixManager? = null,
-    /** Path of the unpacked native libraries; holds `libtermux.so`. */
-    private val nativeLibDir: String? = null
+    private val preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
     private val asyncState = MutableStateFlow(Pair<Boolean, String?>(false, null))
@@ -107,11 +93,7 @@ class SettingsViewModel(
     private val phase7InspectState = MutableStateFlow(Pair<String?, String?>(null, null))
     private val projectConfigState = MutableStateFlow(ProjectLoadedConfig())
     private val githubAuthBundleState = MutableStateFlow(GitHubSettingsBundle())
-    private val linuxDiagnostics = MutableStateFlow<String?>(null)
     private var gitHubDevicePollJob: Job? = null
-
-    /** Output of the last [runLinuxDiagnostics] call, shown on the settings card. */
-    val linuxDiagnosticsState: StateFlow<String?> = linuxDiagnostics
 
     init {
         viewModelScope.launch {
@@ -174,21 +156,13 @@ class SettingsViewModel(
         ExtraMetaBundle(projCfg, importProgress, ghPair.first, ghPair.second)
     }
 
-    /** Bundled Linux environment state; a static value when unavailable. */
-    private val linuxStateFlow: kotlinx.coroutines.flow.Flow<com.atoncode.app.core.linux.LinuxEnvironmentState> =
-        linuxEnvironment?.state ?: kotlinx.coroutines.flow.flowOf(com.atoncode.app.core.linux.LinuxEnvironmentState())
-
     val uiState: StateFlow<SettingsUiState> = combine(
         configFlows,
         toolFlows,
         phase7RuntimeFlows,
-        // Nested so the outer combine stays at five sources, which is the
-        // largest overload kotlinx.coroutines provides with typed lambdas.
-        combine(extraMetaFlow, linuxStateFlow) { extra, linux -> extra to linux },
+        extraMetaFlow,
         repository.workspaceStorageStatus
-    ) { cfg, tools, p7, extraAndLinux, storageStatus ->
-        val extra = extraAndLinux.first
-        val linuxState = extraAndLinux.second
+    ) { cfg, tools, p7, extra, storageStatus ->
         val ghBundle = extra.gitHubBundle
         SettingsUiState(
             preferences = cfg.prefs,
@@ -218,8 +192,7 @@ class SettingsViewModel(
             gitHubDeviceCode = ghBundle.deviceCode,
             isPollingGitHubDevice = ghBundle.isPollingDevice,
             gitHubAuthError = ghBundle.authError,
-            storageStatus = storageStatus,
-            linuxEnvironment = linuxState
+            storageStatus = storageStatus
         )
     }.stateIn(
         scope = viewModelScope,
@@ -859,168 +832,10 @@ class SettingsViewModel(
         }
     }
 
-    // --- Bundled Linux environment -----------------------------------------
-
-    /**
-     * Unpacks the Debian rootfs. Progress is published through
-     * [LinuxEnvironmentManager.state], so the UI needs no polling.
-     */
-    fun installLinuxEnvironment() {
-        val manager = linuxEnvironment ?: run {
-            asyncState.value = asyncState.value.copy(second = "Linux environment is unavailable in this build.")
-            return
-        }
-        viewModelScope.launch {
-            manager.refresh()
-            val result = manager.install()
-            if (result.isFailure) {
-                asyncState.value = asyncState.value.copy(
-                    second = "Linux setup failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
-                )
-            } else {
-                asyncState.value = asyncState.value.copy(second = "Linux environment installed")
-            }
-        }
-    }
-
-    fun resetLinuxEnvironment() {
-        val manager = linuxEnvironment ?: return
-        viewModelScope.launch {
-            val result = manager.reset()
-            asyncState.value = asyncState.value.copy(
-                second = if (result.isSuccess) "Linux filesystem removed" else "Could not remove the Linux filesystem"
-            )
-        }
-    }
-
-    fun refreshLinuxEnvironment() {
-        val manager = linuxEnvironment ?: return
-        viewModelScope.launch { manager.refresh() }
-    }
-
-    /** Runs the environment's self-check and shows the output on the card. */
-    fun runLinuxDiagnostics() {
-        val manager = linuxEnvironment ?: return
-        viewModelScope.launch {
-            val report = manager.diagnose()
-            linuxDiagnostics.value = report
-        }
-    }
-
-    fun clearLinuxDiagnostics() {
-        linuxDiagnostics.value = null
-    }
-
-    // --- Native Termux prefix (libtermux.so PTY, no PRoot) ------------------
-
-    /** True when this build packaged `libtermux.so` for the device's ABI. */
-    fun nativePtyAvailable(): Boolean = PtyEnvironment.hasLibtermux(nativeLibDir)
-
-    /**
-     * True when the native Termux prefix has already been extracted. Used by the
-     * settings status strip so a slim build (no PRoot, no Debian rootfs) does not
-     * permanently read "not installed" after the prefix was installed fine.
-     */
-    fun nativePrefixInstalled(): Boolean = prefixManager?.isInstalled() ?: false
-
-    /**
-     * Runs a real command through the native pseudo-terminal and prints what
-     * came back.
-     *
-     * This is the spike that decides whether the native-prefix path is viable on
-     * this device: `libtermux.so` creates the pty with `fork()`+`setsid()` inside
-     * the app process, and on some 32-bit builds that can fail with `ENOSYS`.
-     * The probe's output is the evidence, so it is printed verbatim rather than
-     * summarised.
-     */
-    fun runNativePtyProbe() {
-        viewModelScope.launch {
-            val env = PtyEnvironment.inspect(nativeLibDir)
-            val body = buildString {
-                appendLine("=== Native PTY self-check ===")
-                appendLine("ABIs: ${env.supportedAbis.joinToString(", ").ifBlank { "unknown" }}")
-                appendLine("Primary ABI: ${env.primaryAbi.ifBlank { "unknown" }}")
-                appendLine("64-bit process: ${env.is64Bit}")
-                appendLine("SDK: ${env.sdkInt}")
-                appendLine("Seccomp mode: ${env.seccompMode}")
-                appendLine("libtermux.so: ${env.libtermuxPath ?: "not packaged for this ABI"}")
-                if (!env.hasLibtermux) {
-                    appendLine()
-                    appendLine("Native PTY unavailable: libtermux.so is missing.")
-                    appendLine("The APK was built without the armeabi-v7a library.")
-                } else {
-                    appendLine("Running /system/bin/sh on the pty…")
-                    appendLine()
-                    val result = kotlinx.coroutines.withContext(
-                        kotlinx.coroutines.Dispatchers.IO
-                    ) { NativePtyProbe().run() }
-                    appendLine("pty created: ${result.ptyCreated}")
-                    appendLine("pid: ${result.pid}")
-                    appendLine("exit code: ${result.exitCode ?: "none"}")
-                    result.error?.let { appendLine("error: $it") }
-                    appendLine()
-                    appendLine("--- output ---")
-                    appendLine(result.output.trim())
-                }
-                linuxEnvironment?.let { manager ->
-                    appendLine()
-                    appendLine(manager.diagnose())
-                }
-            }
-            linuxDiagnostics.value = body
-        }
-    }
-
-    /**
-     * Extracts the bundled Termux bootstrap into the app's data directory and
-     * writes the apt/dpkg configuration the prefix needs.
-     */
-    fun installNativePrefix() {
-        val manager = prefixManager ?: run {
-            asyncState.value = asyncState.value.copy(second = "Native prefix is unavailable in this build.")
-            return
-        }
-        viewModelScope.launch {
-            linuxDiagnostics.value = "Extracting the Termux bootstrap… this can take a minute."
-            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                manager.install()
-            }
-            val body = buildString {
-                appendLine("=== Native prefix install ===")
-                appendLine(result.message)
-                appendLine()
-                if (result.success && manager.layout.bash.isFile) {
-                    appendLine("Running bash --version on the pty…")
-                    appendLine()
-                    val probe = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        NativePtyProbe().run(
-                            shellPath = manager.layout.bash.absolutePath,
-                            cwd = manager.layout.homeDir.absolutePath,
-                            command = "echo ATON_PREFIX_OK; echo \$PREFIX; bash --version | head -n 1; id",
-                            environment = NativePtyProbe.prefixEnvironment(
-                                prefixPath = "${manager.guestFilesDir}/usr",
-                                homePath = "${manager.guestFilesDir}/home"
-                            )
-                        )
-                    }
-                    appendLine("pty created: ${probe.ptyCreated}")
-                    appendLine("exit code: ${probe.exitCode ?: "none"}")
-                    probe.error?.let { appendLine("error: $it") }
-                    appendLine()
-                    appendLine("--- output ---")
-                    appendLine(probe.output.trim())
-                }
-                appendLine()
-                manager.statusLines().forEach { appendLine(it) }
-            }
-            linuxDiagnostics.value = body
-            asyncState.value = asyncState.value.copy(second = result.message)
-        }
-    }
 
     // --- Terminal behaviour -------------------------------------------------
-    // These six values were already read by TerminalEngineConfig and the
-    // terminal screen, but nothing could change them from the UI.
+    // These six values are read by TerminalEngineConfig (the terminal settings
+    // rows themselves live in the IDE bottom panel after PIVOT v2).
 
     fun setTerminalApprovalMode(mode: TerminalApprovalMode) {
         viewModelScope.launch { preferencesRepository.setTerminalApprovalMode(mode) }
@@ -1233,20 +1048,11 @@ class SettingsViewModel(
 
     class Factory(
         private val repository: AtonRepository,
-        private val preferencesRepository: UserPreferencesRepository,
-        private val linuxEnvironment: com.atoncode.app.core.linux.LinuxEnvironmentManager? = null,
-        private val prefixManager: PrefixManager? = null,
-        private val nativeLibDir: String? = null
+        private val preferencesRepository: UserPreferencesRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(
-                repository,
-                preferencesRepository,
-                linuxEnvironment,
-                prefixManager,
-                nativeLibDir
-            ) as T
+            return SettingsViewModel(repository, preferencesRepository) as T
         }
     }
 }
