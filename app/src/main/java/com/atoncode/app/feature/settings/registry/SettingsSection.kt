@@ -29,8 +29,8 @@ enum class SettingsSection(
     DEVELOP(
         key = "develop",
         title = "Develop",
-        summary = "Terminal, Linux, editor, permissions, commands, GitHub",
-        iconKey = "terminal"
+        summary = "Editor, permissions, commands, project tree, GitHub",
+        iconKey = "code"
     ),
     DATA(
         key = "data",
@@ -54,7 +54,6 @@ enum class SettingsSubPage {
     DEVELOP,
     DATA,
     SYSTEM,
-    TERMINAL,
     WORKSPACE,
     GITHUB,
     STORAGE

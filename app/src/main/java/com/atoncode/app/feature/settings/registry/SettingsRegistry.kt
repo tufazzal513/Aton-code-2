@@ -245,42 +245,10 @@ object SettingsRegistry {
                 "commands", "command", "custom commands", "slash commands", "execution",
                 "timeout", "auto-approve commands", "shell"
             ),
-            iconKey = "terminal",
+            iconKey = "code",
             destination = SettingsDestination.SubPage(SettingsSubPage.DEVELOP),
             focusKey = "commands_exec_section",
             preferenceKeys = listOf("auto_approve_commands", "command_timeout_seconds")
-        ),
-        SettingEntry(
-            id = "dev.terminal",
-            title = "Terminal behaviour",
-            summary = "Approval mode, timeout, output limit, font size, auto-scroll",
-            section = SettingsSection.DEVELOP,
-            keywords = listOf(
-                "terminal", "shell", "approval mode", "timeout", "font size",
-                "auto-scroll", "auto scroll", "history", "output lines", "working dir"
-            ),
-            iconKey = "terminal",
-            destination = SettingsDestination.SubPage(SettingsSubPage.TERMINAL),
-            focusKey = "terminal_behaviour_section",
-            preferenceKeys = listOf(
-                "terminal_approval_mode", "terminal_timeout_seconds",
-                "terminal_output_line_limit", "terminal_history_enabled",
-                "terminal_auto_scroll", "terminal_font_size_sp",
-                "terminal_default_working_dir"
-            )
-        ),
-        SettingEntry(
-            id = "dev.linux",
-            title = "Linux environment",
-            summary = "PRoot Debian rootfs and the native Termux prefix",
-            section = SettingsSection.DEVELOP,
-            keywords = listOf(
-                "linux", "debian", "proot", "rootfs", "environment", "apt", "python",
-                "node", "gcc", "prefix", "termux", "bash", "diagnostics", "toolchain"
-            ),
-            iconKey = "terminal",
-            destination = SettingsDestination.SubPage(SettingsSubPage.TERMINAL),
-            focusKey = "linux_section"
         ),
         SettingEntry(
             id = "dev.editor",

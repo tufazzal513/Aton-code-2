@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -42,7 +41,6 @@ object SettingsEntryIcons {
         "search" to Icons.Rounded.Search,
         "shield" to Icons.Rounded.Shield,
         "security" to Icons.Rounded.Security,
-        "terminal" to Icons.Rounded.Terminal,
         "code" to Icons.Rounded.Code,
         "folder" to Icons.Rounded.Folder,
         "github" to Icons.Rounded.UploadFile,

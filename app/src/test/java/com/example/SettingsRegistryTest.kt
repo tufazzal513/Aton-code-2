@@ -19,12 +19,32 @@ import org.junit.Test
  *     exactly one registry entry, so no setting can fall out of search when a
  *     key is added or renamed. Parsed from source on purpose — the `Keys`
  *     object is private and this must fail loudly if it drifts.
+ *     Retired keys (see [retiredPreferenceKeys]) are stored but intentionally
+ *     have no search entry; they must be listed explicitly here, never silently
+ *     dropped, so removing one is a deliberate, reviewable change.
  *  2. Search never indexes stored values: an entry may only expose names and
  *     keywords, and the search text is built from those alone.
  */
 class SettingsRegistryTest {
 
     private val preferenceKey = Regex("""(?:string|boolean|int|float)PreferencesKey\("([a-z0-9_]+)"\)""")
+
+    /**
+     * Keys that are still persisted on disk but whose Settings surface was
+     * removed in PIVOT v2 Step 2 (decision S2-2): the standalone terminal and
+     * the in-app Linux environment are gone, so the seven `terminal_*` keys
+     * keep their stored values for compatibility but are no longer searchable.
+     * They must never be re-owned or re-indexed without a fresh review.
+     */
+    private val retiredPreferenceKeys = setOf(
+        "terminal_approval_mode",
+        "terminal_timeout_seconds",
+        "terminal_output_line_limit",
+        "terminal_history_enabled",
+        "terminal_auto_scroll",
+        "terminal_font_size_sp",
+        "terminal_default_working_dir"
+    )
 
     @Test
     fun `every stored preference key is owned by exactly one entry`() {
@@ -36,7 +56,7 @@ class SettingsRegistryTest {
         )
 
         val owned = SettingsRegistry.preferenceKeyOwner
-        val missing = declared.filterNot { owned.containsKey(it) }.sorted()
+        val missing = declared.filterNot { owned.containsKey(it) || it in retiredPreferenceKeys }.sorted()
         val unknown = owned.keys.filterNot { it in declared }.sorted()
 
         assertTrue(
@@ -49,10 +69,24 @@ class SettingsRegistryTest {
                 unknown.joinToString("\n"),
             unknown.isEmpty()
         )
+        // A typo in the retired list would otherwise hide a real key; and a
+        // retired key that becomes owned again must be an explicit review.
         assertEquals(
-            "A key must belong to exactly one entry, otherwise a deep link is ambiguous.",
+            "retiredPreferenceKeys lists keys that are not stored any more: " +
+                retiredPreferenceKeys.filterNot { it in declared },
+            emptyList<String>(),
+            retiredPreferenceKeys.filterNot { it in declared }
+        )
+        assertEquals(
+            "Retired keys must not silently become searchable again: " +
+                retiredPreferenceKeys.filter { owned.containsKey(it) },
+            emptyList<String>(),
+            retiredPreferenceKeys.filter { owned.containsKey(it) }
+        )
+        assertEquals(
+            "Every stored key must be either owned by one entry or explicitly retired.",
             declared.size,
-            owned.size
+            owned.size + retiredPreferenceKeys.size
         )
     }
 
@@ -107,8 +141,6 @@ class SettingsRegistryTest {
             "skills" to "ai.skills",
             "auto-approve" to "dev.permissions",
             "permission rules" to "dev.permissions",
-            "proot" to "dev.linux",
-            "output lines" to "dev.terminal",
             "mcp" to "ai.mcp",
             "slash commands" to "dev.commands",
             "voice" to "general.background",
