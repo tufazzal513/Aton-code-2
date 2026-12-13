@@ -369,7 +369,7 @@ object SettingsRegistry {
         SettingEntry(
             id = "system.diagnostics",
             title = "Diagnostics",
-            summary = "Probe the shell environment and PRoot runtime",
+            summary = "Probe the shell environment and diagnostics",
             section = SettingsSection.SYSTEM,
             keywords = listOf("diagnostics", "troubleshoot", "probe", "log", "error", "environment", "paths"),
             iconKey = "bug",

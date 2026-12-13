@@ -67,9 +67,8 @@ internal fun postOnMainLooper(block: () -> Unit) {
  * The shell contract that the rest of the app talks to.
  *
  * It exists so the UI and the agent never learn whether a command ran through
- * PRoot, through the native Termux pty, or through a plain `ProcessBuilder` in
- * a unit test. The native implementation is [LocalPtySession]; the PRoot one is
- * the existing `ProotTerminalBackend`.
+ * a plain `ProcessBuilder` in a unit test. The implementation is
+ * [LocalPtySession].
  */
 interface ShellBackend {
 

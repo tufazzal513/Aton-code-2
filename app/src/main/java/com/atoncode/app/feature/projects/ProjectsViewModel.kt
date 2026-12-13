@@ -3407,7 +3407,7 @@ class ProjectBrowserViewModel(
             return
         }
         if (!state.hasPosixGitBinary) {
-            reportStatus("Install git in the built-in Debian shell (or use GitHub Sync)")
+            reportStatus("Install git in the device shell (or use GitHub Sync)")
             return
         }
         val targets = selectedPaths.filter { it in state.gitStatuses.keys }
@@ -3451,7 +3451,7 @@ class ProjectBrowserViewModel(
         val canLocalCommit = state.isGitRepo && state.project?.treeUri?.isNullOrBlank() != false && state.hasPosixGitBinary
         val canGitHubPush = state.gitHubSyncStatus?.isSynced == true
         if (!canLocalCommit && !canGitHubPush) {
-            reportStatus("Install git in the built-in Debian shell or link GitHub Sync")
+            reportStatus("Install git in the device shell or link GitHub Sync")
             return
         }
         viewModelScope.launch {

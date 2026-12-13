@@ -1118,7 +1118,7 @@ fun GitToolWindowContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Install git in the built-in Debian shell from the Terminal panel.",
+                    text = "Install git in the device shell from the Terminal panel.",
                     style = IdeTypography.statusBar,
                     color = ide.muted,
                     modifier = Modifier.weight(1f),

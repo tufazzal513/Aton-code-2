@@ -255,8 +255,8 @@ object PrefixProvisioner {
     private const val SYMLINKS_TXT = "SYMLINKS.txt"
 
     private fun applyMode(file: File, mode: Int) {
-        // Same reasoning as RootfsExtractor: only the executable bit is safe to
-        // set on Android, and a directory always needs to stay traversable.
+        // Only the executable bit is safe to set on Android, and a directory
+        // always needs to stay traversable.
         val executable = (mode and 0b001_001_001) != 0 || mode == 0
         runCatching { file.setExecutable(executable, false) }
     }
