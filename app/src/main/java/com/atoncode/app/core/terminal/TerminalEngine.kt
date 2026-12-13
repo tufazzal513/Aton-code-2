@@ -64,6 +64,10 @@ data class CommandOutputLookupResult(
 /**
  * Central coordinator for terminal sessions, environment inspection, SAF-aware POSIX
  * working directory resolution, permission enforcement, real process execution, and persistence.
+ *
+ * After the PIVOT there is exactly one production backend:
+ * [AndroidShellBackend] (the platform `/system/bin/sh`). The parameter stays
+ * injectable so tests can substitute a fake; no backend *selection* happens here.
  */
 class TerminalEngine(
     private val appFilesDir: File,
