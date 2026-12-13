@@ -16,14 +16,12 @@ android {
   defaultConfig {
     applicationId = "aton.codes"
     minSdk = 26
-    // Deliberately pinned at 28, exactly like Termux and AntiGem.
-    // Android 10+ (SELinux W^X, commit 0dd738d8) gives any app with
-    // targetSdk >= 29 the plain `untrusted_app` domain, which has no
-    // `execute_no_trans` on `app_data_file`: execve() of the relocated
-    // Termux binaries under /data/data/aton.codes/files/usr/bin fails with
-    // "Permission denied", so bash/apt cannot start. targetSdk 26..28 maps
-    // to the `untrusted_app_27` domain, which still has that permission.
-    // Android 14+ requires a minimum targetSdk of 23, so 28 installs fine.
+    // Deliberately pinned at 28 (v2 keeps this value on purpose; do not change).
+    // It was originally chosen for the removed in-app Linux runtime: on Android 10+
+    // any app with targetSdk >= 29 runs in the plain `untrusted_app` domain, which
+    // has no `execute_no_trans` on `app_data_file`. The PRoot/Termux payload is gone
+    // in v2, but the pinned value is kept so the app's storage/permission behaviour
+    // does not change in the middle of the pivot.
     // Cost: cannot be published on Google Play (it is already excluded by
     // the MANAGE_EXTERNAL_STORAGE policy) and Android 14+ shows a one-time
     // "built for an older version of Android" warning.
