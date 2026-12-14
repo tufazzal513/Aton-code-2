@@ -27,8 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.atoncode.app.core.terminal.TerminalApprovalDecision
-import com.atoncode.app.core.terminal.TerminalApprovalRequest
+import com.atoncode.app.core.command.TerminalApprovalDecision
+import com.atoncode.app.core.command.TerminalApprovalRequest
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography

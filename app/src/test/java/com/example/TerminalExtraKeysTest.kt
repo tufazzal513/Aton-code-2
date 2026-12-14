@@ -1,8 +1,8 @@
 package com.example
 
-import com.atoncode.app.core.shell.KeyModifier
-import com.atoncode.app.core.shell.TerminalExtraKeys
-import com.atoncode.app.core.shell.TerminalKey
+import com.atoncode.app.core.command.KeyModifier
+import com.atoncode.app.core.command.TerminalExtraKeys
+import com.atoncode.app.core.command.TerminalKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

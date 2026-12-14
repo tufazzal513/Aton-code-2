@@ -1,4 +1,4 @@
-package com.atoncode.app.core.shell
+package com.atoncode.app.core.command
 
 /**
  * A key on the extra-keys bar shown above the soft keyboard.

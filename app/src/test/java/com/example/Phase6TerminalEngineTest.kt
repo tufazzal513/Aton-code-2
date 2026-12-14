@@ -32,7 +32,7 @@ import com.atoncode.app.core.command.CommandRiskClassifier
 import com.atoncode.app.core.terminal.DetectedExecutable
 import com.atoncode.app.core.terminal.InMemoryTerminalHistoryStore
 import com.atoncode.app.core.command.ShellCommandParser
-import com.atoncode.app.core.terminal.TerminalApprovalDecision
+import com.atoncode.app.core.command.TerminalApprovalDecision
 import com.atoncode.app.core.terminal.TerminalBackend
 import com.atoncode.app.core.terminal.TerminalBackendOutcome
 import com.atoncode.app.core.terminal.TerminalCommand

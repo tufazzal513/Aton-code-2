@@ -1,6 +1,6 @@
 package com.atoncode.app.core.agent
 
-import com.atoncode.app.core.terminal.TerminalApprovalDecision
+import com.atoncode.app.core.command.TerminalApprovalDecision
 import com.atoncode.app.core.terminal.TerminalEngine
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

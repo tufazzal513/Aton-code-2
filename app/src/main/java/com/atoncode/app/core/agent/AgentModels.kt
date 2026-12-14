@@ -6,8 +6,8 @@ import com.atoncode.app.core.commands.ResolvedCommandContext
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
-import com.atoncode.app.core.terminal.TerminalApprovalDecision
-import com.atoncode.app.core.terminal.TerminalApprovalRequest
+import com.atoncode.app.core.command.TerminalApprovalDecision
+import com.atoncode.app.core.command.TerminalApprovalRequest
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory

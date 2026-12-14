@@ -2,6 +2,8 @@ package com.atoncode.app.core.terminal
 
 import android.net.Uri
 import com.atoncode.app.core.command.ShellCommandParser
+import com.atoncode.app.core.command.TerminalApprovalDecision
+import com.atoncode.app.core.command.TerminalApprovalRequest
 import com.atoncode.app.core.command.TerminalSecretRedactor
 import com.atoncode.app.core.command.WorkingDirectoryValidator
 import com.atoncode.app.core.database.TerminalExecutionStatus
@@ -23,26 +25,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-
-enum class TerminalApprovalDecision {
-    ALLOW_ONCE,
-    ALLOW_CATEGORY_ALWAYS,
-    REJECT,
-    CANCEL
-}
-
-data class TerminalApprovalRequest(
-    val approvalId: String = UUID.randomUUID().toString(),
-    val terminalSessionId: String,
-    val commandText: String,
-    val sanitizedCommand: String,
-    val workingDirectory: String,
-    val riskLevel: CommandRiskLevel,
-    val category: TerminalCommandCategory,
-    val reason: String,
-    val allowAlwaysOption: Boolean,
-    val initiatedByAgent: Boolean
-)
 
 data class TerminalEngineConfig(
     val defaultWorkingDir: String = "",

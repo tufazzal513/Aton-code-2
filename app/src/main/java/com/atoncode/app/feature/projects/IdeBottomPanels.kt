@@ -90,12 +90,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
-import com.atoncode.app.core.shell.KeyModifier
-import com.atoncode.app.core.shell.TerminalExtraKeys
+import com.atoncode.app.core.command.KeyModifier
+import com.atoncode.app.core.command.TerminalExtraKeys
 import com.atoncode.app.core.terminal.TerminalAnsiParser
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.core.terminal.TerminalApprovalDecision
-import com.atoncode.app.core.terminal.TerminalApprovalRequest
+import com.atoncode.app.core.command.TerminalApprovalDecision
+import com.atoncode.app.core.command.TerminalApprovalRequest
 import com.atoncode.app.core.terminal.TerminalOutputType
 import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.core.ui.components.FileTypeIcon
