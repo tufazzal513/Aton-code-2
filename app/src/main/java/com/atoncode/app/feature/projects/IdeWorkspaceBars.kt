@@ -65,8 +65,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.SpaceBar
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.automirrored.rounded.WrapText
@@ -103,7 +101,6 @@ import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
-import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
@@ -116,7 +113,6 @@ import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorTabState
 
 enum class IdeBottomToolTab(val label: String) {
-    TERMINAL("Terminal"),
     PROBLEMS("Problems"),
     GIT("Git"),
     ATON("ATON")
@@ -744,14 +740,6 @@ fun IdeToolWindowBar(
                     modifier = Modifier.weight(1f)
                 )
                 ToolWindowBarItem(
-                    icon = Icons.Rounded.Terminal,
-                    label = "Terminal",
-                    selected = activeBottomTab == IdeBottomToolTab.TERMINAL,
-                    onClick = { onBottomTabClick(IdeBottomToolTab.TERMINAL) },
-                    testTag = "tool_bar_terminal",
-                    modifier = Modifier.weight(1f)
-                )
-                ToolWindowBarItem(
                     icon = Icons.Rounded.ErrorOutline,
                     label = "Problems",
                     selected = activeBottomTab == IdeBottomToolTab.PROBLEMS,
@@ -1130,7 +1118,6 @@ fun IdeBottomToolPanel(
     projectPath: String,
     gitBranch: String?,
     isGitRepo: Boolean,
-    hasPosixGitBinary: Boolean,
     gitStatuses: Map<String, GitFileStatus>,
     gitHubSyncStatus: GitHubWorkspaceSyncStatus?,
     gitCommitMessageDraft: String,
@@ -1142,26 +1129,12 @@ fun IdeBottomToolPanel(
     onAskAtonAboutProjectOrFile: () -> Unit,
     onAskAtonAboutPath: (String) -> Unit,
     onOpenFile: (String) -> Unit,
-    onOpenInTerminal: () -> Unit,
     activeDiagnostics: List<CodeDiagnostic> = emptyList(),
     projectDiagnostics: List<ProjectDiagnosticItem> = emptyList(),
     projectDiagnosticsScannedFiles: Int = 0,
     projectDiagnosticsScanning: Boolean = false,
     onRefreshProblems: () -> Unit = {},
     onOpenProblemLocation: (String, Int) -> Unit = { path, _ -> onOpenFile(path) },
-    terminalSnapshot: TerminalSessionSnapshot? = null,
-    terminalCommandInput: String = "",
-    terminalStdinInput: String = "",
-    onTerminalCommandInputChange: (String) -> Unit = {},
-    onTerminalStdinInputChange: (String) -> Unit = {},
-    onRunTerminalCommand: (String?) -> Unit = {},
-    onSendTerminalStdin: () -> Unit = {},
-    onStopTerminalCommand: () -> Unit = {},
-    onSendTerminalCtrlC: () -> Unit = {},
-    onTerminalHistoryUp: () -> Unit = {},
-    onTerminalHistoryDown: () -> Unit = {},
-    onClearTerminalOutput: () -> Unit = {},
-    onTerminalSpecialKeys: (String) -> Unit = {},
     onGitCommitMessageChange: (String) -> Unit = {},
     onRefreshGit: () -> Unit = {},
     onViewGitDiff: (String) -> Unit = {},
@@ -1317,7 +1290,6 @@ fun IdeBottomToolPanel(
                         GitToolWindowContent(
                             gitBranch = gitBranch,
                             isGitRepo = isGitRepo,
-                            hasPosixGitBinary = hasPosixGitBinary,
                             gitStatuses = gitStatuses,
                             gitHubSyncStatus = gitHubSyncStatus,
                             commitMessageDraft = gitCommitMessageDraft,
@@ -1330,28 +1302,9 @@ fun IdeBottomToolPanel(
                             onStageAndCommitLocal = onStageAndCommitLocalGit,
                             onPushGitHubSync = onPushGitHubSync,
                             onOpenGitHub = onOpenGitHub,
-                            onOpenInTerminal = onOpenInTerminal,
                             onLoadInlineDiff = onLoadInlineGitDiff,
                             onStageAndCommitSelected = onStageAndCommitSelectedGit,
                             onCommitAndPush = onCommitAndPushGit
-                        )
-                    }
-                    IdeBottomToolTab.TERMINAL -> {
-                        TerminalToolWindowContent(
-                            projectPath = projectPath,
-                            snapshot = terminalSnapshot,
-                            commandInput = terminalCommandInput,
-                            stdinInput = terminalStdinInput,
-                            onCommandInputChange = onTerminalCommandInputChange,
-                            onStdinInputChange = onTerminalStdinInputChange,
-                            onRunCommand = onRunTerminalCommand,
-                            onSendStdin = onSendTerminalStdin,
-                            onStopCommand = onStopTerminalCommand,
-                            onSendCtrlC = onSendTerminalCtrlC,
-                            onHistoryUp = onTerminalHistoryUp,
-                            onHistoryDown = onTerminalHistoryDown,
-                            onClearOutput = onClearTerminalOutput,
-                            onSendSpecialKeys = onTerminalSpecialKeys
                         )
                     }
                     IdeBottomToolTab.PROBLEMS -> {

@@ -374,10 +374,8 @@ fun AtonNavHost(
                             onOpenSession = { sessionId ->
                                 navController.navigate(SessionDetailRoute(sessionId))
                             },
-                            onOpenTerminal = { projectId, workDir ->
-                                navController.navigate(
-                                    ProjectBrowserRoute(projectId = projectId, initialTerminalDir = workDir)
-                                )
+                            onOpenProjectFiles = { projectId ->
+                                navController.navigate(ProjectBrowserRoute(projectId = projectId))
                             },
                             onOpenGitHub = {
                                 navController.navigate(GitHubRoute())
@@ -613,8 +611,7 @@ fun AtonNavHost(
                             },
                             onOpenSettings = {
                                 navigateTopLevel(SettingsRoute)
-                            },
-                            initialTerminalDir = route.initialTerminalDir
+                            }
                         )
                     }
 

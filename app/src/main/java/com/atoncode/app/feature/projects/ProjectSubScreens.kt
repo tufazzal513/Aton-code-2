@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -203,7 +202,6 @@ fun ProjectInfoScreen(
     onBack: () -> Unit,
     onOpenExplorer: (String) -> Unit,
     onStartSession: (String) -> Unit,
-    onOpenInTerminal: (workDir: String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -357,13 +355,6 @@ fun ProjectInfoScreen(
                                 leadingIcon = { Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp)) }
                             )
                         }
-                        SecondaryButton(
-                            text = "Open in terminal here",
-                            onClick = { onOpenInTerminal(project.displayPath) },
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "project_info_open_terminal",
-                            leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
                     }
                 }
             }

@@ -17,42 +17,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VerticalAlignBottom
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.WrapText
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -61,411 +41,36 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.files.GitFileStatus
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
-import com.atoncode.app.core.command.KeyModifier
-import com.atoncode.app.core.command.TerminalExtraKeys
-import com.atoncode.app.core.terminal.TerminalAnsiParser
-import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.core.command.TerminalApprovalDecision
-import com.atoncode.app.core.command.TerminalApprovalRequest
-import com.atoncode.app.core.terminal.TerminalOutputType
-import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
-import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
-import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.feature.editor.CodeDiagnostic
 import com.atoncode.app.feature.editor.DiagnosticSeverity
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class ProblemsScopeFilter { ALL_FILES, CURRENT_FILE }
 private enum class ProblemsSeverityFilter { ALL, ERRORS_ONLY, WARNINGS_PLUS, TODO_ONLY }
-
-@Composable
-fun TerminalToolWindowContent(
-    projectPath: String,
-    snapshot: TerminalSessionSnapshot?,
-    commandInput: String,
-    stdinInput: String,
-    onCommandInputChange: (String) -> Unit,
-    onStdinInputChange: (String) -> Unit,
-    onRunCommand: (String?) -> Unit,
-    onSendStdin: () -> Unit,
-    onStopCommand: () -> Unit,
-    onSendCtrlC: () -> Unit,
-    onHistoryUp: () -> Unit,
-    onHistoryDown: () -> Unit,
-    onClearOutput: () -> Unit,
-    /** Writes bytes (from the extra-keys bar) straight to the process stdin. */
-    onSendSpecialKeys: (String) -> Unit = {}
-) {
-    val ide = IdeColors.current()
-    val tokens = LocalAtonTokens.current
-    val lines = snapshot?.outputLines.orEmpty()
-    val listState = rememberLazyListState()
-    val cwdLabel = snapshot?.currentWorkingDirectory?.ifBlank { projectPath } ?: projectPath
-    val safNotice = snapshot?.workingDirectoryResolution?.safLimitationNotice
-    val isRunning = snapshot?.isRunning == true
-
-    // Extra-keys state: which modifier is armed, and whether the bar is shown.
-    // Shown by default (a phone keyboard has no Ctrl/Alt/Tab/arrows at all); the
-    // header "⌘" chip hides it when the user wants the screen space back.
-    var extraKeysState by remember { mutableStateOf(TerminalExtraKeys.State()) }
-    var extraKeysEnabled by remember { mutableStateOf(true) }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(extraKeysEnabled, extraKeysState) {
-        // Keep the IME attached while a modifier is armed so the next key lands on the pty.
-        if (extraKeysEnabled && (extraKeysState.ctrlArmed || extraKeysState.altArmed)) {
-            keyboardController?.show()
-        }
-    }
-
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) {
-            listState.animateScrollToItem(lines.lastIndex)
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Header row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(ide.panelBg)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = cwdLabel,
-                style = IdeTypography.statusBar,
-                color = ide.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (isRunning) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = ide.error.copy(alpha = 0.16f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable(onClick = onStopCommand)
-                        .testTag("terminal_stop_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(Icons.Rounded.Stop, contentDescription = "Stop command", tint = ide.error, modifier = Modifier.size(12.dp))
-                        Text("Stop", style = IdeTypography.statusBar, color = ide.error)
-                    }
-                }
-            }
-            IconButton(
-                onClick = onClearOutput,
-                modifier = Modifier
-                    .size(26.dp)
-                    .testTag("terminal_clear_button")
-            ) {
-                Icon(Icons.Rounded.ClearAll, contentDescription = "Clear terminal", tint = ide.muted, modifier = Modifier.size(15.dp))
-            }
-            // Toggles the extra-keys bar so Ctrl/Alt/arrows are reachable while
-            // typing a command (not only while one is running).
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = if (extraKeysEnabled) ide.accent.copy(alpha = 0.24f) else ide.editorBg,
-                border = BorderStroke(1.dp, if (extraKeysEnabled) ide.accent else ide.border),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable {
-                        extraKeysEnabled = !extraKeysEnabled
-                        if (extraKeysEnabled) keyboardController?.show()
-                    }
-                    .testTag("terminal_extra_keys_toggle")
-            ) {
-                Text(
-                    text = "⌘",
-                    style = AtonMonoTypography.small,
-                    color = if (extraKeysEnabled) ide.accent else ide.muted,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                )
-            }
-        }
-
-        if (!safNotice.isNullOrBlank()) {
-            Text(
-                text = safNotice,
-                style = IdeTypography.statusBar,
-                color = ide.warning,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ide.warning.copy(alpha = 0.1f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
-
-        // Quick command chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(ide.panelBg)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("pwd", "ls -la", "git status", "env", "python3 --version").forEach { quickCmd ->
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = ide.editorBg,
-                    border = BorderStroke(1.dp, ide.border),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable { onRunCommand(quickCmd) }
-                ) {
-                    Text(
-                        text = quickCmd,
-                        style = IdeTypography.statusBar,
-                        color = ide.muted,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = ide.border)
-
-        // Output log
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            if (lines.isEmpty()) {
-                item(key = "empty_hint") {
-                    Text(
-                        text = "ATON shell ready in $cwdLabel. Enter a command below.",
-                        style = AtonMonoTypography.small.copy(fontSize = 11.5.sp),
-                        color = ide.muted
-                    )
-                }
-            } else {
-                items(lines, key = { it.id }) { line ->
-                    val defaultColor = when (line.type) {
-                        TerminalOutputType.COMMAND_INPUT -> ide.accentTextLight
-                        TerminalOutputType.STDERR -> ide.error
-                        TerminalOutputType.SYSTEM, TerminalOutputType.STATUS -> ide.muted
-                        TerminalOutputType.STDOUT -> ide.text
-                    }
-                    val rendered = if (line.type == TerminalOutputType.COMMAND_INPUT) {
-                        "$ ${line.text}"
-                    } else {
-                        line.text
-                    }
-                    Text(
-                        text = TerminalAnsiParser.parse(rendered, defaultColor),
-                        style = AtonMonoTypography.small.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = if (line.type == TerminalOutputType.COMMAND_INPUT) FontWeight.SemiBold else FontWeight.Normal
-                        ),
-                        color = defaultColor
-                    )
-                }
-            }
-        }
-
-        HorizontalDivider(thickness = 1.dp, color = ide.border)
-
-        // Extra-keys bar: the phone keyboard has no Ctrl, Alt, Tab or arrows, so
-        // bash line editing and vim are impossible without it. Auto-shown while a
-        // command is running; a "⌘" toggle raises it for typed editing with Ctrl.
-        if (isRunning || extraKeysEnabled) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ide.panelBg)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TerminalExtraKeys.visibleKeys(extraKeysState.ctrlArmed, extraKeysState.altArmed)
-                    .forEach { key ->
-                        val armed = when (key.modifier) {
-                            KeyModifier.CTRL -> extraKeysState.ctrlArmed
-                            KeyModifier.ALT -> extraKeysState.altArmed
-                            KeyModifier.NONE -> false
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (armed) ide.accent.copy(alpha = 0.28f) else ide.editorBg,
-                            border = BorderStroke(1.dp, if (armed) ide.accent else ide.border),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .clickable {
-                                    val (next, payload) = TerminalExtraKeys.onKeyTap(key, extraKeysState)
-                                    extraKeysState = next
-                                    if (payload.isNotEmpty()) onSendSpecialKeys(payload)
-                                }
-                                .testTag("terminal_extra_key_${key.label}")
-                        ) {
-                            Text(
-                                text = key.label,
-                                style = AtonMonoTypography.small.copy(fontSize = 11.sp),
-                                color = if (armed) ide.accent else ide.text,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-            }
-            HorizontalDivider(thickness = 1.dp, color = ide.border)
-        }
-
-        // Input row (command or stdin while process is active)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(ide.panelBg)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (isRunning) {
-                Text(
-                    text = "stdin>",
-                    style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Bold),
-                    color = ide.warning
-                )
-                BasicTextField(
-                    value = stdinInput,
-                    onValueChange = onStdinInputChange,
-                    singleLine = true,
-                    textStyle = AtonMonoTypography.small.copy(color = ide.text),
-                    cursorBrush = SolidColor(ide.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { onSendStdin() }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .testTag("terminal_stdin_input"),
-                    decorationBox = { inner ->
-                        if (stdinInput.isEmpty()) {
-                            Text("Send line to stdin…", style = AtonMonoTypography.small, color = ide.muted)
-                        }
-                        inner()
-                    }
-                )
-                TextButton(
-                    onClick = onSendCtrlC,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp)
-                ) {
-                    Text("^C", style = AtonMonoTypography.small, color = ide.error)
-                }
-                IconButton(
-                    onClick = onSendStdin,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = "Send stdin",
-                        tint = ide.accentTextLight,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            } else {
-                Text(
-                    text = "$",
-                    style = AtonMonoTypography.small.copy(fontWeight = FontWeight.Bold),
-                    color = ide.ok,
-                    modifier = Modifier.padding(start = 2.dp)
-                )
-                BasicTextField(
-                    value = commandInput,
-                    onValueChange = onCommandInputChange,
-                    singleLine = true,
-                    textStyle = AtonMonoTypography.small.copy(color = ide.text),
-                    cursorBrush = SolidColor(ide.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onRunCommand(null) }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .testTag("terminal_ide_command_input"),
-                    decorationBox = { inner ->
-                        if (commandInput.isEmpty()) {
-                            Text("Type shell command…", style = AtonMonoTypography.small, color = ide.muted)
-                        }
-                        inner()
-                    }
-                )
-                IconButton(
-                    onClick = onHistoryUp,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous command", tint = ide.muted, modifier = Modifier.size(16.dp))
-                }
-                IconButton(
-                    onClick = onHistoryDown,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next command", tint = ide.muted, modifier = Modifier.size(16.dp))
-                }
-                IconButton(
-                    onClick = { onRunCommand(null) },
-                    enabled = commandInput.isNotBlank(),
-                    modifier = Modifier
-                        .size(30.dp)
-                        .testTag("terminal_ide_run_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Execute command",
-                        tint = if (commandInput.isNotBlank()) ide.ok else ide.muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun ProblemsToolWindowContent(
@@ -763,7 +368,6 @@ private fun FilterPill(
 fun GitToolWindowContent(
     gitBranch: String?,
     isGitRepo: Boolean,
-    hasPosixGitBinary: Boolean,
     gitStatuses: Map<String, GitFileStatus>,
     gitHubSyncStatus: GitHubWorkspaceSyncStatus?,
     commitMessageDraft: String,
@@ -776,7 +380,6 @@ fun GitToolWindowContent(
     onStageAndCommitLocal: (String) -> Unit,
     onPushGitHubSync: (String) -> Unit,
     onOpenGitHub: () -> Unit,
-    onOpenInTerminal: () -> Unit,
     onLoadInlineDiff: (suspend (String) -> String)? = null,
     onStageAndCommitSelected: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocal(msg) },
     onCommitAndPush: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) }
@@ -1040,10 +643,9 @@ fun GitToolWindowContent(
             }
         }
 
-        // Commit / Push bar
-        val canLocalCommit = isGitRepo && hasPosixGitBinary && localEntries.isNotEmpty()
+        // Commit / Push bar (local git CLI commits return in STEP 8)
         val canGitHubPush = githubSynced
-        if (canLocalCommit || canGitHubPush) {
+        if (canGitHubPush) {
             HorizontalDivider(thickness = 1.dp, color = ide.border)
             Row(
                 modifier = Modifier
@@ -1078,20 +680,6 @@ fun GitToolWindowContent(
                         }
                     )
                 }
-                if (canLocalCommit) {
-                    Button(
-                        onClick = { onStageAndCommitSelected(commitMessageDraft, selectedPaths) },
-                        enabled = commitMessageDraft.isNotBlank() && selectedPaths.isNotEmpty() && !isBusy,
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ide.accent, contentColor = Color.White),
-                        modifier = Modifier
-                            .height(30.dp)
-                            .testTag("git_local_commit_button")
-                    ) {
-                        Text("Commit", fontSize = 11.sp)
-                    }
-                }
                 Button(
                     onClick = { onCommitAndPush(commitMessageDraft, selectedPaths) },
                     enabled = commitMessageDraft.isNotBlank() && !isBusy,
@@ -1118,118 +706,14 @@ fun GitToolWindowContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Install git in the device shell from the Terminal panel.",
+                    text = "Install git in the device shell to commit locally, or use Commit & Push for GitHub.",
                     style = IdeTypography.statusBar,
                     color = ide.muted,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                TextButton(
-                    onClick = onOpenInTerminal,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    modifier = Modifier.height(26.dp)
-                ) {
-                    Text("Open Terminal", style = IdeTypography.statusBar, color = ide.accentTextLight)
-                }
             }
         }
     }
-}
-
-@Composable
-fun IdeTerminalApprovalDialog(
-    request: TerminalApprovalRequest,
-    onDecision: (TerminalApprovalDecision) -> Unit
-) {
-    val ide = IdeColors.current()
-    val riskColor = when (request.riskLevel) {
-        CommandRiskLevel.SAFE -> ide.ok
-        CommandRiskLevel.LOW_RISK -> ide.accentTextLight
-        CommandRiskLevel.MODERATE_RISK -> ide.warning
-        CommandRiskLevel.HIGH_RISK, CommandRiskLevel.BLOCKED -> ide.error
-    }
-    AlertDialog(
-        onDismissRequest = { onDecision(TerminalApprovalDecision.CANCEL) },
-        shape = RoundedCornerShape(IdeDimensions.SheetCorner),
-        containerColor = ide.popupBg,
-        icon = {
-            Icon(
-                imageVector = if (request.riskLevel == CommandRiskLevel.HIGH_RISK) Icons.Rounded.WarningAmber else Icons.Rounded.Security,
-                contentDescription = null,
-                tint = riskColor
-            )
-        },
-        title = {
-            Text("Approve shell command?", color = ide.text, style = MaterialTheme.typography.titleMedium)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(shape = RoundedCornerShape(4.dp), color = riskColor.copy(alpha = 0.16f)) {
-                        Text(
-                            text = request.riskLevel.label,
-                            style = IdeTypography.statusBar,
-                            color = riskColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    Surface(shape = RoundedCornerShape(4.dp), color = ide.selection) {
-                        Text(
-                            text = request.category.label,
-                            style = IdeTypography.statusBar,
-                            color = ide.accentTextLight,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ide.editorBg,
-                    border = BorderStroke(1.dp, ide.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "$ ${request.sanitizedCommand}",
-                        style = AtonMonoTypography.small,
-                        color = ide.text,
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(10.dp)
-                    )
-                }
-                Text(
-                    text = "cwd: ${request.workingDirectory}",
-                    style = IdeTypography.statusBar,
-                    color = ide.muted
-                )
-                Text(
-                    text = request.reason,
-                    style = IdeTypography.tabs.copy(fontSize = 11.5.sp),
-                    color = ide.muted
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { onDecision(TerminalApprovalDecision.REJECT) }) {
-                Text("Reject", color = ide.error)
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(
-                    onClick = { onDecision(TerminalApprovalDecision.ALLOW_ONCE) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ide.accent, contentColor = Color.White)
-                ) {
-                    Text("Allow once")
-                }
-                if (request.allowAlwaysOption) {
-                    TextButton(onClick = { onDecision(TerminalApprovalDecision.ALLOW_CATEGORY_ALWAYS) }) {
-                        Text("Always", color = ide.accentTextLight)
-                    }
-                }
-            }
-        }
-    )
 }

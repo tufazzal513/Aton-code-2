@@ -11,7 +11,6 @@ fun ProjectBrowserScreen(
     onOpenSession: (String) -> Unit = {},
     onOpenGitHub: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    initialTerminalDir: String? = null,
     modifier: Modifier = Modifier
 ) {
     IdeWorkspaceScreen(
@@ -21,7 +20,6 @@ fun ProjectBrowserScreen(
         onOpenSession = onOpenSession,
         onOpenGitHub = onOpenGitHub,
         onOpenSettings = onOpenSettings,
-        initialTerminalDir = initialTerminalDir,
         modifier = modifier
     )
 }

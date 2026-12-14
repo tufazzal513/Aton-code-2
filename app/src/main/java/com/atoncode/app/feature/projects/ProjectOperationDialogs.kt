@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -139,7 +138,6 @@ fun EntryContextBottomSheet(
     onCopyAbsolutePath: () -> Unit,
     onCopyRelativePath: () -> Unit,
     onShare: () -> Unit,
-    onOpenInTerminal: () -> Unit,
     onExportZip: () -> Unit,
     onRevealInFilesApp: () -> Unit,
     onShowProperties: () -> Unit,
@@ -422,14 +420,6 @@ fun EntryContextBottomSheet(
                 onClick = {
                     onDismiss()
                     onShare()
-                }
-            )
-            SheetActionRow(
-                icon = Icons.Rounded.Terminal,
-                label = "Open in terminal",
-                onClick = {
-                    onDismiss()
-                    onOpenInTerminal()
                 }
             )
             if (target.isDirectory) {

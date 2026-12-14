@@ -18,8 +18,7 @@ data class SessionDetailRoute(val sessionId: String)
 data class ProjectBrowserRoute(
     val projectId: String,
     val initialFilePath: String? = null,
-    val initialLine: Int? = null,
-    val initialTerminalDir: String? = null
+    val initialLine: Int? = null
 )
 
 @Serializable

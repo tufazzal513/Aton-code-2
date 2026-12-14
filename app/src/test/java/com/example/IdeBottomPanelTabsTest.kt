@@ -8,24 +8,29 @@ import org.junit.Test
 
 /**
  * The IDE bottom panel stores [IdeBottomToolTab.name] in preferences. After the
- * PIVOT v2 cleanup a stored `RUN` no longer maps to an enum value, so parsing
- * must degrade gracefully instead of throwing (it previously crashed the IDE).
+ * PIVOT v2 cleanup the stored names `RUN` and `TERMINAL` no longer map to enum
+ * values, so parsing must degrade gracefully instead of throwing.
  */
 class IdeBottomPanelTabsTest {
 
     @Test
-    fun `stored RUN value no longer exists and falls back without crashing`() {
+    fun `removed RUN and TERMINAL values fall back without crashing`() {
         assertNull(IdeBottomPanelTabs.parse("RUN"))
+        assertNull(IdeBottomPanelTabs.parse("TERMINAL"))
         assertNull(IdeBottomPanelTabs.parse("RUN", null))
         assertEquals(
-            IdeBottomToolTab.TERMINAL,
-            IdeBottomPanelTabs.parse("RUN", IdeBottomToolTab.TERMINAL)
+            IdeBottomToolTab.PROBLEMS,
+            IdeBottomPanelTabs.parse("RUN", IdeBottomToolTab.PROBLEMS)
+        )
+        // A user who left the app on the old Terminal tab lands on Problems.
+        assertEquals(
+            IdeBottomToolTab.GIT,
+            IdeBottomPanelTabs.parse("TERMINAL", IdeBottomToolTab.GIT)
         )
     }
 
     @Test
     fun `known tab names still resolve`() {
-        assertEquals(IdeBottomToolTab.TERMINAL, IdeBottomPanelTabs.parse("TERMINAL"))
         assertEquals(IdeBottomToolTab.PROBLEMS, IdeBottomPanelTabs.parse("PROBLEMS"))
         assertEquals(IdeBottomToolTab.GIT, IdeBottomPanelTabs.parse("GIT"))
         assertEquals(IdeBottomToolTab.ATON, IdeBottomPanelTabs.parse("ATON"))
@@ -46,13 +51,13 @@ class IdeBottomPanelTabsTest {
     @Test
     fun `parsing is case sensitive to the stored enum names and never throws`() {
         // Lowercase names are not enum names, so they degrade to the fallback.
-        assertNull(IdeBottomPanelTabs.parse("terminal"))
+        assertNull(IdeBottomPanelTabs.parse("problems"))
         assertEquals(
             IdeBottomToolTab.ATON,
-            IdeBottomPanelTabs.parse("terminal", IdeBottomToolTab.ATON)
+            IdeBottomPanelTabs.parse("problems", IdeBottomToolTab.ATON)
         )
         // Exact names survive trimming of stray spaces.
-        assertEquals(IdeBottomToolTab.TERMINAL, IdeBottomPanelTabs.parse("  TERMINAL  "))
+        assertEquals(IdeBottomToolTab.PROBLEMS, IdeBottomPanelTabs.parse("  PROBLEMS  "))
         assertEquals(IdeBottomToolTab.GIT, IdeBottomPanelTabs.parse("\n GIT \t"))
     }
 }

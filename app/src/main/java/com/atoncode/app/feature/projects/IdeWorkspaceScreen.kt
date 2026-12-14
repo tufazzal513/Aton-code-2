@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -134,7 +133,6 @@ fun IdeWorkspaceScreen(
     onOpenSession: (String) -> Unit = {},
     onOpenGitHub: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    initialTerminalDir: String? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -192,25 +190,13 @@ fun IdeWorkspaceScreen(
         viewModel.setIdeBottomPanelState(tab?.name.orEmpty(), bottomPanelHeightDp)
     }
 
-    /**
-     * Opens the embedded Terminal bottom panel and moves its working directory
-     * to the folder represented by [node] (project root when null).
-     */
-    fun openTerminalIn(node: FileNode?) {
-        selectBottomTab(IdeBottomToolTab.TERMINAL)
-        viewModel.openDirectoryInTerminal(node)
+    /** Opens the folder represented by [node] in the device Files app. */
+    fun openInFilesApp(node: FileNode?) {
+        viewModel.revealInSystemFiles(node)
     }
 
     var editorCommandNonce by remember { mutableIntStateOf(0) }
     var pendingEditorCommand by remember { mutableStateOf<Pair<EditorMenuCommand, Int>?>(null) }
-
-    LaunchedEffect(initialTerminalDir) {
-        val dir = initialTerminalDir
-        if (!dir.isNullOrBlank()) {
-            selectBottomTab(IdeBottomToolTab.TERMINAL)
-            viewModel.openTerminalInDirectory(dir)
-        }
-    }
 
     var statusLineNumber by remember { mutableIntStateOf(1) }
     var statusColumnNumber by remember { mutableIntStateOf(1) }
@@ -542,7 +528,6 @@ fun IdeWorkspaceScreen(
                             exportBatchZipPaths = listOf(node.relativePath)
                             exportBatchZipLauncher.launch("${node.name}.zip")
                         },
-                        onOpenInTerminal = { node -> openTerminalIn(node) },
                         onRevealInFilesApp = { node -> viewModel.revealInSystemFiles(node) },
                         onCopyAbsolutePath = { node ->
                             copyToClipboard("absolute path", viewModel.resolveAbsolutePath(node.relativePath))
@@ -1090,7 +1075,7 @@ fun IdeWorkspaceScreen(
                                 )
                             }
 
-                            // Optional Bottom Tool Panel (Run / Terminal / Problems / Git / ATON)
+                            // Optional Bottom Tool Panel (Problems / Git / ATON)
                             AnimatedVisibility(visible = activeBottomTab != null) {
                                 activeBottomTab?.let { tab ->
                                     IdeBottomToolPanel(
@@ -1108,7 +1093,6 @@ fun IdeWorkspaceScreen(
                                         projectPath = uiState.project?.displayPath.orEmpty(),
                                         gitBranch = uiState.gitBranch,
                                         isGitRepo = uiState.isGitRepo,
-                                        hasPosixGitBinary = uiState.hasPosixGitBinary,
                                         gitStatuses = uiState.gitStatuses,
                                         gitHubSyncStatus = uiState.gitHubSyncStatus,
                                         gitCommitMessageDraft = uiState.gitCommitMessageDraft,
@@ -1128,26 +1112,12 @@ fun IdeWorkspaceScreen(
                                             viewModel.askAtonAboutPaths(listOf(relPath), onOpenSession = onOpenSession)
                                         },
                                         onOpenFile = { relPath -> viewModel.openFileAtLine(relPath, 1) },
-                                        onOpenInTerminal = { openTerminalIn(null) },
                                         activeDiagnostics = activeFileDiagnostics,
                                         projectDiagnostics = uiState.projectDiagnostics,
                                         projectDiagnosticsScannedFiles = uiState.projectDiagnosticsScannedFiles,
                                         projectDiagnosticsScanning = uiState.projectDiagnosticsScanning,
                                         onRefreshProblems = viewModel::scanProjectProblems,
                                         onOpenProblemLocation = { relPath, ln -> viewModel.openFileAtLine(relPath, ln) },
-                                        terminalSnapshot = uiState.ideTerminalSnapshot,
-                                        terminalCommandInput = uiState.ideTerminalCommandInput,
-                                        terminalStdinInput = uiState.ideTerminalStdinInput,
-                                        onTerminalCommandInputChange = viewModel::updateIdeTerminalCommandInput,
-                                        onTerminalStdinInputChange = viewModel::updateIdeTerminalStdinInput,
-                                        onRunTerminalCommand = viewModel::runIdeTerminalCommand,
-                                        onSendTerminalStdin = viewModel::sendIdeTerminalStdin,
-                                        onStopTerminalCommand = viewModel::stopIdeTerminalCommand,
-                                        onSendTerminalCtrlC = viewModel::sendIdeTerminalCtrlC,
-                                        onTerminalHistoryUp = { viewModel.navigateIdeTerminalHistory(up = true) },
-                                        onTerminalHistoryDown = { viewModel.navigateIdeTerminalHistory(up = false) },
-                                        onClearTerminalOutput = viewModel::clearIdeTerminalOutput,
-                                        onTerminalSpecialKeys = viewModel::sendIdeTerminalSpecialKeys,
                                         onGitCommitMessageChange = viewModel::updateGitCommitMessageDraft,
                                         onRefreshGit = viewModel::refreshGitAndSyncStatus,
                                         onViewGitDiff = viewModel::openGitDiff,
@@ -1310,9 +1280,6 @@ fun IdeWorkspaceScreen(
                 viewModel.prepareShareNodes(listOf(target)) { shareIntent ->
                     context.startActivity(Intent.createChooser(shareIntent, "Share ${target.name}"))
                 }
-            },
-            onOpenInTerminal = {
-                openTerminalIn(target)
             },
             onExportZip = {
                 exportBatchZipPaths = listOf(target.relativePath)
@@ -1480,9 +1447,6 @@ fun IdeWorkspaceScreen(
                 add(SearchEverywhereAction("replace_files", "Replace in files", "Bulk find and replace across project") {
                     findInFilesReplaceMode = true
                 })
-                add(SearchEverywhereAction("open_terminal", "Open Terminal", "Toggle built-in IDE terminal") {
-                    toggleBottomTab(IdeBottomToolTab.TERMINAL)
-                })
                 add(SearchEverywhereAction("open_problems", "Show Problems", "Inspect errors and warnings across project") {
                     toggleBottomTab(IdeBottomToolTab.PROBLEMS)
                 })
@@ -1512,8 +1476,8 @@ fun IdeWorkspaceScreen(
                 add(SearchEverywhereAction("toggle_ignored", if (uiState.showHiddenFiles) "Hide ignored folders" else "Show ignored folders", ".git, build, node_modules, .gradle") {
                     viewModel.toggleShowHiddenFiles()
                 })
-                add(SearchEverywhereAction("open_terminal", "Open in Terminal", "Launch terminal in project directory") {
-                    openTerminalIn(null)
+                add(SearchEverywhereAction("open_project_files", "Open in Files app", "Browse the project directory in the device file manager") {
+                    openInFilesApp(null)
                 })
                 add(SearchEverywhereAction("project_info", "Project info", "View project metadata and configuration") {
                     onOpenProjectInfo(uiState.activeProjectId)
@@ -1601,13 +1565,6 @@ fun IdeWorkspaceScreen(
             onDismiss = { showLocalHistorySheet = false }
         )
     }
-
-    uiState.pendingTerminalApproval?.let { req ->
-        IdeTerminalApprovalDialog(
-            request = req,
-            onDecision = viewModel::resolveTerminalApproval
-        )
-    }
     }
 }
 
@@ -1680,13 +1637,6 @@ private fun IdeTabletToolRail(
             badgeColor = ide.error,
             onClick = { onToggleBottomTab(IdeBottomToolTab.PROBLEMS) },
             testTag = "rail_problems_button"
-        )
-        IdeRailButton(
-            icon = Icons.Rounded.Terminal,
-            label = "Terminal",
-            selected = activeBottomTab == IdeBottomToolTab.TERMINAL,
-            onClick = { onToggleBottomTab(IdeBottomToolTab.TERMINAL) },
-            testTag = "rail_terminal_button"
         )
     }
 }

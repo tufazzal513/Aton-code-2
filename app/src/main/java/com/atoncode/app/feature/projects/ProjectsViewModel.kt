@@ -18,14 +18,9 @@ import com.atoncode.app.core.files.ProjectSearchEngine
 import com.atoncode.app.core.files.ProjectSearchFileResult
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.files.ProjectTreeEngine
-import com.atoncode.app.core.files.ShellQuoting
 import com.atoncode.app.core.files.TreeNodeRow
 import com.atoncode.app.core.files.UndoableFileAction
 import com.atoncode.app.core.github.GitHubWorkspaceSyncStatus
-import com.atoncode.app.core.command.TerminalApprovalDecision
-import com.atoncode.app.core.command.TerminalApprovalRequest
-import com.atoncode.app.core.terminal.TerminalEvent
-import com.atoncode.app.core.terminal.TerminalSessionSnapshot
 import com.atoncode.app.data.preferences.PersistedEditorTab
 import com.atoncode.app.data.preferences.PersistedProjectTabsState
 import com.atoncode.app.data.preferences.UserPreferencesRepository
@@ -493,17 +488,11 @@ data class ProjectBrowserUiState(
     val findInFilesSkippedIgnoredCount: Int = 0,
     val findInFilesError: String? = null,
     val localHistorySnapshots: List<LocalHistorySnapshot> = emptyList(),
-    // Phase 4: embedded Terminal, Project-wide Problems, Interactive Git
-    val ideTerminalSessionId: String? = null,
-    val ideTerminalSnapshot: TerminalSessionSnapshot? = null,
-    val ideTerminalCommandInput: String = "",
-    val ideTerminalStdinInput: String = "",
-    val pendingTerminalApproval: TerminalApprovalRequest? = null,
+    // Phase 4: Project-wide Problems & Interactive Git
     val projectDiagnostics: List<ProjectDiagnosticItem> = emptyList(),
     val projectDiagnosticsScannedFiles: Int = 0,
     val projectDiagnosticsScanning: Boolean = false,
     val isGitRepo: Boolean = false,
-    val hasPosixGitBinary: Boolean = false,
     val gitHubSyncStatus: GitHubWorkspaceSyncStatus? = null,
     val isGitActionBusy: Boolean = false,
     val gitCommitMessageDraft: String = ""
@@ -539,10 +528,7 @@ class ProjectBrowserViewModel(
     private var recoverySaveJob: Job? = null
     private var findInFilesJob: Job? = null
     private var searchEverywhereTextJob: Job? = null
-    private var terminalSnapshotJob: Job? = null
     private var projectProblemsJob: Job? = null
-    private var terminalHistoryCursor: Int = -1
-    private var pendingTerminalApprovalDeferred: CompletableDeferred<TerminalApprovalDecision>? = null
     private var pendingConflictDeferred: CompletableDeferred<Pair<ConflictResolution, Boolean>>? = null
     private var pendingNavigationOpenTarget: Pair<String, Int?>? = null
 
@@ -623,7 +609,6 @@ class ProjectBrowserViewModel(
         }
         observeSessions(initialProjectId)
         indexProject(initialProjectId)
-        initializeIdeTerminalSession(initialProjectId)
     }
 
     private fun observeSessions(projectId: String) {
@@ -643,9 +628,7 @@ class ProjectBrowserViewModel(
         autosaveJob?.cancel()
         tabPersistJob?.cancel()
         recoverySaveJob?.cancel()
-        terminalSnapshotJob?.cancel()
         projectProblemsJob?.cancel()
-        terminalHistoryCursor = -1
         treeChildrenCache.clear()
         folderCaps.clear()
         indexedFilesCache.clear()
@@ -682,7 +665,6 @@ class ProjectBrowserViewModel(
             loadProjectAndTree(newProjectId)
             restoreSavedTabs(newProjectId, prefs?.projectEditorTabsByProject?.get(newProjectId))
             indexProject(newProjectId)
-            initializeIdeTerminalSession(newProjectId)
         }
     }
 
@@ -2869,28 +2851,6 @@ class ProjectBrowserViewModel(
         return selected.mapNotNull { byPath[it] }
     }
 
-    /**
-     * Opens the embedded IDE terminal and changes its working directory to the
-     * folder represented by [node] (the project root when null). The UI is
-     * responsible for selecting the Terminal bottom tab before calling this.
-     */
-    fun openDirectoryInTerminal(node: FileNode?) {
-        val proj = _uiState.value.project
-        val workDir = if (node == null || proj == null || proj.treeUri.isNotBlank()) {
-            proj?.displayPath
-        } else {
-            val targetRel = if (node.isDirectory) node.relativePath else node.relativePath.substringBeforeLast('/', "")
-            ProjectFileOpsEngine.resolveAbsolutePath(proj.displayPath, targetRel)
-        }
-        openTerminalInDirectory(workDir)
-    }
-
-    /** Points the embedded IDE terminal at [dir] and changes into it. */
-    fun openTerminalInDirectory(dir: String?) {
-        if (dir.isNullOrBlank()) return
-        runIdeTerminalCommand("cd ${ShellQuoting.shellQuoteArg(dir)}")
-    }
-
     fun revealInSystemFiles(node: FileNode?) {
         val proj = _uiState.value.project ?: return
         val targetRel = when {
@@ -3108,181 +3068,8 @@ class ProjectBrowserViewModel(
     }
 
     // =========================================================================
-    // PHASE 4: Embedded Terminal, Problems Scan & Git Panel
+    // PHASE 4: Problems Scan & Git Panel
     // =========================================================================
-
-    private fun initializeIdeTerminalSession(projectId: String) {
-        terminalSnapshotJob?.cancel()
-        terminalSnapshotJob = viewModelScope.launch {
-            val engine = repository.terminalEngine
-            val existing = engine.sessionManager.listSessionSnapshots()
-                .firstOrNull { it.projectId == projectId }
-            val session = existing?.let { engine.sessionManager.getSession(it.id) }
-                ?: engine.getOrCreateDefaultSession(projectId)
-            val env = engine.detectEnvironment(session.id)
-            val hasGit = env.devTools.any { it.name == "git" && it.isAvailable }
-            _uiState.update {
-                it.copy(
-                    ideTerminalSessionId = session.id,
-                    ideTerminalSnapshot = session.snapshot.value,
-                    hasPosixGitBinary = hasGit
-                )
-            }
-            session.snapshot.collect { snap ->
-                _uiState.update { it.copy(ideTerminalSnapshot = snap) }
-            }
-        }
-    }
-
-    fun updateIdeTerminalCommandInput(text: String) {
-        terminalHistoryCursor = -1
-        _uiState.update { it.copy(ideTerminalCommandInput = text) }
-    }
-
-    fun updateIdeTerminalStdinInput(text: String) {
-        _uiState.update { it.copy(ideTerminalStdinInput = text) }
-    }
-
-    fun runIdeTerminalCommand(overrideCommand: String? = null) {
-        val raw = (overrideCommand ?: _uiState.value.ideTerminalCommandInput).trim()
-        if (raw.isEmpty()) return
-        val sessionId = _uiState.value.ideTerminalSessionId
-        val engine = repository.terminalEngine
-
-        if (raw == "clear") {
-            sessionId?.let { engine.sessionManager.getSession(it)?.clearOutput() }
-            terminalHistoryCursor = -1
-            if (overrideCommand == null) {
-                _uiState.update { it.copy(ideTerminalCommandInput = "") }
-            }
-            return
-        }
-
-        if (overrideCommand == null) {
-            terminalHistoryCursor = -1
-            _uiState.update { it.copy(ideTerminalCommandInput = "") }
-        }
-
-        val projectId = _uiState.value.activeProjectId
-        viewModelScope.launch {
-            engine.executeCommand(
-                rawCommand = raw,
-                terminalSessionId = sessionId,
-                projectId = projectId,
-                initiatedByAgent = false,
-                approvalRequester = { req -> requestTerminalApprovalFromUser(req) }
-            )
-            refreshTreeOnly(showSpinner = false)
-            refreshGitAndSyncStatus()
-        }
-    }
-
-    fun sendIdeTerminalStdin() {
-        val sessionId = _uiState.value.ideTerminalSessionId ?: return
-        val text = _uiState.value.ideTerminalStdinInput
-        if (text.isEmpty()) return
-        if (repository.terminalEngine.sendInput(sessionId, text)) {
-            _uiState.update { it.copy(ideTerminalStdinInput = "") }
-        } else {
-            reportStatus("Process stdin stream is closed or unavailable")
-        }
-    }
-
-    fun stopIdeTerminalCommand() {
-        val sessionId = _uiState.value.ideTerminalSessionId ?: return
-        if (!repository.terminalEngine.stopProcess(sessionId)) {
-            reportStatus("No running terminal command to stop")
-        }
-    }
-
-    fun sendIdeTerminalCtrlC() {
-        val sessionId = _uiState.value.ideTerminalSessionId ?: return
-        val engine = repository.terminalEngine
-        val session = engine.sessionManager.getSession(sessionId) ?: return
-        if (engine.processManager.isRunning(sessionId)) {
-            session.appendLine(com.atoncode.app.core.terminal.TerminalOutputType.SYSTEM, "^C")
-            engine.stopProcess(sessionId)
-        } else {
-            _uiState.update { it.copy(ideTerminalCommandInput = "") }
-        }
-    }
-
-    /**
-     * Sends one byte sequence from the terminal extra-keys bar (Ctrl/Alt/arrows/
-     * Tab/Esc) to the running process. When no process is running it appends to
-     * the command draft instead, so "Ctrl+U" style edits still feel useful.
-     */
-    fun sendIdeTerminalSpecialKeys(data: String) {
-        if (data.isEmpty()) return
-        val sessionId = _uiState.value.ideTerminalSessionId ?: return
-        val engine = repository.terminalEngine
-        if (engine.processManager.isRunning(sessionId)) {
-            engine.sendRawInput(sessionId, data)
-            return
-        }
-        // No process: treat the bytes as ordinary text editing of the draft.
-        when (data) {
-            "\t" -> _uiState.update { it.copy(ideTerminalCommandInput = it.ideTerminalCommandInput + "  ") }
-            "\u0015" -> _uiState.update { it.copy(ideTerminalCommandInput = "") } // Ctrl-U
-            "\u007F", "\b" -> _uiState.update {
-                it.copy(ideTerminalCommandInput = it.ideTerminalCommandInput.dropLast(1))
-            }
-            else -> {
-                if (data[0] in ' '..'~') {
-                    _uiState.update { it.copy(ideTerminalCommandInput = it.ideTerminalCommandInput + data) }
-                }
-            }
-        }
-    }
-
-    fun navigateIdeTerminalHistory(up: Boolean) {
-        val history = _uiState.value.ideTerminalSnapshot?.commandHistory.orEmpty()
-        if (history.isEmpty()) return
-        if (up) {
-            val next = when {
-                terminalHistoryCursor < 0 -> history.lastIndex
-                terminalHistoryCursor > 0 -> terminalHistoryCursor - 1
-                else -> 0
-            }
-            terminalHistoryCursor = next
-            _uiState.update { it.copy(ideTerminalCommandInput = history[next]) }
-        } else {
-            if (terminalHistoryCursor < 0) return
-            val next = terminalHistoryCursor + 1
-            if (next >= history.size) {
-                terminalHistoryCursor = -1
-                _uiState.update { it.copy(ideTerminalCommandInput = "") }
-            } else {
-                terminalHistoryCursor = next
-                _uiState.update { it.copy(ideTerminalCommandInput = history[next]) }
-            }
-        }
-    }
-
-    fun clearIdeTerminalOutput() {
-        val sessionId = _uiState.value.ideTerminalSessionId ?: return
-        repository.terminalEngine.sessionManager.getSession(sessionId)?.clearOutput()
-    }
-
-    private suspend fun requestTerminalApprovalFromUser(request: TerminalApprovalRequest): TerminalApprovalDecision {
-        val deferred = CompletableDeferred<TerminalApprovalDecision>()
-        pendingTerminalApprovalDeferred = deferred
-        _uiState.update { it.copy(pendingTerminalApproval = request) }
-        return try {
-            deferred.await()
-        } finally {
-            pendingTerminalApprovalDeferred = null
-            _uiState.update { it.copy(pendingTerminalApproval = null) }
-        }
-    }
-
-    fun resolveTerminalApproval(decision: TerminalApprovalDecision) {
-        pendingTerminalApprovalDeferred?.complete(decision)
-        pendingTerminalApprovalDeferred = null
-        _uiState.update { it.copy(pendingTerminalApproval = null) }
-    }
-
-    // Project-Wide Problems Analyzer
 
     fun scanProjectProblems() {
         val state = _uiState.value
@@ -3401,44 +3188,8 @@ class ProjectBrowserViewModel(
             reportStatus("Enter a commit message")
             return
         }
-        val state = _uiState.value
-        if (!state.isGitRepo || state.project?.treeUri?.isNotBlank() == true) {
-            reportStatus("Local git CLI commit requires a POSIX workspace with .git")
-            return
-        }
-        if (!state.hasPosixGitBinary) {
-            reportStatus("Install git in the device shell (or use GitHub Sync)")
-            return
-        }
-        val targets = selectedPaths.filter { it in state.gitStatuses.keys }
-        val stagePart = if (targets.isEmpty() || targets.size == state.gitStatuses.size) {
-            "git add -A"
-        } else {
-            "git add -- ${targets.joinToString(" ") { ShellQuoting.shellQuoteArg(it) }}"
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isGitActionBusy = true) }
-            val cmd = "$stagePart && git commit -m ${ShellQuoting.shellQuoteArg(msg)}"
-            val res = repository.terminalEngine.executeCommand(
-                rawCommand = cmd,
-                terminalSessionId = state.ideTerminalSessionId,
-                projectId = state.activeProjectId,
-                initiatedByAgent = false,
-                approvalRequester = { req -> requestTerminalApprovalFromUser(req) }
-            )
-            refreshGitStatusesOnly()
-            _uiState.update {
-                it.copy(
-                    isGitActionBusy = false,
-                    gitCommitMessageDraft = if (res.exitCode == 0) "" else it.gitCommitMessageDraft,
-                    statusMessage = if (res.exitCode == 0) {
-                        "Committed changes on ${it.gitBranch ?: "repo"}"
-                    } else {
-                        res.errorMessage ?: res.stderr.lines().firstOrNull() ?: "git commit failed"
-                    }
-                )
-            }
-        }
+        // Local git CLI commits return in STEP 8 with the rebuilt Git panel.
+        reportStatus("Local git commit is unavailable in this build; use Commit & Push for GitHub")
     }
 
     fun commitAndPushGit(commitMessage: String, selectedPaths: Set<String>) {
@@ -3448,50 +3199,13 @@ class ProjectBrowserViewModel(
             return
         }
         val state = _uiState.value
-        val canLocalCommit = state.isGitRepo && state.project?.treeUri?.isNullOrBlank() != false && state.hasPosixGitBinary
         val canGitHubPush = state.gitHubSyncStatus?.isSynced == true
-        if (!canLocalCommit && !canGitHubPush) {
-            reportStatus("Install git in the device shell or link GitHub Sync")
+        if (!canGitHubPush) {
+            reportStatus("Link GitHub Sync to commit and push")
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isGitActionBusy = true) }
-            if (canLocalCommit && state.gitStatuses.isNotEmpty()) {
-                val targets = selectedPaths.filter { it in state.gitStatuses.keys }
-                val stagePart = if (targets.isEmpty() || targets.size == state.gitStatuses.size) {
-                    "git add -A"
-                } else {
-                    "git add -- ${targets.joinToString(" ") { ShellQuoting.shellQuoteArg(it) }}"
-                }
-                val cmd = if (canGitHubPush) {
-                    "$stagePart && git commit -m ${ShellQuoting.shellQuoteArg(msg)}"
-                } else {
-                    "$stagePart && git commit -m ${ShellQuoting.shellQuoteArg(msg)} && git push"
-                }
-                val localRes = repository.terminalEngine.executeCommand(
-                    rawCommand = cmd,
-                    terminalSessionId = state.ideTerminalSessionId,
-                    projectId = state.activeProjectId,
-                    initiatedByAgent = false,
-                    approvalRequester = { req -> requestTerminalApprovalFromUser(req) }
-                )
-                refreshGitStatusesOnly()
-                if (!canGitHubPush) {
-                    _uiState.update {
-                        it.copy(
-                            isGitActionBusy = false,
-                            gitCommitMessageDraft = if (localRes.exitCode == 0) "" else it.gitCommitMessageDraft,
-                            statusMessage = if (localRes.exitCode == 0) {
-                                "Committed and pushed on ${it.gitBranch ?: "repo"}"
-                            } else {
-                                localRes.errorMessage ?: localRes.stderr.lines().firstOrNull() ?: "git commit/push failed"
-                            }
-                        )
-                    }
-                    return@launch
-                }
-            }
-
             if (canGitHubPush) {
                 val storage = repository.resolveProjectStorage(state.activeProjectId)
                 if (storage == null) {
@@ -3583,7 +3297,6 @@ class ProjectBrowserViewModel(
         tabPersistJob?.cancel()
         findInFilesJob?.cancel()
         searchEverywhereTextJob?.cancel()
-        terminalSnapshotJob?.cancel()
         projectProblemsJob?.cancel()
         runCatching { trashRootDir().deleteRecursively() }
     }

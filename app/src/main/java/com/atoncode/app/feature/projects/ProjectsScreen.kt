@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,7 +90,7 @@ fun ProjectsScreen(
     onOpenProjectInfo: (String) -> Unit,
     onOpenImportProject: () -> Unit,
     onOpenSession: (String) -> Unit,
-    onOpenTerminal: (projectId: String, workDir: String?) -> Unit = { _, _ -> },
+    onOpenProjectFiles: (projectId: String) -> Unit = {},
     onOpenGitHub: () -> Unit = {},
     onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -330,11 +329,11 @@ fun ProjectsScreen(
                                     onDismissRequest = { menuOpen = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Open in Terminal") },
-                                        leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
+                                        text = { Text("Open project files") },
+                                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
                                         onClick = {
                                             menuOpen = false
-                                            onOpenTerminal(project.id, project.displayPath)
+                                            onOpenProjectFiles(project.id)
                                         }
                                     )
                                     DropdownMenuItem(
