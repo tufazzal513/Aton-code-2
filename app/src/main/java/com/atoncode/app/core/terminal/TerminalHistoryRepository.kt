@@ -1,5 +1,6 @@
 package com.atoncode.app.core.terminal
 
+import com.atoncode.app.core.command.TerminalSecretRedactor
 import com.atoncode.app.core.database.AtonDatabase
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.ProjectEntity

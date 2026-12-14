@@ -1,4 +1,4 @@
-package com.atoncode.app.core.terminal
+package com.atoncode.app.core.command
 
 /**
  * Strips ANSI escape sequences and masks secret-like tokens from command output

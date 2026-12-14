@@ -1,6 +1,9 @@
 package com.atoncode.app.core.terminal
 
 import android.net.Uri
+import com.atoncode.app.core.command.ShellCommandParser
+import com.atoncode.app.core.command.TerminalSecretRedactor
+import com.atoncode.app.core.command.WorkingDirectoryValidator
 import com.atoncode.app.core.database.TerminalExecutionStatus
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.CommandRiskLevel

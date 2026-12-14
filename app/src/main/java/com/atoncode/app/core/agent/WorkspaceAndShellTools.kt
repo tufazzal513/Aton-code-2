@@ -3,7 +3,7 @@ package com.atoncode.app.core.agent
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.ProjectWorkspaceManager
 import com.atoncode.app.core.files.WorkingDirResolution
-import com.atoncode.app.core.terminal.OutputSanitizer
+import com.atoncode.app.core.command.OutputSanitizer
 import com.atoncode.app.domain.model.AgentMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

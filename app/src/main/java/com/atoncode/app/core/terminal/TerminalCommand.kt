@@ -29,24 +29,6 @@ data class TerminalEnvironmentInfo(
     val detectedAt: Long = System.currentTimeMillis()
 )
 
-data class ParsedShellSegment(
-    val tokens: List<String>,
-    val executable: String,
-    val arguments: List<String>,
-    val hasRedirection: Boolean = false,
-    val redirectionTargets: List<String> = emptyList()
-)
-
-data class ParsedShellCommand(
-    val rawCommand: String,
-    val segments: List<ParsedShellSegment>,
-    val hasCommandSubstitution: Boolean = false,
-    val hasChainingOrPipe: Boolean = false,
-    val hasRedirection: Boolean = false,
-    val hasNewlines: Boolean = false,
-    val parseError: String? = null
-)
-
 data class WorkingDirectoryResolution(
     val resolvedDir: File?,
     val displayPath: String,

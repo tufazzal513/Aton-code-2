@@ -1,5 +1,6 @@
 package com.atoncode.app.core.terminal
 
+import com.atoncode.app.core.command.TerminalSecretRedactor
 import com.atoncode.app.domain.model.TerminalCommandCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

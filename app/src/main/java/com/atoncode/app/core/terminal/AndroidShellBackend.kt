@@ -1,5 +1,7 @@
 package com.atoncode.app.core.terminal
 
+import com.atoncode.app.core.command.ShellCommandParser
+import com.atoncode.app.core.command.TerminalSecretRedactor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

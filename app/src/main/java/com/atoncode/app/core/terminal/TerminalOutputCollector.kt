@@ -1,5 +1,6 @@
 package com.atoncode.app.core.terminal
 
+import com.atoncode.app.core.command.TerminalSecretRedactor
 import java.util.UUID
 
 enum class TerminalOutputType {

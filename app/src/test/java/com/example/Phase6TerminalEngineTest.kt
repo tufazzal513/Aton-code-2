@@ -28,10 +28,10 @@ import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.database.TerminalExecutionStatus
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.terminal.AndroidShellBackend
-import com.atoncode.app.core.terminal.CommandRiskClassifier
+import com.atoncode.app.core.command.CommandRiskClassifier
 import com.atoncode.app.core.terminal.DetectedExecutable
 import com.atoncode.app.core.terminal.InMemoryTerminalHistoryStore
-import com.atoncode.app.core.terminal.ShellCommandParser
+import com.atoncode.app.core.command.ShellCommandParser
 import com.atoncode.app.core.terminal.TerminalApprovalDecision
 import com.atoncode.app.core.terminal.TerminalBackend
 import com.atoncode.app.core.terminal.TerminalBackendOutcome
@@ -45,9 +45,8 @@ import com.atoncode.app.core.terminal.TerminalPermissionManager
 import com.atoncode.app.core.terminal.TerminalPermissionOutcome
 import com.atoncode.app.core.terminal.TerminalProcessHandle
 import com.atoncode.app.core.terminal.TerminalProcessManager
-import com.atoncode.app.core.terminal.TerminalSecretRedactor
 import com.atoncode.app.core.terminal.TerminalSessionManager
-import com.atoncode.app.core.terminal.WorkingDirectoryValidator
+import com.atoncode.app.core.command.WorkingDirectoryValidator
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.CommandRiskLevel
