@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ToolCallingMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,7 +75,7 @@ fun ChooseModelBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val filteredModels = remember(allModels, searchQuery) {
         ModelSelectionHelper.filterModels(allModels, searchQuery)
     }
@@ -276,7 +276,7 @@ fun ChooseModelBottomSheet(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedBorderColor = atonColors.subtleBorder,
+                        unfocusedBorderColor = themeTokens.line.border,
                         focusedBorderColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier
@@ -391,7 +391,7 @@ fun ChooseModelBottomSheet(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         if (isSelected) {
-                                            atonColors.infoContainer.copy(alpha = 0.55f)
+                                            themeTokens.status.infoContainer.copy(alpha = 0.55f)
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerHigh
                                         }
@@ -456,7 +456,7 @@ fun ChooseModelBottomSheet(
                                 if (!isSelected) {
                                     HorizontalDivider(
                                         thickness = 0.5.dp,
-                                        color = atonColors.subtleBorder.copy(alpha = 0.45f),
+                                        color = themeTokens.line.border.copy(alpha = 0.45f),
                                         modifier = Modifier.padding(horizontal = 12.dp)
                                     )
                                 }

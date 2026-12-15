@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.agent.FileDiffSummary
 import com.atoncode.app.core.agent.PendingApprovalRequest
 import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 
@@ -59,7 +59,7 @@ fun ApprovalDiffDialog(
     request: PendingApprovalRequest,
     onDecision: (PermissionDecision) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = { onDecision(PermissionDecision.DENY) },
         shape = RoundedCornerShape(28.dp),
@@ -68,7 +68,7 @@ fun ApprovalDiffDialog(
             Icon(
                 imageVector = if (request.isSensitivePath || request.isBulkOperation) Icons.Rounded.WarningAmber else Icons.Rounded.Security,
                 contentDescription = null,
-                tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else atonColors.warning
+                tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else themeTokens.status.warning
             )
         },
         title = {
@@ -113,13 +113,13 @@ fun ApprovalDiffDialog(
                 if (request.isBulkOperation) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = atonColors.warningContainer,
+                        color = themeTokens.status.warningContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "Multi-file / bulk change inside this task. Review carefully before approving.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = atonColors.warning,
+                            color = themeTokens.status.warning,
                             modifier = Modifier.padding(8.dp)
                         )
                     }
@@ -201,7 +201,7 @@ fun InlineApprovalCard(
     onDecision: (PermissionDecision) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     var showAutoApproveMenu by remember { mutableStateOf(false) }
 
     Surface(
@@ -236,7 +236,7 @@ fun InlineApprovalCard(
                             else -> Icons.Rounded.Security
                         },
                         contentDescription = null,
-                        tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else atonColors.warning,
+                        tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else themeTokens.status.warning,
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
@@ -305,13 +305,13 @@ fun InlineApprovalCard(
             if (request.isBulkOperation) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = atonColors.warningContainer,
+                    color = themeTokens.status.warningContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Multi-file / bulk change inside this task. Review carefully before approving.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = atonColors.warning,
+                        color = themeTokens.status.warning,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -384,7 +384,7 @@ fun AutoApproveDropdownMenu(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Enabled",
-                            tint = LocalAtonColors.current.success,
+                            tint = LocalAtonTokens.current.status.success,
                             modifier = Modifier.size(18.dp)
                         )
                     } else {
@@ -405,13 +405,13 @@ fun UnifiedDiffBox(
     diff: FileDiffSummary,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val annotated = buildAnnotatedString {
         diff.unifiedDiff.lines().take(120).forEach { line ->
             val color: Color = when {
-                line.startsWith("+") && !line.startsWith("+++") -> atonColors.success
+                line.startsWith("+") && !line.startsWith("+++") -> themeTokens.status.success
                 line.startsWith("-") && !line.startsWith("---") -> MaterialTheme.colorScheme.error
-                line.startsWith("@@") -> atonColors.planAccent
+                line.startsWith("@@") -> themeTokens.status.plan
                 else -> Color.Unspecified
             }
             if (color != Color.Unspecified) {
@@ -426,8 +426,8 @@ fun UnifiedDiffBox(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        color = atonColors.codeSurface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        color = themeTokens.code.background,
+        border = BorderStroke(1.dp, themeTokens.line.border)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Row(

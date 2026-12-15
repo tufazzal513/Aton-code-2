@@ -78,7 +78,7 @@ import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 private fun openSettingsIntent(context: Context, primary: Intent, fallback: Intent) {
     runCatching { context.startActivity(primary) }
@@ -96,7 +96,7 @@ fun StorageScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val snackbarHostState = remember { SnackbarHostState() }
     var projectPendingDelete by remember { mutableStateOf<ProjectEntity?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -171,7 +171,7 @@ fun StorageScreen(
                     color = if (storageStatus.hasAllFilesAccess) {
                         MaterialTheme.colorScheme.surface
                     } else {
-                        atonColors.warningContainer
+                        themeTokens.status.warningContainer
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -301,7 +301,7 @@ fun StorageScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = atonColors.codeSurface,
+                            color = themeTokens.code.background,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(

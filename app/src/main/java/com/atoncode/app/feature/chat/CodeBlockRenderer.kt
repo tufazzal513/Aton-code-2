@@ -36,7 +36,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.feature.editor.CodeLanguage
 import com.atoncode.app.feature.editor.SyntaxHighlighter
 import com.atoncode.app.feature.editor.SyntaxThemePalette
@@ -51,7 +51,7 @@ fun CodeBlockRenderer(
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     var copied by remember { mutableStateOf(false) }
     var wrapLines by remember { mutableStateOf(false) }
 
@@ -63,7 +63,7 @@ fun CodeBlockRenderer(
     }
 
     val resolvedLanguage = remember(language) { resolveCodeLanguage(language) }
-    val palette = remember(atonColors.isDark) { SyntaxThemePalette.forDarkMode(atonColors.isDark) }
+    val palette = remember(themeTokens.isDark) { SyntaxThemePalette.forDarkMode(themeTokens.isDark) }
     val highlighted = remember(code, resolvedLanguage, palette) {
         SyntaxHighlighter.highlight(
             code = code,
@@ -79,8 +79,8 @@ fun CodeBlockRenderer(
             .fillMaxWidth()
             .testTag("markdown_code_block"),
         shape = RoundedCornerShape(12.dp),
-        color = atonColors.codeSurface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        color = themeTokens.code.background,
+        border = BorderStroke(1.dp, themeTokens.line.border)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -140,7 +140,7 @@ fun CodeBlockRenderer(
                         Icon(
                             imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                             contentDescription = "Copy code",
-                            tint = if (copied) atonColors.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (copied) themeTokens.status.success else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                     }

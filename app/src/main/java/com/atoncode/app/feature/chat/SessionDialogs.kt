@@ -51,7 +51,7 @@ import com.atoncode.app.core.database.ApiKeyMetadataEntity
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionMode
@@ -66,7 +66,7 @@ fun AgentModePickerDialog(
     onDismiss: () -> Unit
 ) {
     var agentSearch by remember { mutableStateOf("") }
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val modes = listOf(
         AgentMode.BUILD to ("Act" to "Full access agent for development work"),
         AgentMode.PLAN to ("Plan" to "Read-only agent for exploring the codebase and planning")
@@ -118,7 +118,7 @@ fun AgentModePickerDialog(
                             onDismiss()
                         },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (selected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = if (selected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("choose_agent_${mode.name.lowercase()}")
@@ -250,7 +250,7 @@ fun ProviderModelPickerDialog(
     onApply: (providerId: String, modelId: String, preferredApiKeyId: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val safeInitialProvider = remember(providers, initialProviderId) {
         providers.firstOrNull { it.id == initialProviderId }?.id
             ?: providers.firstOrNull()?.id.orEmpty()
@@ -300,7 +300,7 @@ fun ProviderModelPickerDialog(
                                         }
                                     },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                                color = if (isSelected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -441,7 +441,7 @@ fun ChatContextDialog(
     onSummarizeOlder: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     var sliderVal by remember(currentLimit) { mutableFloatStateOf(currentLimit.toFloat()) }
     var tempVal by remember(currentTemperature) { mutableFloatStateOf(currentTemperature.coerceIn(0.0f, 1.5f)) }
     var maxTokensVal by remember(currentMaxOutputTokens) { mutableFloatStateOf(currentMaxOutputTokens.coerceIn(0, 8192).toFloat()) }
@@ -474,7 +474,7 @@ fun ChatContextDialog(
                             .fillMaxWidth()
                             .clickable { onSetStrategy(strategy) },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                        color = if (selected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -607,7 +607,7 @@ fun PermissionModePickerDialog(
     onSelectMode: (PermissionMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
@@ -626,7 +626,7 @@ fun PermissionModePickerDialog(
                             }
                             .testTag("permission_mode_option_${mode.name.lowercase()}"),
                         shape = RoundedCornerShape(16.dp),
-                        color = if (selected) atonColors.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                        color = if (selected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),

@@ -54,7 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.atoncode.app.core.background.AgentBackgroundNotificationHelper
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.R
 
 data class BackgroundPermissionStatus(
@@ -264,7 +264,7 @@ private fun BackgroundPermissionRow(
     onAction: () -> Unit,
     showGrantedTick: Boolean = true
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -291,7 +291,7 @@ private fun BackgroundPermissionRow(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Allowed",
-                    tint = atonColors.success,
+                    tint = themeTokens.status.success,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -299,7 +299,7 @@ private fun BackgroundPermissionRow(
                     text = "Allowed",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = atonColors.success
+                    color = themeTokens.status.success
                 )
             }
         } else {

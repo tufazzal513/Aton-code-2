@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 private const val LINK_TAG = "ATON_SAFE_URL"
 
@@ -52,7 +52,7 @@ fun MarkdownRenderer(
         runCatching { MarkdownParser.parseBlocks(markdown) }
             .getOrElse { if (markdown.isEmpty()) emptyList() else listOf(MarkdownBlock.Paragraph(markdown)) }
     }
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val uriHandler = LocalUriHandler.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -179,7 +179,7 @@ fun MarkdownRenderer(
                 }
 
                 MarkdownBlock.Divider -> {
-                    HorizontalDivider(color = atonColors.subtleBorder)
+                    HorizontalDivider(color = themeTokens.line.border)
                 }
             }
         }
@@ -240,14 +240,14 @@ private fun MarkdownTable(
     inlineCodeColor: Color,
     onOpenUrl: (String) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val columnCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0)
     if (columnCount == 0) return
 
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, atonColors.subtleBorder),
+        border = BorderStroke(1.dp, themeTokens.line.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -274,7 +274,7 @@ private fun MarkdownTable(
                     )
                 }
             }
-            HorizontalDivider(color = atonColors.subtleBorder)
+            HorizontalDivider(color = themeTokens.line.border)
             rows.forEachIndexed { rIdx, row ->
                 Row(
                     modifier = Modifier
@@ -299,7 +299,7 @@ private fun MarkdownTable(
                     }
                 }
                 if (rIdx < rows.lastIndex) {
-                    HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.5f))
+                    HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.5f))
                 }
             }
         }
