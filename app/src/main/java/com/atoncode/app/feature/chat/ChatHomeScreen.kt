@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.atoncode.app.AppContainer
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -94,6 +95,7 @@ private fun ChatHomeEmptyState(
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
 
@@ -101,11 +103,11 @@ private fun ChatHomeEmptyState(
         modifier = modifier
             .fillMaxSize()
             .testTag("chat_home_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(
