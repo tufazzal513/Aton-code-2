@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.ui.components.EmptyState
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 /**
  * Step 3 functional-lite browser: a single WebView with an address bar,
@@ -413,8 +414,9 @@ private fun BrowserConsoleStrip(
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = themeTokens.surface.surfaceVariant,
         tonalElevation = 3.dp,
         shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         modifier = Modifier
@@ -476,7 +478,7 @@ private fun BrowserConsoleStrip(
                     items(entries, key = { it.id }) { entry ->
                         val tint = when (entry.level) {
                             ConsoleLevel.ERROR -> MaterialTheme.colorScheme.error
-                            ConsoleLevel.WARNING -> MaterialTheme.colorScheme.tertiary
+                            ConsoleLevel.WARNING -> themeTokens.status.warning
                             ConsoleLevel.INFO -> MaterialTheme.colorScheme.primary
                             ConsoleLevel.LOG -> MaterialTheme.colorScheme.onSurface
                         }
@@ -494,5 +496,3 @@ private fun BrowserConsoleStrip(
         }
     }
 }
-
-

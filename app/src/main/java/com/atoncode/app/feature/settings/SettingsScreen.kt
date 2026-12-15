@@ -86,7 +86,7 @@ import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ProviderPreset
@@ -122,7 +122,7 @@ fun SettingsScreen(
     val prefs = uiState.preferences
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
 
@@ -648,7 +648,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                            HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
                             Text(
                                 text = "Back up your providers and keys to a file, or share them so others can import them.",
@@ -833,7 +833,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                            HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
                             Text(
                                 text = "Fallback order",
@@ -887,7 +887,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.KeyboardArrowUp,
                                                         contentDescription = "Move up",
-                                                        tint = if (index > 0) MaterialTheme.colorScheme.onSurfaceVariant else atonColors.mutedText.copy(alpha = 0.4f)
+                                                        tint = if (index > 0) MaterialTheme.colorScheme.onSurfaceVariant else themeTokens.text.muted.copy(alpha = 0.4f)
                                                     )
                                                 }
                                                 IconButton(
@@ -900,7 +900,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                                         contentDescription = "Move down",
-                                                        tint = if (index < prefs.fallbackOrder.lastIndex) MaterialTheme.colorScheme.onSurfaceVariant else atonColors.mutedText.copy(alpha = 0.4f)
+                                                        tint = if (index < prefs.fallbackOrder.lastIndex) MaterialTheme.colorScheme.onSurfaceVariant else themeTokens.text.muted.copy(alpha = 0.4f)
                                                     )
                                                 }
                                                 IconButton(

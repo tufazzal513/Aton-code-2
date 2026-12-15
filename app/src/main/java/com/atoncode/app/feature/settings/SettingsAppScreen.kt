@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 /**
  * App-level settings: appearance (theme + language) and the about/version card
@@ -39,10 +40,11 @@ fun SettingsAppScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = uiState.preferences
+    val themeTokens = LocalAtonTokens.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 title = { Text("App") },
@@ -58,7 +60,7 @@ fun SettingsAppScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 )
             )
         }
