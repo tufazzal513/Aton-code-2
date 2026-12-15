@@ -134,7 +134,7 @@ class ThemeSystemTest {
     @Test
     fun `seed hex round-trips`() {
         val seed = BuiltInThemes.Dark
-        assertEquals("#5FB8AE", AtonThemeSeed.toHex(seed.primaryColor))
+        assertEquals("#F4C97A", AtonThemeSeed.toHex(seed.primaryColor))
     }
 
     /**
@@ -156,16 +156,65 @@ class ThemeSystemTest {
     }
 
     /**
-     * The STEP 4 palette is deliberate: a single muted teal accent, a warm
-     * off-white light surface and a near-black dark surface. Pin the two accent
-     * values so a well-meaning tidy-up cannot quietly bring back a blue.
+     * The STEP 4 palette is deliberate: a single gold-amber accent that matches
+     * the app logo, a warm off-white light surface and a near-black dark surface.
+     * Pin the two accent values so a well-meaning tidy-up cannot quietly bring
+     * back the old teal or a blue. (Changed from teal in part 4-ACCENT.)
      */
     @Test
-    fun `step 4 palette uses the calm teal accent on a neutral surface`() {
-        assertEquals("#2F6F6A", AtonThemeSeed.toHex(BuiltInThemes.Light.primaryColor))
-        assertEquals("#5FB8AE", AtonThemeSeed.toHex(BuiltInThemes.Dark.primaryColor))
+    fun `step 4 palette uses the gold accent on a neutral surface`() {
+        assertEquals("#945E00", AtonThemeSeed.toHex(BuiltInThemes.Light.primaryColor))
+        assertEquals("#F4C97A", AtonThemeSeed.toHex(BuiltInThemes.Dark.primaryColor))
         assertEquals("#FAF9F7", AtonThemeSeed.toHex(BuiltInThemes.Light.backgroundColor))
         assertEquals("#14161A", AtonThemeSeed.toHex(BuiltInThemes.Dark.backgroundColor))
+    }
+
+    /**
+     * Part 4-ACCENT: the accent must stay readable as a fill *and* as text, and
+     * `warning` must not be mistakable for the accent — it sits at a clearly
+     * redder hue, so a warning chip is never just a differently-shaped accent.
+     */
+    @Test
+    fun `gold accent and warning stay distinct and readable`() {
+        for (seed in listOf(BuiltInThemes.Dark, BuiltInThemes.Light)) {
+            val tokens = ThemeDerive.tokens(seed)
+            val bg = tokens.surface.background
+            val accent = tokens.accent.primary
+
+            assertTrue(
+                "${seed.name}: accent text on accent fill must clear AA",
+                Contrast.passes(
+                    tokens.accent.onPrimary,
+                    accent,
+                    Contrast.AA_TEXT
+                )
+            )
+            assertTrue(
+                "${seed.name}: accent must be visible on the background",
+                Contrast.passes(accent, bg, Contrast.AA_TEXT)
+            )
+            assertTrue(
+                "${seed.name}: accent container text must clear AA",
+                Contrast.passes(
+                    tokens.text.primary,
+                    tokens.accent.primaryContainer,
+                    Contrast.AA_TEXT
+                )
+            )
+            assertTrue(
+                "${seed.name}: warning must be readable on the background",
+                Contrast.passes(tokens.status.warning, bg, Contrast.AA_TEXT)
+            )
+
+            // Warning and accent differ in hue; compare red-vs-green leaning.
+            val accentRedBias = accent.red - accent.green
+            val warningRedBias = tokens.status.warning.red - tokens.status.warning.green
+            assertTrue(
+                "${seed.name}: warning must lean redder than the gold accent " +
+                    "(accent=$accentRedBias warning=$warningRedBias)",
+                warningRedBias > accentRedBias
+            )
+        }
     }
 
     /**

@@ -173,8 +173,8 @@ fun AtonCodeTheme(
     tokens: AtonTokens? = null,
     /**
      * Material You (v2 STEP 4, part 1b). Off by default: the app keeps its own
-     * calm teal identity unless the user opts in under Settings > Appearance.
-     * Ignored on Android 11 and older.
+     * gold-amber identity (part 4-ACCENT) unless the user opts in under
+     * Settings > Appearance. Ignored on Android 11 and older.
      */
     materialYou: Boolean = false,
     content: @Composable () -> Unit
