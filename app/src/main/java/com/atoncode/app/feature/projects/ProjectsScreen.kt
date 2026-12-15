@@ -80,7 +80,7 @@ import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -635,7 +635,7 @@ private fun WorkspaceSummaryCard(
     projectCount: Int,
     totalFilesCount: Int
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -685,7 +685,7 @@ private fun WorkspaceSummaryCard(
             Text(
                 text = "$projectCount ${if (projectCount == 1) "project" else "projects"} · $totalFilesCount indexed ${if (totalFilesCount == 1) "file" else "files"}",
                 style = MaterialTheme.typography.bodySmall,
-                color = atonColors.mutedText
+                color = themeTokens.text.muted
             )
         }
     }
@@ -696,7 +696,7 @@ private fun RecentProjectChipCard(
     project: ProjectEntity,
     onClick: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val lastOpened = remember(project.lastOpenedAt) {
         DateUtils.getRelativeTimeSpanString(
             project.lastOpenedAt,
@@ -735,7 +735,7 @@ private fun RecentProjectChipCard(
                 Text(
                     text = lastOpened,
                     style = MaterialTheme.typography.bodySmall,
-                    color = atonColors.mutedText,
+                    color = themeTokens.text.muted,
                     maxLines = 1
                 )
             }

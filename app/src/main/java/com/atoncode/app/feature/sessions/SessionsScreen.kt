@@ -94,7 +94,7 @@ import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.R
 
 private fun launchStorageSettings(context: Context, primary: Intent, fallback: Intent) {
@@ -120,7 +120,7 @@ fun SessionsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showNewSessionDialog by remember { mutableStateOf(false) }
@@ -274,7 +274,7 @@ fun SessionsScreen(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(atonColors.success)
+                                .background(themeTokens.status.success)
                         )
                         Text(
                             text = "live · ${uiState.deviceLabel}",
@@ -580,7 +580,7 @@ fun SessionsScreen(
                         } else {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = atonColors.warningContainer,
+                                color = themeTokens.status.warningContainer,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("sessions_limited_storage_banner")
@@ -593,7 +593,7 @@ fun SessionsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.WarningAmber,
                                         contentDescription = null,
-                                        tint = atonColors.warning,
+                                        tint = themeTokens.status.warning,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
@@ -621,7 +621,7 @@ fun SessionsScreen(
                                         },
                                         modifier = Modifier.testTag("sessions_limited_grant_btn")
                                     ) {
-                                        Text("Grant access", color = atonColors.warning)
+                                        Text("Grant access", color = themeTokens.status.warning)
                                     }
                                 }
                             }
@@ -691,7 +691,7 @@ fun SessionsScreen(
                     item(key = "add_key_banner") {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = atonColors.bannerTealContainer,
+                            color = themeTokens.status.infoContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
@@ -705,7 +705,7 @@ fun SessionsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
                                     contentDescription = null,
-                                    tint = atonColors.bannerTealContent,
+                                    tint = themeTokens.status.onInfoContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -714,13 +714,13 @@ fun SessionsScreen(
                                         text = stringResource(R.string.sessions_add_key_banner_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = atonColors.bannerTealContent
+                                        color = themeTokens.status.onInfoContainer
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = stringResource(R.string.sessions_add_key_banner_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = atonColors.bannerTealContent.copy(alpha = 0.85f)
+                                        color = themeTokens.status.onInfoContainer.copy(alpha = 0.85f)
                                     )
                                 }
                             }
@@ -1012,7 +1012,7 @@ private fun SessionCard(
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val relativeTime = remember(session.updatedAt) {
         DateUtils.getRelativeTimeSpanString(
             session.updatedAt,
@@ -1022,7 +1022,7 @@ private fun SessionCard(
     }
 
     val containerColor = if (isGenerating) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (atonColors.isDark) 0.30f else 0.55f)
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (themeTokens.isDark) 0.30f else 0.55f)
     } else {
         MaterialTheme.colorScheme.surface
     }
@@ -1067,7 +1067,7 @@ private fun SessionCard(
                             Text(
                                 text = relativeTime,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = atonColors.mutedText,
+                                color = themeTokens.text.muted,
                                 maxLines = 1
                             )
                         }
@@ -1079,7 +1079,7 @@ private fun SessionCard(
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,
                                     contentDescription = "Session options",
-                                    tint = atonColors.mutedText,
+                                    tint = themeTokens.text.muted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1152,7 +1152,7 @@ private fun SessionCard(
                             Text(
                                 text = modelLabel,
                                 style = AtonMonoTypography.small,
-                                color = atonColors.mutedText,
+                                color = themeTokens.text.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)

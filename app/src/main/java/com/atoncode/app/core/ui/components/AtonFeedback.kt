@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.ui.theme.AtonDimens
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun EmptyState(
@@ -32,40 +34,41 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     testTag: String = "empty_state"
 ) {
+    val themeTokens = LocalAtonTokens.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(24.dp)
+            .padding(AtonDimens.xl)
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(AtonDimens.radiusLg),
+            color = themeTokens.surface.card,
             modifier = Modifier.size(64.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = themeTokens.accent.primary,
                     modifier = Modifier.size(28.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(AtonDimens.lg))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = themeTokens.text.primary,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(AtonDimens.sm))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = themeTokens.text.secondary,
             textAlign = TextAlign.Center
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {
@@ -84,24 +87,25 @@ fun LoadingIndicator(
     label: String = "Loading…",
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(24.dp),
+            .padding(AtonDimens.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(28.dp),
             strokeWidth = 2.5.dp,
-            color = MaterialTheme.colorScheme.primary
+            color = themeTokens.accent.primary
         )
         if (label.isNotBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(AtonDimens.md))
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = themeTokens.text.secondary
             )
         }
     }
@@ -112,18 +116,19 @@ fun AtonCardSkeleton(
     modifier: Modifier = Modifier,
     lines: Int = 2
 ) {
+    val themeTokens = LocalAtonTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface
+        color = themeTokens.surface.surface
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(AtonDimens.lg),
+            verticalArrangement = Arrangement.spacedBy(AtonDimens.sm)
         ) {
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = themeTokens.surface.surfaceHigh,
                 modifier = Modifier
                     .fillMaxWidth(0.55f)
                     .height(16.dp)
@@ -131,7 +136,7 @@ fun AtonCardSkeleton(
             repeat(lines.coerceIn(1, 3)) { idx ->
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = themeTokens.surface.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth(if (idx == lines - 1) 0.72f else 0.92f)
                         .height(12.dp)
