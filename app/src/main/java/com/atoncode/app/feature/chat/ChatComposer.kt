@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +75,8 @@ fun ChatComposer(
     fallbackNotice: String?,
     commands: List<CustomCommandEntity>,
     projectFiles: List<String> = emptyList(),
+    modelLabel: String = "",
+    onOpenModelPicker: (() -> Unit)? = null,
     agentMode: AgentMode = AgentMode.BUILD,
     permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME,
     onOpenAgentModePicker: (() -> Unit)? = null,
@@ -448,6 +452,43 @@ fun ChatComposer(
                     }
 
                     Spacer(modifier = Modifier.width(2.dp))
+
+                    if (onOpenModelPicker != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .widthIn(max = 128.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(enabled = !isStreaming, onClick = onOpenModelPicker)
+                                .minimumInteractiveComponentSize()
+                                .testTag("model_selector_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .heightIn(min = 36.dp)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = if (modelLabel.isBlank()) "choose model" else modelLabel,
+                                    style = AtonMonoTypography.small,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Choose model",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
 
                     Box(
                         modifier = Modifier

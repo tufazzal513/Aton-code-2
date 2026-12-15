@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -305,47 +304,14 @@ fun SessionDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showModelPicker = true }
-                                    .testTag("model_selector_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = modelPillLabel,
-                                        style = AtonMonoTypography.small,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "Choose model",
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (totalTokens > 0) {
-                                Text(
-                                    text = "${formatTokenCount(totalTokens)} tok",
-                                    style = AtonMonoTypography.small,
-                                    color = themeTokens.text.muted,
-                                    maxLines = 1
-                                )
-                            }
+                        if (totalTokens > 0) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "${formatTokenCount(totalTokens)} tok",
+                                style = AtonMonoTypography.small,
+                                color = themeTokens.text.muted,
+                                maxLines = 1
+                            )
                         }
                     }
                 },
@@ -479,6 +445,8 @@ fun SessionDetailScreen(
                 fallbackNotice = uiState.fallbackNotice,
                 commands = uiState.commands,
                 projectFiles = uiState.projectFiles,
+                modelLabel = modelPillLabel,
+                onOpenModelPicker = { showModelPicker = true },
                 agentMode = currentMode,
                 permissionMode = uiState.permissionMode,
                 onOpenAgentModePicker = { showAgentModePicker = true },
