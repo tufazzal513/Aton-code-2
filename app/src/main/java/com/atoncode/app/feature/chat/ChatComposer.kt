@@ -58,7 +58,7 @@ import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ImageSupportAssessment
 import com.atoncode.app.core.database.CustomCommandEntity
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionMode
 
@@ -86,7 +86,7 @@ fun ChatComposer(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val canSend = !isStreaming && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
     var showAddMenu by remember { mutableStateOf(false) }
 
@@ -106,8 +106,8 @@ fun ChatComposer(
                 NoticeBanner(
                     text = notice,
                     icon = Icons.Rounded.SwapHoriz,
-                    containerColor = atonColors.warningContainer,
-                    contentColor = atonColors.warning,
+                    containerColor = themeTokens.status.warningContainer,
+                    contentColor = themeTokens.status.warning,
                     onDismiss = onDismissFallbackNotice,
                     testTag = "fallback_notice_banner"
                 )
@@ -140,7 +140,7 @@ fun ChatComposer(
                         Icon(
                             imageVector = Icons.Rounded.Image,
                             contentDescription = null,
-                            tint = atonColors.warning,
+                            tint = themeTokens.status.warning,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -323,7 +323,7 @@ fun ChatComposer(
                         val isPlan = agentMode == AgentMode.PLAN
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isPlan) atonColors.planContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            color = if (isPlan) themeTokens.status.planContainer else MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = !isStreaming, onClick = onOpenAgentModePicker)
@@ -337,12 +337,12 @@ fun ChatComposer(
                                 Text(
                                     text = if (isPlan) "Plan" else "Act",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isPlan) atonColors.planAccent else MaterialTheme.colorScheme.onSurface
+                                    color = if (isPlan) themeTokens.status.plan else MaterialTheme.colorScheme.onSurface
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Choose agent mode",
-                                    tint = if (isPlan) atonColors.planAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (isPlan) themeTokens.status.plan else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -385,8 +385,8 @@ fun ChatComposer(
             // Rounded 28dp Pill Composer
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                color = themeTokens.chat.inputBackground,
+                border = BorderStroke(1.dp, themeTokens.chat.inputBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("chat_composer_bar")
@@ -459,7 +459,7 @@ fun ChatComposer(
                             Text(
                                 text = "Message ATON…",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = atonColors.mutedText,
+                                color = themeTokens.text.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -513,7 +513,7 @@ fun ChatComposer(
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowUpward,
                                     contentDescription = "Send prompt",
-                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else atonColors.mutedText,
+                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else themeTokens.text.muted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
