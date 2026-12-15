@@ -1,4 +1,4 @@
-package com.example
+package com.atoncode.app
 
 import android.content.Intent
 import android.os.Bundle
@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.atoncode.app.AtonCodeApplication
 import com.atoncode.app.core.ui.theme.AtonCodeTheme
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.navigation.AtonNavHost
@@ -54,7 +53,7 @@ class MainActivity : ComponentActivity() {
 
     private fun dispatchGitHubOAuthIntent(
         intent: Intent?,
-        appContainer: com.atoncode.app.AppContainer
+        appContainer: AppContainer
     ) {
         val data = intent?.data ?: return
         if (data.scheme.equals("https", ignoreCase = true) &&

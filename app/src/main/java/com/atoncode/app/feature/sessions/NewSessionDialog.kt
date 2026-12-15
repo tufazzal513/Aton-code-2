@@ -58,7 +58,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.example.R
+import com.atoncode.app.R
 
 private fun formatPickedTreePath(uri: Uri): String =
     ProjectPathResolver.formatTreeUriDisplayPath(uri)

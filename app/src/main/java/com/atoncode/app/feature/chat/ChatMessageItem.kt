@@ -70,7 +70,7 @@ import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.theme.LocalAtonColors
-import com.example.BuildConfig
+import com.atoncode.app.BuildConfig
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

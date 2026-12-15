@@ -55,7 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.atoncode.app.core.background.AgentBackgroundNotificationHelper
 import com.atoncode.app.core.ui.theme.LocalAtonColors
-import com.example.R
+import com.atoncode.app.R
 
 data class BackgroundPermissionStatus(
     val notificationsGranted: Boolean,

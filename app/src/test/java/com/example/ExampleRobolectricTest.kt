@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.atoncode.app.R
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.security.SecureKeyStore
 import org.junit.Assert.assertEquals

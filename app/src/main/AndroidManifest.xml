@@ -41,7 +41,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AtonCode">
         <activity
-            android:name="com.example.MainActivity"
+            android:name="com.atoncode.app.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:label="@string/app_name"
