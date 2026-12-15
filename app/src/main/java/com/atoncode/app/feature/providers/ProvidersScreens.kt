@@ -66,7 +66,7 @@ import com.atoncode.app.core.ui.components.SecondaryButton
 import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.SettingsCard
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ApiProtocol
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -376,7 +376,7 @@ fun ProviderDetailScreen(
                                     Text(
                                         text = notice,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = LocalAtonColors.current.warning
+                                        color = LocalAtonTokens.current.status.warning
                                     )
                                 }
                             }
@@ -559,7 +559,7 @@ fun ProviderDetailScreen(
                             val isOk = uiState.testSuccess == true
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isOk) LocalAtonColors.current.successContainer else MaterialTheme.colorScheme.errorContainer,
+                                color = if (isOk) LocalAtonTokens.current.status.successContainer else MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -569,14 +569,14 @@ fun ProviderDetailScreen(
                                     Icon(
                                         imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                         contentDescription = null,
-                                        tint = if (isOk) LocalAtonColors.current.success else MaterialTheme.colorScheme.error,
+                                        tint = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = msg,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (isOk) LocalAtonColors.current.success else MaterialTheme.colorScheme.onErrorContainer
+                                        color = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.onErrorContainer
                                     )
                                 }
                             }

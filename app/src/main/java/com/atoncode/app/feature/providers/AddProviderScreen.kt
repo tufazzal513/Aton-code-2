@@ -54,7 +54,7 @@ import com.atoncode.app.core.ui.components.ProviderBrandBadge
 import com.atoncode.app.core.ui.components.SecondaryButton
 import com.atoncode.app.core.ui.components.SettingsCard
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.domain.model.ApiProtocol
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -366,7 +366,7 @@ fun AddProviderScreen(
                                     Text(
                                         "Only enable for trusted private servers without TLS",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = LocalAtonColors.current.warning
+                                        color = LocalAtonTokens.current.status.warning
                                     )
                                 }
                                 Switch(
@@ -506,7 +506,7 @@ fun AddProviderScreen(
                     val isOk = uiState.statusSuccess == true
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isOk) LocalAtonColors.current.successContainer else MaterialTheme.colorScheme.errorContainer,
+                        color = if (isOk) LocalAtonTokens.current.status.successContainer else MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -516,14 +516,14 @@ fun AddProviderScreen(
                             Icon(
                                 imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = if (isOk) LocalAtonColors.current.success else MaterialTheme.colorScheme.error,
+                                tint = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isOk) LocalAtonColors.current.success else MaterialTheme.colorScheme.onErrorContainer
+                                color = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
                     }
@@ -534,7 +534,7 @@ fun AddProviderScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = LocalAtonColors.current.warningContainer,
+                        color = LocalAtonTokens.current.status.warningContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -544,14 +544,14 @@ fun AddProviderScreen(
                             Icon(
                                 Icons.Rounded.WarningAmber,
                                 contentDescription = null,
-                                tint = LocalAtonColors.current.warning,
+                                tint = LocalAtonTokens.current.status.warning,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = endpointCheck.securityWarning,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = LocalAtonColors.current.warning
+                                color = LocalAtonTokens.current.status.warning
                             )
                         }
                     }

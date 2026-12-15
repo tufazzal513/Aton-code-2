@@ -46,7 +46,7 @@ import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.components.connectionStatusTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ConnectionStatus
 
 @Composable
@@ -60,7 +60,7 @@ fun ApiKeyMetadataCard(
     onDeleteKey: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val keyStatus = runCatching { ConnectionStatus.valueOf(key.connectionStatus) }
         .getOrDefault(ConnectionStatus.CONFIGURED)
     val inCooldown = key.cooldownUntilMs > System.currentTimeMillis()
@@ -158,7 +158,7 @@ fun ApiKeyMetadataCard(
                     Icon(
                         imageVector = if (key.isDefault) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = "Set default key",
-                        tint = if (key.isDefault) atonColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (key.isDefault) themeTokens.status.warning else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(

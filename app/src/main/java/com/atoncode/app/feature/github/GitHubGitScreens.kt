@@ -21,7 +21,7 @@ import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun GitHubBranchesScreen(
@@ -253,8 +253,8 @@ fun GitHubCommitsScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = LocalAtonColors.current.codeSurface,
-                    border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                    color = LocalAtonTokens.current.code.background,
+                    border = BorderStroke(1.dp, LocalAtonTokens.current.line.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

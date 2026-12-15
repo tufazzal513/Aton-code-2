@@ -63,7 +63,7 @@ import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -267,7 +267,7 @@ fun ModelsScreen(
                 val isOk = uiState.statusSuccess == true
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isOk) LocalAtonColors.current.successContainer else MaterialTheme.colorScheme.errorContainer,
+                    color = if (isOk) LocalAtonTokens.current.status.successContainer else MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -279,14 +279,14 @@ fun ModelsScreen(
                         Icon(
                             imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                             contentDescription = null,
-                            tint = if (isOk) LocalAtonColors.current.success else MaterialTheme.colorScheme.error,
+                            tint = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isOk) LocalAtonColors.current.success else MaterialTheme.colorScheme.onErrorContainer
+                            color = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
                 }

@@ -18,17 +18,17 @@ import com.atoncode.app.core.github.GitHubRiskLevel
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun GitHubApprovalDialog(
     request: GitHubApprovalRequest,
     onDecision: (GitHubApprovalDecision) -> Unit
 ) {
-    val semantic = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val riskColor = when (request.riskLevel) {
         GitHubRiskLevel.CRITICAL, GitHubRiskLevel.HIGH -> MaterialTheme.colorScheme.error
-        GitHubRiskLevel.MEDIUM -> semantic.warning
+        GitHubRiskLevel.MEDIUM -> themeTokens.status.warning
         GitHubRiskLevel.LOW, GitHubRiskLevel.READ_ONLY -> MaterialTheme.colorScheme.primary
     }
     val riskTone = when (request.riskLevel) {

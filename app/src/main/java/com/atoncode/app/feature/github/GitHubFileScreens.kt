@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun GitHubFileBrowserScreen(
@@ -236,8 +236,8 @@ fun GitHubFileViewerScreen(
             val lines = remember(file.content) { file.content.lines() }
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = LocalAtonColors.current.codeSurface,
-                border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder),
+                color = LocalAtonTokens.current.code.background,
+                border = BorderStroke(1.dp, LocalAtonTokens.current.line.border),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

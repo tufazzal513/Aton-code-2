@@ -24,7 +24,7 @@ import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun GitHubRepositoriesScreen(
@@ -117,7 +117,7 @@ fun GitHubRepositoriesScreen(
                                 Text("★ ${repo.stargazersCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(repo.defaultBranch, style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (repo.canPush) {
-                                    Text("Push", style = MaterialTheme.typography.labelSmall, color = LocalAtonColors.current.success)
+                                    Text("Push", style = MaterialTheme.typography.labelSmall, color = LocalAtonTokens.current.status.success)
                                 }
                             }
                         }
