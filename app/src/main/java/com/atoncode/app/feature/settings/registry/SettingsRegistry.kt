@@ -69,16 +69,19 @@ object SettingsRegistry {
         SettingEntry(
             id = "general.appearance",
             title = "Appearance",
-            summary = "Theme mode, theme gallery, custom themes",
+            summary = "Theme mode, theme gallery, custom themes, Material You",
             section = SettingsSection.GENERAL,
             keywords = listOf(
                 "appearance", "theme", "themes", "dark", "light", "system", "amoled",
-                "color", "colour", "palette", "custom theme", "theme gallery"
+                "color", "colour", "palette", "custom theme", "theme gallery",
+                "material you", "dynamic color", "dynamic colour", "wallpaper", "monet"
             ),
             iconKey = "palette",
             destination = SettingsDestination.SubPage(SettingsSubPage.APP),
             focusKey = "appearance_section",
-            preferenceKeys = listOf("theme_mode", "active_theme_id", "custom_themes_json")
+            preferenceKeys = listOf(
+                "theme_mode", "active_theme_id", "custom_themes_json", "dynamic_theme_enabled"
+            )
         ),
         SettingEntry(
             id = "general.language",

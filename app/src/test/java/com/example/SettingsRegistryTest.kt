@@ -161,6 +161,26 @@ class SettingsRegistryTest {
         }
     }
 
+    /**
+     * STEP 4 added the optional Material You switch (key `dynamic_theme_enabled`).
+     * A user who turns it on and later forgets where it lives must be able to find
+     * it by searching "material you" or "dynamic colour", so the entry has to keep
+     * claiming the key and keep the keywords.
+     */
+    @Test
+    fun `material you setting is searchable and owns its key`() {
+        val owner = SettingsRegistry.ownerOfPreferenceKey("dynamic_theme_enabled")
+        assertEquals("general.appearance", owner?.id)
+        assertTrue(
+            "search for material you must find the appearance entry",
+            SettingsRegistry.search("material you").any { it.id == "general.appearance" }
+        )
+        assertTrue(
+            "search for dynamic colour must find the appearance entry",
+            SettingsRegistry.search("dynamic colour").any { it.id == "general.appearance" }
+        )
+    }
+
     @Test
     fun `entries never carry stored values only names`() {
         // A value leak would look like a long token, a path or a URL in the text.
