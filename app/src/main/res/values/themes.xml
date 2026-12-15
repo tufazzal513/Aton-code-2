@@ -5,8 +5,8 @@
     </style>
 
     <style name="Theme.AtonCode.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/aton_background_dark</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenBackground">@color/aton_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.AtonCode</item>
     </style>
 </resources>

@@ -97,7 +97,7 @@ object AgentBackgroundNotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_EXECUTION)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_aton)
             .setContentTitle(title.ifBlank { "ATON CODE Agent Running" })
             .setContentText(statusText.ifBlank { "Executing agent steps…" })
             .setOngoing(true)
@@ -135,7 +135,7 @@ object AgentBackgroundNotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_aton)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

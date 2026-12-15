@@ -2,4 +2,6 @@
 <resources>
     <color name="aton_background_dark">#FF0B0E13</color>
     <color name="aton_primary_blue">#FF3B82F6</color>
+    <!-- Splash only: the logo art is black, so the window behind it must be black too. -->
+    <color name="aton_splash_background">#FF000000</color>
 </resources>
