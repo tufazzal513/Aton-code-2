@@ -230,5 +230,3 @@ fun AtonLogoImage(
         modifier = modifier.size(size)
     )
 }
-
-234:
