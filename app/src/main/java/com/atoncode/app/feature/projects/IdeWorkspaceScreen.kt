@@ -1122,8 +1122,6 @@ fun IdeWorkspaceScreen(
                                         onRefreshGit = viewModel::refreshGitAndSyncStatus,
                                         onViewGitDiff = viewModel::openGitDiff,
                                         onLoadInlineGitDiff = { path -> viewModel.loadGitUnifiedDiff(path) },
-                                        onStageAndCommitLocalGit = viewModel::stageAndCommitLocalGit,
-                                        onStageAndCommitSelectedGit = viewModel::stageAndCommitSelectedGit,
                                         onPushGitHubSync = viewModel::pushGitHubSyncChanges,
                                         onCommitAndPushGit = viewModel::commitAndPushGit,
                                         onOpenGitHub = onOpenGitHub

@@ -135,7 +135,6 @@ fun GroupedToolExecutionsBlock(
     executions: List<ToolExecutionEntity>,
     isRunningGroup: Boolean,
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
-    onRerunShellCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -155,7 +154,6 @@ fun GroupedToolExecutionsBlock(
                 is com.atoncode.app.feature.chat.TurnToolSegment.CommandSegment -> {
                     CommandExecutionCard(
                         execution = segment.execution,
-                        onRerunCommand = onRerunShellCommand,
                         onCopied = onCopied
                     )
                 }
@@ -184,7 +182,6 @@ fun GroupedToolExecutionsBlock(
                         segment = segment,
                         isRunningTrailingGroup = isTrailingActive,
                         onAnswerQuestion = onAnswerQuestion,
-                        onRerunCommand = onRerunShellCommand,
                         onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )
@@ -199,7 +196,6 @@ private fun ToolGroupSegmentView(
     segment: com.atoncode.app.feature.chat.TurnToolSegment.ToolGroupSegment,
     isRunningTrailingGroup: Boolean,
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
-    onRerunCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null
 ) {
@@ -212,7 +208,6 @@ private fun ToolGroupSegmentView(
             execution = single,
             repeatCount = 1,
             onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(single.id, answer) },
-            onRerunCommand = onRerunCommand,
             onOpenFileInEditor = onOpenFileInEditor,
             onCopied = onCopied
         )
@@ -307,7 +302,6 @@ private fun ToolGroupSegmentView(
                                         repeatCount = item.repeatCount,
                                         embeddedInGroup = true,
                                         onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(item.primary.id, answer) },
-                                        onRerunCommand = onRerunCommand,
                                         onOpenFileInEditor = onOpenFileInEditor,
                                         onCopied = onCopied
                                     )
@@ -324,7 +318,6 @@ private fun ToolGroupSegmentView(
                 execution = activeTrailing.primary,
                 repeatCount = activeTrailing.repeatCount,
                 onAnswerQuestion = { answer -> onAnswerQuestion?.invoke(activeTrailing.primary.id, answer) },
-                onRerunCommand = onRerunCommand,
                 onOpenFileInEditor = onOpenFileInEditor,
                 onCopied = onCopied
             )
@@ -405,7 +398,6 @@ private fun AnsweredQuestionSummaryRow(
 @Composable
 fun CommandExecutionCard(
     execution: ToolExecutionEntity,
-    onRerunCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -431,7 +423,6 @@ fun CommandExecutionCard(
         parseShellCommandArguments(execution.argumentsJson, execution.targetPath)
     }
     val commandText = commandInfo?.first ?: execution.summary.ifBlank { execution.toolName }
-    val workingDir = commandInfo?.second
     val parsedExitCode = remember(execution.resultText) {
         Regex("""Exit Code:\s*(-?\d+)""").find(execution.resultText)?.groupValues?.getOrNull(1)?.toIntOrNull()
     }
@@ -633,15 +624,6 @@ fun CommandExecutionCard(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                if (!isInProgress && onRerunCommand != null && isCommandExecutionTool(execution.toolName)) {
-                    TextButton(
-                        onClick = { onRerunCommand(commandText, workingDir) },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.testTag("rerun_command_${execution.id}")
-                    ) {
-                        Text("Re-run", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
             }
         }
     }
@@ -693,7 +675,6 @@ fun ToolExecutionCard(
     repeatCount: Int = 1,
     embeddedInGroup: Boolean = false,
     onAnswerQuestion: ((String) -> Unit)? = null,
-    onRerunCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -1074,25 +1055,6 @@ fun ToolExecutionCard(
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
-                    }
-                    if (shellCommandInfo != null && onRerunCommand != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = { onRerunCommand(shellCommandInfo.first, shellCommandInfo.second) },
-                                modifier = Modifier.testTag("rerun_command_${execution.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Re-run")
-                            }
-                        }
                     }
                 }
             }

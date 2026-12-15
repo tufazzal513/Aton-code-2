@@ -3178,20 +3178,6 @@ class ProjectBrowserViewModel(
         }
     }
 
-    fun stageAndCommitLocalGit(commitMessage: String) {
-        stageAndCommitSelectedGit(commitMessage, emptySet())
-    }
-
-    fun stageAndCommitSelectedGit(commitMessage: String, selectedPaths: Set<String>) {
-        val msg = commitMessage.trim()
-        if (msg.isEmpty()) {
-            reportStatus("Enter a commit message")
-            return
-        }
-        // Local git CLI commits return in STEP 8 with the rebuilt Git panel.
-        reportStatus("Local git commit is unavailable in this build; use Commit & Push for GitHub")
-    }
-
     fun commitAndPushGit(commitMessage: String, selectedPaths: Set<String>) {
         val msg = commitMessage.trim()
         if (msg.isEmpty()) {

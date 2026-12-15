@@ -119,7 +119,6 @@ fun ChatMessageItem(
     associatedTools: List<ToolExecutionEntity> = emptyList(),
     fallbackNotices: List<String> = emptyList(),
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
-    onRerunShellCommand: ((command: String, workingDirectory: String?) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: (String) -> Unit,
     onRetry: (() -> Unit)? = null,
@@ -306,7 +305,6 @@ fun ChatMessageItem(
                         executions = associatedTools,
                         isRunningGroup = false,
                         onAnswerQuestion = onAnswerQuestion,
-                        onRerunShellCommand = onRerunShellCommand,
                         onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )
@@ -538,7 +536,6 @@ fun ChatMessageItem(
                         executions = associatedTools,
                         isRunningGroup = isLiveBubble,
                         onAnswerQuestion = onAnswerQuestion,
-                        onRerunShellCommand = onRerunShellCommand,
                         onOpenFileInEditor = onOpenFileInEditor,
                         onCopied = onCopied
                     )

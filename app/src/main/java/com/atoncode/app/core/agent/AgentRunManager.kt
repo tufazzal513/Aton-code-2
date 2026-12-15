@@ -15,7 +15,6 @@ import com.atoncode.app.core.mcp.McpServerManager
 import com.atoncode.app.core.search.WebSearchRepository
 import com.atoncode.app.core.skills.SkillExecutionContext
 import com.atoncode.app.core.skills.SkillRepository
-import com.atoncode.app.core.terminal.TerminalEngine
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ContextStrategy
@@ -47,7 +46,6 @@ class AgentRunManager(
     private val adapterRegistry: ProviderAdapterRegistry,
     private val storageResolver: suspend (projectId: String) -> ProjectStorageOperations?,
     private val keySelectionManager: ApiKeySelectionManager = ApiKeySelectionManager(),
-    private val terminalEngine: TerminalEngine? = null,
     private val skillRepository: SkillRepository? = null,
     private val webSearchRepository: WebSearchRepository? = null,
     private val mcpServerManager: McpServerManager? = null,
@@ -66,7 +64,6 @@ class AgentRunManager(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     val toolRegistry = AgentToolRegistry(
-        terminalEngine = terminalEngine,
         includeWorkspaceShellTools = true
     )
     val permissionManager = AgentPermissionManager(
@@ -208,7 +205,6 @@ class AgentRunManager(
 
     fun stopAgent(sessionId: String) {
         activeJobs.remove(sessionId)?.cancel()
-        terminalEngine?.stopProcessesForAgentSession(sessionId)
         pendingApprovals.entries
             .filter { entry ->
                 _agentStates.value[sessionId]?.pendingApproval?.approvalId == entry.key

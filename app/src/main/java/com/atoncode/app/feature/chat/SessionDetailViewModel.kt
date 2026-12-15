@@ -20,7 +20,6 @@ import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
-import com.atoncode.app.core.command.TerminalApprovalDecision
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.data.repository.SessionStreamUpdate
@@ -1200,44 +1199,6 @@ class SessionDetailViewModel(
                     )
                 }
             )
-        }
-    }
-
-    /**
-     * Re-runs a previously executed shell command inside ATON's built-in terminal.
-     * Validation, risk assessment and approval gating are handled by [TerminalEngine]; a
-     * non-interactive automated re-run simply rejects approval-gated commands and reports why.
-     */
-    fun rerunShellCommand(command: String, workingDirectory: String?) {
-        val trimmed = command.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            val fallbackDir = repository.getProjectDisplayPath(uiState.value.session?.projectId)
-            val targetDir = workingDirectory?.takeIf { it.isNotBlank() } ?: fallbackDir
-            runtimeState.value = runtimeState.value.copy(snackbarEvent = "Re-running command…")
-            val res = try {
-                repository.terminalEngine.executeCommand(
-                    rawCommand = trimmed,
-                    projectId = uiState.value.session?.projectId,
-                    workingDirectoryOverride = targetDir,
-                    initiatedByAgent = false,
-                    approvalRequester = { TerminalApprovalDecision.REJECT }
-                )
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                runtimeState.value = runtimeState.value.copy(
-                    snackbarEvent = t.message ?: "Command could not be started."
-                )
-                return@launch
-            }
-            val summary = if (res.isSuccess) {
-                "Exit ${res.exitCode ?: 0}: ${res.stdout.lineSequence().firstOrNull()?.take(80) ?: "Done"}"
-            } else {
-                res.errorMessage
-                    ?: res.stderr.lineSequence().firstOrNull()?.take(80)
-                    ?: "Exit ${res.exitCode ?: -1}"
-            }
-            runtimeState.value = runtimeState.value.copy(snackbarEvent = summary)
         }
     }
 

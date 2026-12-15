@@ -379,11 +379,9 @@ fun GitToolWindowContent(
     onOpenFile: (String) -> Unit,
     onViewDiff: (String) -> Unit,
     onAskAtonAboutFile: (String) -> Unit,
-    onStageAndCommitLocal: (String) -> Unit,
     onPushGitHubSync: (String) -> Unit,
     onOpenGitHub: () -> Unit,
     onLoadInlineDiff: (suspend (String) -> String)? = null,
-    onStageAndCommitSelected: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocal(msg) },
     onCommitAndPush: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) }
 ) {
     val ide = IdeColors.current()
@@ -645,7 +643,7 @@ fun GitToolWindowContent(
             }
         }
 
-        // Commit / Push bar (local git CLI commits return in STEP 8)
+        // Commit / Push bar — GitHub only. Local git CLI commits are deferred (see PROGRESS).
         val canGitHubPush = githubSynced
         if (canGitHubPush) {
             HorizontalDivider(thickness = 1.dp, color = ide.border)
@@ -708,7 +706,7 @@ fun GitToolWindowContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Install git in the device shell to commit locally, or use Commit & Push for GitHub.",
+                    text = "Connect this project to GitHub to commit and push.",
                     style = IdeTypography.statusBar,
                     color = ide.muted,
                     modifier = Modifier.weight(1f),

@@ -1139,8 +1139,6 @@ fun IdeBottomToolPanel(
     onRefreshGit: () -> Unit = {},
     onViewGitDiff: (String) -> Unit = {},
     onLoadInlineGitDiff: (suspend (String) -> String)? = null,
-    onStageAndCommitLocalGit: (String) -> Unit = {},
-    onStageAndCommitSelectedGit: (String, Set<String>) -> Unit = { msg, _ -> onStageAndCommitLocalGit(msg) },
     onPushGitHubSync: (String) -> Unit = {},
     onCommitAndPushGit: (String, Set<String>) -> Unit = { msg, _ -> onPushGitHubSync(msg) },
     onOpenGitHub: () -> Unit = {},
@@ -1299,11 +1297,9 @@ fun IdeBottomToolPanel(
                             onOpenFile = onOpenFile,
                             onViewDiff = onViewGitDiff,
                             onAskAtonAboutFile = onAskAtonAboutPath,
-                            onStageAndCommitLocal = onStageAndCommitLocalGit,
                             onPushGitHubSync = onPushGitHubSync,
                             onOpenGitHub = onOpenGitHub,
                             onLoadInlineDiff = onLoadInlineGitDiff,
-                            onStageAndCommitSelected = onStageAndCommitSelectedGit,
                             onCommitAndPush = onCommitAndPushGit
                         )
                     }

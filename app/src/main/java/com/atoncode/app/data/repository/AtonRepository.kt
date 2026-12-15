@@ -229,10 +229,6 @@ class AtonRepository(
         adapterRegistry = adapterRegistry,
         storageResolver = { projectId -> resolveProjectStorage(projectId) },
         keySelectionManager = keySelectionManager,
-        // Wired so the agent gets the same terminal the user sees. It used to
-        // be null, which silently left the agent without any command tool
-        // unless a shell backend was available.
-        terminalEngine = terminalEngine,
         skillRepository = skillRepository,
         webSearchRepository = webSearchRepository,
         mcpServerManager = mcpServerManager,

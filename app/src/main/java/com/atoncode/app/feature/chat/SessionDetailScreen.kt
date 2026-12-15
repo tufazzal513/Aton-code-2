@@ -740,7 +740,6 @@ fun SessionDetailScreen(
                                 associatedTools = toolsByMessageId[msg.id].orEmpty(),
                                 fallbackNotices = if (msg.id == lastAssistantId) uiState.fallbackNotices else emptyList(),
                                 onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
-                                onRerunShellCommand = viewModel::rerunShellCommand,
                                 onOpenFileInEditor = openFileInEditorForSession,
                                 onCopied = { feedback -> viewModel.postFeedback(feedback) },
                                 onRetry = if (!uiState.isStreaming && msg.role == "assistant") {
@@ -799,7 +798,6 @@ fun SessionDetailScreen(
                                     executions = orphanedTools,
                                     isRunningGroup = uiState.isStreaming,
                                     onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
-                                    onRerunShellCommand = viewModel::rerunShellCommand,
                                     onOpenFileInEditor = openFileInEditorForSession,
                                     onCopied = { feedback -> viewModel.postFeedback(feedback) }
                                 )
