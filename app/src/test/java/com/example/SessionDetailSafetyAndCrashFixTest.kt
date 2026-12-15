@@ -247,8 +247,6 @@ class SessionDetailSafetyAndCrashFixTest {
             db = db,
             keyStore = SecureKeyStore(null),
             fileManager = ProjectFileManager(dummyContext),
-            appFilesDir = tempFolder.newFolder("files_${System.nanoTime()}"),
-            appCacheDir = tempFolder.newFolder("cache_${System.nanoTime()}"),
             preferencesRepository = prefsRepo
         )
         val vm = SessionDetailViewModel(

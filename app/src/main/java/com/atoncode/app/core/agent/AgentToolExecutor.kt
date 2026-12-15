@@ -2,10 +2,7 @@ package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.database.ToolExecutionEntity
-import com.atoncode.app.core.command.TerminalApprovalDecision
-import com.atoncode.app.core.command.TerminalApprovalRequest
 import com.atoncode.app.domain.model.AgentMode
-import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
@@ -30,7 +27,7 @@ data class ToolExecutionSessionState(
  * Mediates every tool invocation with:
  * - Registry lookup & strict JSON argument validation
  * - Path safety & Plan Mode enforcement
- * - AgentPermissionManager / TerminalPermissionManager policy & interactive approval suspension
+ * - AgentPermissionManager policy & interactive approval suspension
  * - Per-tool execution timeout & Room persistence of ToolExecutionEntity
  */
 class AgentToolExecutor(
@@ -182,7 +179,7 @@ class AgentToolExecutor(
                 }
             }
         }
-        var effectiveContext = context.copy(
+        val effectiveContext = context.copy(
             currentExecutionId = executionId,
             onToolPartialOutput = context.onToolPartialOutput ?: partialOutputCallback
         )
@@ -293,50 +290,6 @@ class AgentToolExecutor(
                     )
                     store.upsertToolExecution(currentExec)
                 }
-            } else if (effectiveContext.terminalApprovalRequester == null) {
-                val bridgedRequester: suspend (TerminalApprovalRequest) -> TerminalApprovalDecision = { termReq ->
-                    val approvalId = termReq.approvalId
-                    val waitingExec = currentExec.copy(status = ToolExecutionStatus.WAITING_APPROVAL.name)
-                    store.upsertToolExecution(waitingExec)
-                    currentExec = waitingExec
-
-                    val pendingReq = PendingApprovalRequest(
-                        approvalId = approvalId,
-                        sessionId = context.sessionId,
-                        taskId = context.taskId,
-                        toolName = tool.name,
-                        category = PermissionCategory.EXECUTE_COMMANDS,
-                        actionSummary = "${termReq.category.label} [${termReq.riskLevel.label}]: ${termReq.sanitizedCommand}\n${termReq.reason}",
-                        targetPaths = listOf(termReq.workingDirectory),
-                        diffPreview = null,
-                        isSensitivePath = termReq.riskLevel == CommandRiskLevel.HIGH_RISK ||
-                            termReq.riskLevel == CommandRiskLevel.BLOCKED,
-                        isBulkOperation = false,
-                        allowAlwaysOption = termReq.allowAlwaysOption
-                    )
-                    onEvent(AgentEvent.ApprovalRequested(pendingReq))
-                    val decision = approvalRequester(pendingReq)
-                    recordedDecision = decision
-                    onEvent(AgentEvent.ApprovalResolved(approvalId, decision))
-
-                    currentExec = currentExec.copy(
-                        status = initialStatus.name,
-                        approvalDecision = decision.name
-                    )
-                    store.upsertToolExecution(currentExec)
-
-                    when (decision) {
-                        PermissionDecision.ALLOW_ONCE -> TerminalApprovalDecision.ALLOW_ONCE
-                        PermissionDecision.ALWAYS_ALLOW ->
-                            if (termReq.allowAlwaysOption) TerminalApprovalDecision.ALLOW_CATEGORY_ALWAYS
-                            else TerminalApprovalDecision.ALLOW_ONCE
-                        PermissionDecision.DENY -> TerminalApprovalDecision.REJECT
-                    }
-                }
-                effectiveContext = effectiveContext.copy(
-                    terminalApprovalRequester = bridgedRequester,
-                    onToolPartialOutput = effectiveContext.onToolPartialOutput
-                )
             }
         } else if (tool.name == "question") {
             // Built-in interactive question tool executes directly via questionAnswerer

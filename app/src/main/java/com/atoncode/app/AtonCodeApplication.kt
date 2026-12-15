@@ -9,13 +9,11 @@ import com.atoncode.app.core.background.BackgroundExecutionCoordinator
 import com.atoncode.app.core.database.AtonDatabase
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.security.SecureKeyStore
-import com.atoncode.app.core.terminal.TerminalEngineConfig
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AppContainer(application: Application) {
@@ -42,29 +40,12 @@ class AppContainer(application: Application) {
         shouldSpeakCompletion = { voiceCompletionFlag.get() }
     )
 
-    /**
-     * The terminal engine always runs on [com.atoncode.app.core.terminal.AndroidShellBackend]
-     * (the platform `/system/bin/sh`), so no backend has to be chosen here: the
-     * PRoot/rootfs and Termux-prefix backends were retired with the pivot.
-     */
     val repository: AtonRepository = AtonRepository(
         db = database,
         keyStore = secureKeyStore,
         fileManager = projectFileManager,
         adapterRegistry = providerAdapterRegistry,
         keySelectionManager = apiKeySelectionManager,
-        appFilesDir = application.filesDir,
-        appCacheDir = application.cacheDir,
-        terminalConfigProvider = {
-            val prefs = preferencesRepository.preferencesFlow.first()
-            TerminalEngineConfig(
-                defaultWorkingDir = prefs.terminalDefaultWorkingDir,
-                timeoutSeconds = prefs.terminalTimeoutSeconds,
-                outputLineLimit = prefs.terminalOutputLineLimit,
-                historyEnabled = prefs.terminalHistoryEnabled,
-                approvalMode = prefs.terminalApprovalMode
-            )
-        },
         preferencesRepository = preferencesRepository,
         backgroundPlatformBridge = backgroundPlatformBridge
     )

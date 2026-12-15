@@ -834,8 +834,9 @@ class SettingsViewModel(
 
 
     // --- Terminal behaviour -------------------------------------------------
-    // These six values are read by TerminalEngineConfig (the terminal settings
-    // rows themselves live in the IDE bottom panel after PIVOT v2).
+    // These values are the persisted terminal preferences. The in-app terminal and
+    // its engine were retired by PIVOT v2; the keys stay so existing installs keep
+    // their values (decision S2-2).
 
     fun setTerminalApprovalMode(mode: TerminalApprovalMode) {
         viewModelScope.launch { preferencesRepository.setTerminalApprovalMode(mode) }

@@ -6,8 +6,6 @@ import com.atoncode.app.core.commands.ResolvedCommandContext
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
-import com.atoncode.app.core.command.TerminalApprovalDecision
-import com.atoncode.app.core.command.TerminalApprovalRequest
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
@@ -110,7 +108,6 @@ data class AgentExecutionContext(
     val dynamicTools: List<AgentTool> = emptyList(),
     val currentExecutionId: String? = null,
     val onToolPartialOutput: (suspend (executionId: String, partialOutput: String) -> Unit)? = null,
-    val terminalApprovalRequester: (suspend (TerminalApprovalRequest) -> TerminalApprovalDecision)? = null,
     val questionAnswerer: (suspend (questionId: String, args: JsonObject) -> String)? = null,
     val projectCreator: (suspend (name: String, template: String?, description: String?) -> Result<CreatedProjectWorkspaceInfo>)? = null,
     val projectImporter: (suspend (sourcePath: String, newName: String?, skipGitObjects: Boolean) -> Result<ImportedProjectWorkspaceInfo>)? = null,

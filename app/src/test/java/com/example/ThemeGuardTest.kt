@@ -29,9 +29,7 @@ class ThemeGuardTest {
         "core/ui/components/AtonCards.kt" to "tile tints",
         "feature/projects/ProjectTreeComponents.kt" to "per-language brand tints",
         // Legacy editor palettes kept as explicit overrides (Darcula, IntelliJ).
-        "feature/editor/SyntaxHighlighter.kt" to "named editor schemes",
-        // ANSI base palette for terminals that predate the token tree.
-        "core/terminal/TerminalAnsiParser.kt" to "ANSI fallback table"
+        "feature/editor/SyntaxHighlighter.kt" to "named editor schemes"
     )
 
     /** `Color(0x…)` / `Color(0xFF…)` literals. */

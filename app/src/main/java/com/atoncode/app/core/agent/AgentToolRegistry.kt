@@ -1,16 +1,15 @@
 package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.ai.ProviderToolDefinition
-import com.atoncode.app.core.terminal.TerminalEngine
 import com.atoncode.app.domain.model.AgentMode
 
 /**
- * Central registry exposing the 21 built-in ATON CODE project tools plus optional Phase 6
- * terminal tools when [terminalEngine] is wired.
+ * Central registry exposing the built-in ATON CODE project tools plus the
+ * optional workspace/shell tools (`create_project`, `import_project`,
+ * `list_dir_external`, `run_command`) when [includeWorkspaceShellTools] is on.
  */
 class AgentToolRegistry(
     customTools: List<AgentTool>? = null,
-    terminalEngine: TerminalEngine? = null,
     includeWorkspaceShellTools: Boolean = false
 ) {
     private val toolsByName: LinkedHashMap<String, AgentTool> = linkedMapOf<String, AgentTool>().apply {
@@ -19,9 +18,6 @@ class AgentToolRegistry(
             addAll(createMutationTools())
             if (includeWorkspaceShellTools) {
                 addAll(createWorkspaceAndShellTools())
-            }
-            if (terminalEngine != null) {
-                addAll(createTerminalTools(terminalEngine))
             }
         }
         resolved.forEach { put(it.name, it) }

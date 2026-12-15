@@ -342,4 +342,26 @@ object CommandRiskClassifier {
             involvesSensitiveFile = sensitiveHit
         )
     }
+
+    /**
+     * Whether "always allow this category" may be offered for a classification.
+     *
+     * Sensitive files, high-risk and blocked commands can never be
+     * blanket-approved, and nor can the categories that install packages, touch
+     * the network, delete data, or modify the system.
+     */
+    fun isAlwaysAllowPermitted(classification: CommandClassification): Boolean {
+        if (classification.involvesSensitiveFile) return false
+        if (classification.riskLevel == CommandRiskLevel.HIGH_RISK ||
+            classification.riskLevel == CommandRiskLevel.BLOCKED
+        ) {
+            return false
+        }
+        return classification.category !in setOf(
+            TerminalCommandCategory.DESTRUCTIVE,
+            TerminalCommandCategory.PACKAGE_INSTALL,
+            TerminalCommandCategory.NETWORK,
+            TerminalCommandCategory.SYSTEM_MODIFICATION
+        )
+    }
 }

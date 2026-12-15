@@ -134,10 +134,9 @@ data class AtonEditorColors(
 )
 
 /**
- * Terminal palette. The 16 ANSI values drive
- * [com.atoncode.app.core.terminal.TerminalAnsiParser]; they are normalised so
- * that index 0 is always the darkest slot and 7 the lightest, which keeps
- * `ls --color` output readable on both light and dark themes.
+ * Terminal palette. The 16 ANSI values are normalised so that index 0 is always
+ * the darkest slot and 7 the lightest, which keeps `ls --color` output readable
+ * on both light and dark themes.
  */
 @Immutable
 data class AtonTerminalColors(

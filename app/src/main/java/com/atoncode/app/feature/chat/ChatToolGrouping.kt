@@ -37,6 +37,8 @@ sealed interface TurnToolSegment {
 fun isCommandExecutionTool(toolName: String): Boolean =
     toolName.trim().lowercase() in setOf(
         "run_command",
+        // Removed by the PIVOT v2 cleanup, but rows stored by older builds must keep
+        // rendering as command cards rather than degrade to a generic card.
         "terminal_run_command"
     )
 
