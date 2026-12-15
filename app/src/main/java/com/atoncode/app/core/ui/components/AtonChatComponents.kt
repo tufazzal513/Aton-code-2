@@ -65,8 +65,9 @@ import kotlinx.serialization.json.contentOrNull
 import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
+import com.atoncode.app.core.ui.theme.AtonDimens
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolExecutionStatus
@@ -80,13 +81,13 @@ fun CodeBlock(
 ) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        color = atonColors.codeSurface,
-        border = BorderStroke(1.dp, atonColors.subtleBorder)
+        color = themeTokens.code.background,
+        border = BorderStroke(1.dp, themeTokens.line.border)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -111,14 +112,14 @@ fun CodeBlock(
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                         contentDescription = "Copy code",
-                        tint = if (copied) atonColors.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (copied) themeTokens.status.success else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(15.dp)
                     )
                 }
             }
             Text(
                 text = code,
-                fontFamily = JetBrainsMonoFontFamily,
+                fontFamily = AtonLegibleMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
@@ -223,7 +224,7 @@ private fun ToolGroupSegmentView(
     }
     var groupExpanded by remember(firstKey) { mutableStateOf(false) }
     var showAllRows by remember(firstKey) { mutableStateOf(false) }
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (collapsedItems.isNotEmpty()) {
@@ -251,7 +252,7 @@ private fun ToolGroupSegmentView(
                             Icon(
                                 imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = if (anyFailed) MaterialTheme.colorScheme.error else atonColors.success,
+                                tint = if (anyFailed) MaterialTheme.colorScheme.error else themeTokens.status.success,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -330,7 +331,7 @@ private fun AnsweredQuestionSummaryRow(
     execution: ToolExecutionEntity,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val (prompt, _) = remember(execution.argumentsJson) {
         parseQuestionArguments(execution.argumentsJson)
     }
@@ -356,7 +357,7 @@ private fun AnsweredQuestionSummaryRow(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = atonColors.success,
+                    tint = themeTokens.status.success,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
@@ -402,7 +403,7 @@ fun CommandExecutionCard(
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val isInProgress = execution.status == ToolExecutionStatus.RUNNING_COMMAND.name ||
         execution.status == ToolExecutionStatus.THINKING.name ||
         execution.status == ToolExecutionStatus.WAITING_APPROVAL.name
@@ -466,11 +467,11 @@ fun CommandExecutionCard(
             .fillMaxWidth()
             .testTag("tool_execution_card_${execution.id}"),
         shape = RoundedCornerShape(12.dp),
-        color = atonColors.codeSurface,
+        color = themeTokens.code.background,
         border = BorderStroke(
             1.dp,
             if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-            else atonColors.subtleBorder
+            else themeTokens.line.border
         )
     ) {
         Column(
@@ -507,7 +508,7 @@ fun CommandExecutionCard(
                     Text(
                         text = durationLabel,
                         style = AtonMonoTypography.small,
-                        color = if (isInProgress) MaterialTheme.colorScheme.primary else atonColors.mutedText
+                        color = if (isInProgress) MaterialTheme.colorScheme.primary else themeTokens.text.muted
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -543,7 +544,7 @@ fun CommandExecutionCard(
                             Text(
                                 text = parsedStdout,
                                 style = AtonMonoTypography.small,
-                                color = atonColors.mutedText,
+                                color = themeTokens.text.muted,
                                 maxLines = if (commandExpanded) Int.MAX_VALUE else 4,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -561,7 +562,7 @@ fun CommandExecutionCard(
                         Text(
                             text = displayOutputText,
                             style = AtonMonoTypography.small,
-                            color = if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error else atonColors.mutedText,
+                            color = if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error else themeTokens.text.muted,
                             maxLines = if (commandExpanded) Int.MAX_VALUE else 4,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -570,12 +571,12 @@ fun CommandExecutionCard(
                     Text(
                         text = "Streaming output…",
                         style = MaterialTheme.typography.bodySmall,
-                        color = atonColors.mutedText
+                        color = themeTokens.text.muted
                     )
                 }
             }
 
-            HorizontalDivider(color = atonColors.subtleBorder)
+            HorizontalDivider(color = themeTokens.line.border)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -720,9 +721,9 @@ fun ToolExecutionCard(
     val isSuccess = execution.status == ToolExecutionStatus.COMPLETED.name ||
         (!isInProgress && execution.status != ToolExecutionStatus.FAILED.name && execution.errorMessage.isNullOrBlank())
 
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val statusIcon = if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
-    val statusTint = if (isSuccess) atonColors.success else MaterialTheme.colorScheme.error
+    val statusTint = if (isSuccess) themeTokens.status.success else MaterialTheme.colorScheme.error
 
     val formattedArgs = remember(execution.argumentsJson) {
         prettyPrintJsonOrRaw(execution.argumentsJson)
@@ -846,7 +847,7 @@ fun ToolExecutionCard(
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = if (expanded) "Collapse" else "Expand",
-                    tint = atonColors.mutedText,
+                    tint = themeTokens.text.muted,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -854,8 +855,8 @@ fun ToolExecutionCard(
             if (diffPreviewLines.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = atonColors.codeSurface,
-                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                    color = themeTokens.code.background,
+                    border = BorderStroke(1.dp, themeTokens.line.border),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp)
@@ -870,14 +871,14 @@ fun ToolExecutionCard(
                     ) {
                         diffPreviewLines.forEach { diffLine ->
                             val lineColor = when {
-                                diffLine.startsWith("+") -> atonColors.success
+                                diffLine.startsWith("+") -> themeTokens.status.success
                                 diffLine.startsWith("-") -> MaterialTheme.colorScheme.error
                                 diffLine.startsWith("@@") -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             Text(
                                 text = diffLine,
-                                fontFamily = JetBrainsMonoFontFamily,
+                                fontFamily = AtonLegibleMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 11.sp,
                                 color = lineColor,
@@ -928,17 +929,17 @@ fun ToolExecutionCard(
                         Text(
                             text = "input",
                             style = MaterialTheme.typography.labelSmall,
-                            color = atonColors.mutedText
+                            color = themeTokens.text.muted
                         )
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = atonColors.codeSurface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            color = themeTokens.code.background,
+                            border = BorderStroke(1.dp, themeTokens.line.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = formattedArgs,
-                                fontFamily = JetBrainsMonoFontFamily,
+                                fontFamily = AtonLegibleMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp,
@@ -961,19 +962,19 @@ fun ToolExecutionCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("stdout", style = MaterialTheme.typography.labelSmall, color = atonColors.mutedText)
+                                Text("stdout", style = MaterialTheme.typography.labelSmall, color = themeTokens.text.muted)
                                 Text(if (showStdout) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                             if (showStdout) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = atonColors.codeSurface,
-                                    border = BorderStroke(1.dp, atonColors.subtleBorder),
+                                    color = themeTokens.code.background,
+                                    border = BorderStroke(1.dp, themeTokens.line.border),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = parsedStdout,
-                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontFamily = AtonLegibleMonoFontFamily,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         fontSize = 12.sp,
@@ -999,13 +1000,13 @@ fun ToolExecutionCard(
                             if (showStderr) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = atonColors.codeSurface,
+                                    color = themeTokens.code.background,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = parsedStderr,
-                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontFamily = AtonLegibleMonoFontFamily,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontSize = 12.sp,
@@ -1021,17 +1022,17 @@ fun ToolExecutionCard(
                         Text(
                             text = "output",
                             style = MaterialTheme.typography.labelSmall,
-                            color = atonColors.mutedText
+                            color = themeTokens.text.muted
                         )
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = atonColors.codeSurface,
-                            border = BorderStroke(1.dp, atonColors.subtleBorder),
+                            color = themeTokens.code.background,
+                            border = BorderStroke(1.dp, themeTokens.line.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = displayResultText,
-                                fontFamily = JetBrainsMonoFontFamily,
+                                fontFamily = AtonLegibleMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp,
@@ -1077,7 +1078,7 @@ fun QuestionCard(
     modifier: Modifier = Modifier
 ) {
     var customAnswer by remember { mutableStateOf("") }
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val visibleOptions = remember(options) {
         options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS)
     }
@@ -1151,7 +1152,7 @@ fun QuestionCard(
                                 Text(
                                     text = "Custom answer…",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = atonColors.mutedText
+                                    color = themeTokens.text.muted
                                 )
                             }
                             innerTextField()
@@ -1337,7 +1338,7 @@ fun ChatMessage(
 ) {
     val isUser = message.role == "user"
     val clipboard = LocalClipboardManager.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
 
     Column(
         modifier = modifier
@@ -1419,7 +1420,7 @@ fun PermissionDialog(
             Icon(
                 imageVector = Icons.Rounded.Security,
                 contentDescription = null,
-                tint = LocalAtonColors.current.warning
+                tint = LocalAtonTokens.current.status.warning
             )
         },
         title = {
@@ -1437,8 +1438,8 @@ fun PermissionDialog(
                 if (targetDetail.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = LocalAtonColors.current.codeSurface,
-                        border = BorderStroke(1.dp, LocalAtonColors.current.subtleBorder)
+                        color = LocalAtonTokens.current.code.background,
+                        border = BorderStroke(1.dp, LocalAtonTokens.current.line.border)
                     ) {
                         Text(
                             text = targetDetail,

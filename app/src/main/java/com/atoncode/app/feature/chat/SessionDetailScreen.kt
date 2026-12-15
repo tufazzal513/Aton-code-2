@@ -95,7 +95,7 @@ import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.ui.components.AtonLogoBadge
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionDecision
 import kotlinx.coroutines.launch
@@ -148,7 +148,7 @@ fun SessionDetailScreen(
         ?.takeIf { it.isNotBlank() }
         ?.let { pid -> { relPath, line -> onOpenProjectFileInEditor(pid, relPath, line) } }
     val context = LocalContext.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
@@ -342,7 +342,7 @@ fun SessionDetailScreen(
                                 Text(
                                     text = "${formatTokenCount(totalTokens)} tok",
                                     style = AtonMonoTypography.small,
-                                    color = atonColors.mutedText,
+                                    color = themeTokens.text.muted,
                                     maxLines = 1
                                 )
                             }

@@ -218,6 +218,36 @@ class ThemeSystemTest {
         assertEquals("aton_light", derived.id)
     }
 
+    /**
+     * v2 STEP 4, part 2: the chat surfaces moved onto the token tree, so the
+     * bubble, thinking block and composer input must all stay readable in both
+     * themes. The pairs are computed in ThemeDerive rather than hand-picked, so
+     * this fails the moment a seed change makes a chat surface unreadable.
+     */
+    @Test
+    fun `chat surfaces keep their text readable in both themes`() {
+        for (seed in listOf(BuiltInThemes.Dark, BuiltInThemes.Light)) {
+            val tokens = ThemeDerive.tokens(seed)
+            val chat = tokens.chat
+            assertTrue(
+                "user bubble text must clear AA",
+                Contrast.passes(chat.onUserBubble, chat.userBubble, Contrast.AA_TEXT)
+            )
+            assertTrue(
+                "assistant bubble text must clear AA",
+                Contrast.passes(chat.onAssistantBubble, chat.assistantBubble, Contrast.AA_TEXT)
+            )
+            assertTrue(
+                "thinking block text must clear AA",
+                Contrast.passes(chat.onThinking, chat.thinkingBackground, Contrast.AA_TEXT)
+            )
+            assertTrue(
+                "composer input text must clear AA",
+                Contrast.passes(tokens.text.primary, chat.inputBackground, Contrast.AA_TEXT)
+            )
+        }
+    }
+
     @Test
     fun `terminal palette has sixteen ansi slots`() {
         val tokens = ThemeDerive.tokens(BuiltInThemes.Dark)

@@ -69,7 +69,8 @@ import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.AtonDimens
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.BuildConfig
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -163,7 +164,7 @@ fun ChatMessageItem(
     val textToRender = if (extractedThinking.isNotBlank()) cleanContent else rawDisplayContent
 
     val clipboard = LocalClipboardManager.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     var copiedMessage by remember { mutableStateOf(false) }
     var userToggledReasoning by remember(message.id) { mutableStateOf<Boolean?>(null) }
     var showMessageMenu by remember { mutableStateOf(false) }
@@ -200,11 +201,11 @@ fun ChatMessageItem(
         ) {
             Box {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(AtonDimens.radiusLg),
+                    color = themeTokens.chat.userBubble,
                     modifier = Modifier
                         .widthIn(max = 320.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(AtonDimens.radiusLg))
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { showMessageMenu = true }
@@ -215,7 +216,7 @@ fun ChatMessageItem(
                         Text(
                             text = message.content,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = themeTokens.chat.onUserBubble
                         )
 
                         if (!message.attachmentSummary.isNullOrBlank()) {
@@ -228,13 +229,13 @@ fun ChatMessageItem(
                                 Icon(
                                     imageVector = Icons.Rounded.Image,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
+                                    tint = themeTokens.chat.onUserBubble.copy(alpha = 0.9f),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = message.attachmentSummary,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                    color = themeTokens.chat.onUserBubble.copy(alpha = 0.9f)
                                 )
                             }
                         }
@@ -345,13 +346,13 @@ fun ChatMessageItem(
                         Icon(
                             imageVector = Icons.Rounded.Warning,
                             contentDescription = null,
-                            tint = atonColors.warning,
+                            tint = themeTokens.status.warning,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = notice,
                             style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                            color = atonColors.warning
+                            color = themeTokens.status.warning
                         )
                     }
                 }
@@ -477,8 +478,8 @@ fun ChatMessageItem(
                         else -> "Thought"
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(AtonDimens.radiusMd),
+                        color = themeTokens.chat.thinkingBackground,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("assistant_thinking_row_${message.id}")
@@ -498,19 +499,19 @@ fun ChatMessageItem(
                                     Icon(
                                         imageVector = Icons.Rounded.Info,
                                         contentDescription = null,
-                                        tint = atonColors.mutedText,
+                                        tint = themeTokens.text.muted,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = thinkingHeaderLabel,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = themeTokens.chat.onThinking
                                     )
                                 }
                                 Icon(
                                     imageVector = if (showReasoning) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = if (showReasoning) "Collapse" else "Expand",
-                                    tint = atonColors.mutedText,
+                                    tint = themeTokens.text.muted,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -518,7 +519,7 @@ fun ChatMessageItem(
                                 Text(
                                     text = reasoningToShow,
                                     style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = themeTokens.chat.onThinking,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 200.dp)
@@ -609,7 +610,7 @@ fun ChatMessageItem(
                             Text(
                                 text = statusLine,
                                 style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
-                                color = atonColors.mutedText,
+                                color = themeTokens.text.muted,
                                 modifier = Modifier.testTag("streaming_live_status")
                             )
                         }
@@ -620,7 +621,7 @@ fun ChatMessageItem(
                         Text(
                             text = message.modelId,
                             style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
-                            color = atonColors.mutedText
+                            color = themeTokens.text.muted
                         )
                     }
 
@@ -633,13 +634,13 @@ fun ChatMessageItem(
                             Icon(
                                 imageVector = Icons.Rounded.Warning,
                                 contentDescription = null,
-                                tint = atonColors.warning,
+                                tint = themeTokens.status.warning,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = notice,
                                 style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                color = atonColors.warning
+                                color = themeTokens.status.warning
                             )
                         }
                     }
@@ -660,7 +661,7 @@ fun ChatMessageItem(
                                 Text(
                                     text = parts,
                                     style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
-                                    color = atonColors.mutedText,
+                                    color = themeTokens.text.muted,
                                     modifier = Modifier.testTag("message_usage_${message.id}")
                                 )
                             } else {
@@ -716,7 +717,7 @@ fun ChatMessageItem(
                                         Icon(
                                             imageVector = if (copiedMessage) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                                             contentDescription = "Copy message",
-                                            tint = if (copiedMessage) atonColors.success else atonColors.mutedText,
+                                            tint = if (copiedMessage) themeTokens.status.success else themeTokens.text.muted,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -732,7 +733,7 @@ fun ChatMessageItem(
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete message",
-                                            tint = atonColors.mutedText,
+                                            tint = themeTokens.text.muted,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }

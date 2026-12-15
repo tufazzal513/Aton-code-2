@@ -22,6 +22,20 @@ val JetBrainsMonoFontFamily = FontFamily(
 )
 
 /**
+ * Monospace family **with the platform text fallback behind it**.
+ *
+ * `JetBrainsMonoFontFamily` ships one static, latin-only `.ttf`. Any glyph it
+ * cannot draw — Bengali above all, plus Devanagari and emoji — is resolved by
+ * Android's own fallback chain, so text stays readable instead of turning into
+ * missing-glyph boxes. This alias makes that a deliberate, documented choice
+ * rather than something a reader has to assume.
+ *
+ * Do **not** swap this for `FontFamily.Monospace`: Android's built-in mono alias
+ * is a different, heavier typeface and it would restyle every code block.
+ */
+val AtonLegibleMonoFontFamily: FontFamily = JetBrainsMonoFontFamily
+
+/**
  * The type scale as named tokens (v2 STEP 4, part 1a).
  *
  * Sizes are declared once here and `AtonTypography` below is built from them,

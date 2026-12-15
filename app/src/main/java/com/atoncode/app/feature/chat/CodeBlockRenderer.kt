@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.feature.editor.CodeLanguage
 import com.atoncode.app.feature.editor.SyntaxHighlighter

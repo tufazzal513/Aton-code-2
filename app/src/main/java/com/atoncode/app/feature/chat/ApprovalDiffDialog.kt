@@ -49,7 +49,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.agent.FileDiffSummary
 import com.atoncode.app.core.agent.PendingApprovalRequest
-import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
+import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
@@ -449,7 +449,7 @@ fun UnifiedDiffBox(
             Spacer(modifier = Modifier.size(4.dp))
             Text(
                 text = annotated,
-                fontFamily = JetBrainsMonoFontFamily,
+                fontFamily = AtonLegibleMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier
                     .fillMaxWidth()

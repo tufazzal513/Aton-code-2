@@ -36,7 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.atoncode.app.core.ui.theme.JetBrainsMonoFontFamily
+import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 
 private const val LINK_TAG = "ATON_SAFE_URL"
@@ -340,7 +340,7 @@ private fun buildAnnotatedMarkdownString(
             is InlineSpan.Code -> {
                 pushStyle(
                     SpanStyle(
-                        fontFamily = JetBrainsMonoFontFamily,
+                        fontFamily = AtonLegibleMonoFontFamily,
                         color = inlineCodeColor,
                         background = inlineCodeBg,
                         fontSize = 12.5.sp
