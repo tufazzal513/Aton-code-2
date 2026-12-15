@@ -92,7 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.database.MessageStatus
-import com.atoncode.app.core.ui.components.AtonLogoBadge
+import com.atoncode.app.core.ui.components.AtonLogoImage
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
@@ -586,7 +586,7 @@ fun SessionDetailScreen(
                     ) {
                         item(key = "welcome_header") {
                             Spacer(modifier = Modifier.height(18.dp))
-                            AtonLogoBadge(size = 88.dp)
+                            AtonLogoImage(size = 64.dp)
                             Spacer(modifier = Modifier.height(20.dp))
                             Text(
                                 text = if (hasLinkedProject) {

@@ -2,6 +2,7 @@ package com.atoncode.app.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -28,9 +29,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.R
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun PrimaryButton(
@@ -200,4 +205,30 @@ fun AtonLogoBadge(
     }
 }
 
+/**
+ * Renders the real AtonCode logo bitmap (STEP 4 · 4-LOGO-b rules).
+ *
+ *  - Aspect ratio is preserved through [ContentScale.Fit].
+ *  - The drawable is **never** tinted or colour-filtered.
+ *  - The silver master (`aton_logo_transparent`) only reads on dark surfaces, so
+ *    light surfaces switch to the opaque tile variant. Light/dark is read from
+ *    [LocalAtonTokens] because these call sites live on plain surfaces, not inside
+ *    a Material `Surface` that could expose `contentColor`.
+ */
+@Composable
+fun AtonLogoImage(
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp
+) {
+    val isDark = LocalAtonTokens.current.isDark
+    Image(
+        painter = painterResource(
+            if (isDark) R.drawable.aton_logo_transparent else R.drawable.aton_logo_tile
+        ),
+        contentDescription = "AtonCode logo",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size)
+    )
+}
 
+234:

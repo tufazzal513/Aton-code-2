@@ -108,6 +108,7 @@ import com.atoncode.app.core.files.ProjectConfigLoader
 import com.atoncode.app.core.github.GitHubDeviceCodeResponse
 import com.atoncode.app.core.mcp.McpConnectionState
 import com.atoncode.app.core.mcp.McpRuntimeSnapshot
+import com.atoncode.app.core.ui.components.AtonLogoImage
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.SectionLabel
 import com.atoncode.app.core.ui.components.SettingsItemRow
@@ -1053,10 +1054,7 @@ fun AboutSectionCard() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                TintedIconTile(
-                    icon = Icons.Rounded.Info,
-                    tint = AtonTileTint.NEUTRAL
-                )
+                AtonLogoImage(size = 56.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "ATON CODE",
@@ -1897,4 +1895,4 @@ private fun EditorPreferenceToggleRow(
         )
     }
 }
-
+1898:
