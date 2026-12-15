@@ -70,7 +70,7 @@ import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.ReasoningEffort
@@ -92,7 +92,7 @@ fun ReasoningEffortCard(
     aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
     onAiResponseLanguageChange: (AiResponseLanguage) -> Unit = {}
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -142,7 +142,7 @@ fun ReasoningEffortCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -215,7 +215,7 @@ fun ReasoningEffortCard(
                     modifier = Modifier.testTag("settings_temperature_slider")
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -268,7 +268,7 @@ fun ReasoningEffortCard(
                     testTagPrefix = "context_strategy"
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

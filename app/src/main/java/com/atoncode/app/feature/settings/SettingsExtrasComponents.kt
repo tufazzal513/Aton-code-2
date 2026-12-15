@@ -116,7 +116,7 @@ import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.UserPreferences
 import com.atoncode.app.domain.model.ContextStrategy
@@ -189,7 +189,7 @@ fun BackgroundWorkAndVoiceCard(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -319,7 +319,7 @@ fun BackgroundWorkAndVoiceCard(
                     onAction = ::openAppSettings
                 )
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.7f))
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -885,7 +885,7 @@ fun AppearanceSectionCard(
     materialYouEnabled: Boolean = false,
     onMaterialYouChange: (Boolean) -> Unit = {}
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val languageOptions = remember { listOf("system" to "System", "en" to "English", "bn" to "বাংলা") }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -939,7 +939,7 @@ fun AppearanceSectionCard(
             // supply wallpaper colours. Hidden (not disabled) below that so the
             // card does not show a control that cannot do anything.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
                 EditorPreferenceToggleRow(
                     title = "Material You colours",
                     subtitle = "Use your wallpaper palette instead of the Aton theme colours",
@@ -948,7 +948,7 @@ fun AppearanceSectionCard(
                     testTag = "settings_material_you_toggle"
                 )
             }
-            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+            HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
             Text(
                 text = "App language",
                 style = MaterialTheme.typography.titleSmall,
@@ -1096,7 +1096,7 @@ fun AdvancedToolsSectionCard(
     defaultModelSubtitle: String = "",
     onOpenDefaultModel: (() -> Unit)? = null
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
@@ -1127,7 +1127,7 @@ fun AdvancedToolsSectionCard(
             }
 
             if (expanded) {
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.7f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.7f))
                 if (onOpenDefaultModel != null) {
                     SettingsItemRow(
                         title = "Default Model",
@@ -1236,7 +1236,7 @@ fun CommandsExecutionSectionCard(
     onToggleAutoApprove: (Boolean) -> Unit,
     onSelectTimeoutSeconds: (Int) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val timeoutOptions = listOf(30, 60, 120, 300)
     Surface(
         modifier = Modifier
@@ -1279,7 +1279,7 @@ fun CommandsExecutionSectionCard(
                 )
             }
 
-            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+            HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
             Text(
                 text = "Command timeout",
@@ -1329,7 +1329,7 @@ fun GitHubSettingsSectionCard(
     onOpenGitHub: () -> Unit,
     onDisconnectGitHub: () -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var patInput by remember { mutableStateOf("") }
@@ -1512,7 +1512,7 @@ fun GitHubSettingsSectionCard(
                     Text(if (isVerifyingPat) "Verifying…" else "Verify & Connect")
                 }
 
-                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
                 Text(
                     text = "Browser OAuth (Device Flow)",
@@ -1692,7 +1692,7 @@ fun EditorAndFilesSectionCard(
     onShowHiddenFilesChange: (Boolean) -> Unit,
     onShowTreeDetailsChange: (Boolean) -> Unit
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val fontSizeOptions = remember { listOf(12, 13, 14, 16, 18) }
     val tabSizeOptions = remember { listOf(2, 4, 8) }
 
@@ -1805,7 +1805,7 @@ fun EditorAndFilesSectionCard(
                 }
             }
 
-            HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+            HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
             EditorPreferenceToggleRow(
                 title = "Word wrap",

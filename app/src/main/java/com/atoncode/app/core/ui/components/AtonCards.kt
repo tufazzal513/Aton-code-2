@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
-import com.atoncode.app.core.ui.theme.LocalAtonColors
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ConnectionStatus
 
 enum class StatusChipTone {
@@ -94,17 +94,17 @@ fun StatusChip(
     leadingIcon: ImageVector? = null,
     monospace: Boolean = false
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val (containerColor, contentColor, dotColor) = when (tone) {
         StatusChipTone.SUCCESS -> Triple(
-            atonColors.successContainer,
-            atonColors.success,
-            atonColors.success
+            themeTokens.status.successContainer,
+            themeTokens.status.success,
+            themeTokens.status.success
         )
         StatusChipTone.WARNING -> Triple(
-            atonColors.warningContainer,
-            atonColors.warning,
-            atonColors.warning
+            themeTokens.status.warningContainer,
+            themeTokens.status.warning,
+            themeTokens.status.warning
         )
         StatusChipTone.ERROR -> Triple(
             MaterialTheme.colorScheme.errorContainer,
@@ -162,13 +162,13 @@ fun StatusChip(
 
 @Composable
 fun resolveTileTintColors(tint: AtonTileTint): Pair<Color, Color> {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     return when (tint) {
         AtonTileTint.BLUE -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        AtonTileTint.CYAN -> atonColors.infoContainer to atonColors.infoAccent
-        AtonTileTint.PURPLE -> atonColors.planContainer to atonColors.planAccent
-        AtonTileTint.GREEN -> atonColors.successContainer to atonColors.success
-        AtonTileTint.AMBER -> atonColors.warningContainer to atonColors.warning
+        AtonTileTint.CYAN -> themeTokens.status.infoContainer to themeTokens.status.info
+        AtonTileTint.PURPLE -> themeTokens.status.planContainer to themeTokens.status.plan
+        AtonTileTint.GREEN -> themeTokens.status.successContainer to themeTokens.status.success
+        AtonTileTint.AMBER -> themeTokens.status.warningContainer to themeTokens.status.warning
         AtonTileTint.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainer to MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
@@ -335,20 +335,20 @@ fun SettingsItemRow(
 
 @Composable
 fun connectionStatusColor(status: ConnectionStatus): Color {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     return when (status) {
-        ConnectionStatus.CONNECTED -> atonColors.success
+        ConnectionStatus.CONNECTED -> themeTokens.status.success
         ConnectionStatus.CONFIGURED,
         ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.primary
         ConnectionStatus.RATE_LIMITED,
-        ConnectionStatus.QUOTA_EXCEEDED -> atonColors.warning
+        ConnectionStatus.QUOTA_EXCEEDED -> themeTokens.status.warning
         ConnectionStatus.INVALID_API_KEY,
         ConnectionStatus.MODEL_UNAVAILABLE,
         ConnectionStatus.NETWORK_ERROR,
         ConnectionStatus.ENDPOINT_ERROR,
         ConnectionStatus.UNSUPPORTED_PROTOCOL,
         ConnectionStatus.ERROR -> MaterialTheme.colorScheme.error
-        ConnectionStatus.UNCONFIGURED -> atonColors.mutedText
+        ConnectionStatus.UNCONFIGURED -> themeTokens.text.muted
     }
 }
 
@@ -379,7 +379,7 @@ fun ProviderBrandBadge(
     isEnabled: Boolean = true,
     size: Dp = 40.dp
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val (monogram, accent, iconVector) = when (providerId.lowercase()) {
         "openai" -> Triple("OA", Color(0xFF10A37F), null)
         "anthropic" -> Triple("AN", Color(0xFFD97757), null)
@@ -407,7 +407,7 @@ fun ProviderBrandBadge(
         }
     }
 
-    val effectiveTint = if (isEnabled) accent else atonColors.mutedText
+    val effectiveTint = if (isEnabled) accent else themeTokens.text.muted
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = effectiveTint.copy(alpha = 0.14f),
@@ -441,7 +441,7 @@ fun ProviderCard(
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val status = runCatching { ConnectionStatus.valueOf(provider.connectionStatus) }
         .getOrDefault(ConnectionStatus.UNCONFIGURED)
     val activeModel = provider.customModelId.ifBlank { provider.defaultModelId }
@@ -476,7 +476,7 @@ fun ProviderCard(
                         Text(
                             text = provider.name,
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (provider.isEnabled) MaterialTheme.colorScheme.onSurface else atonColors.mutedText,
+                            color = if (provider.isEnabled) MaterialTheme.colorScheme.onSurface else themeTokens.text.muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -595,7 +595,7 @@ fun ProjectCard(
     onStartSession: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val atonColors = LocalAtonColors.current
+    val themeTokens = LocalAtonTokens.current
     val relativeTime = remember(project.lastOpenedAt) {
         if (project.lastOpenedAt <= 0L) "" else android.text.format.DateUtils.getRelativeTimeSpanString(
             project.lastOpenedAt,
@@ -713,7 +713,7 @@ fun ProjectCard(
                     Text(
                         text = metaText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = atonColors.mutedText,
+                        color = themeTokens.text.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
