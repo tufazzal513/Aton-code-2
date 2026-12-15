@@ -30,7 +30,11 @@ class MainActivity : ComponentActivity() {
                 .tokensFlow()
                 .collectAsStateWithLifecycle(initialValue = null)
 
-            AtonCodeTheme(themeMode = prefs.themeMode, tokens = themeTokens) {
+            AtonCodeTheme(
+                themeMode = prefs.themeMode,
+                tokens = themeTokens,
+                materialYou = prefs.materialYouEnabled
+            ) {
                 AtonNavHost(container = appContainer)
             }
         }

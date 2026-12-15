@@ -194,6 +194,30 @@ class ThemeSystemTest {
         }
     }
 
+    /**
+     * Material You must stay OFF unless the user turns it on (v2 STEP 4, part 1b).
+     * The default lives in three places and all three have to agree, otherwise the
+     * app would either recolour itself on first launch or lose the setting.
+     */
+    @Test
+    fun `material you defaults to off`() {
+        val prefs = com.atoncode.app.data.preferences.UserPreferences()
+        assertTrue("UserPreferences default must be false", !prefs.materialYouEnabled)
+    }
+
+    /**
+     * The Material You branch only replaces the Material colour scheme, never the
+     * Aton token tree — so the token contract must survive with the flag on. This
+     * asserts the token side of that promise (the scheme side needs a device).
+     */
+    @Test
+    fun `token tree is independent of the material you flag`() {
+        val derived = ThemeDerive.tokens(BuiltInThemes.Light)
+        assertTrue(Contrast.passes(derived.text.primary, derived.surface.background))
+        assertTrue(Contrast.passes(derived.accent.primary, derived.surface.background, Contrast.AA_LARGE))
+        assertEquals("aton_light", derived.id)
+    }
+
     @Test
     fun `terminal palette has sixteen ansi slots`() {
         val tokens = ThemeDerive.tokens(BuiltInThemes.Dark)

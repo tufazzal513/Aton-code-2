@@ -77,7 +77,9 @@ fun SettingsAppScreen(
                     currentLanguage = prefs.appLanguage,
                     onSelectTheme = viewModel::setThemeMode,
                     onSelectLanguage = viewModel::setAppLanguage,
-                    onOpenThemeGallery = onOpenThemeGallery
+                    onOpenThemeGallery = onOpenThemeGallery,
+                    materialYouEnabled = prefs.materialYouEnabled,
+                    onMaterialYouChange = viewModel::setMaterialYouEnabled
                 )
             }
 

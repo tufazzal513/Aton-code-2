@@ -880,7 +880,9 @@ fun AppearanceSectionCard(
     currentLanguage: String = "system",
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectLanguage: (String) -> Unit = {},
-    onOpenThemeGallery: (() -> Unit)? = null
+    onOpenThemeGallery: (() -> Unit)? = null,
+    materialYouEnabled: Boolean = false,
+    onMaterialYouChange: (Boolean) -> Unit = {}
 ) {
     val atonColors = LocalAtonColors.current
     val languageOptions = remember { listOf("system" to "System", "en" to "English", "bn" to "বাংলা") }
@@ -931,6 +933,19 @@ fun AppearanceSectionCard(
                     )
                     Text("Theme gallery", modifier = Modifier.padding(start = 8.dp))
                 }
+            }
+            // Material You: only offered on Android 12+, where the platform can
+            // supply wallpaper colours. Hidden (not disabled) below that so the
+            // card does not show a control that cannot do anything.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
+                EditorPreferenceToggleRow(
+                    title = "Material You colours",
+                    subtitle = "Use your wallpaper palette instead of the Aton theme colours",
+                    checked = materialYouEnabled,
+                    onCheckedChange = onMaterialYouChange,
+                    testTag = "settings_material_you_toggle"
+                )
             }
             HorizontalDivider(color = atonColors.subtleBorder.copy(alpha = 0.6f))
             Text(

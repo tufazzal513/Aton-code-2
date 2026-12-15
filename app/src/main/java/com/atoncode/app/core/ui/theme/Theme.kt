@@ -1,12 +1,15 @@
 package com.atoncode.app.core.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -156,10 +160,23 @@ private fun legacyTokens(themeMode: ThemeMode, systemDark: Boolean): AtonTokens 
     return ThemeDerive.tokens(seed)
 }
 
+/**
+ * Whether the device can supply Material You wallpaper colours.
+ * Dynamic colour arrived in Android 12 (API 31); below that the call would
+ * silently fall back to the seeded palette, so the setting is not even offered.
+ */
+fun supportsMaterialYou(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 @Composable
 fun AtonCodeTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     tokens: AtonTokens? = null,
+    /**
+     * Material You (v2 STEP 4, part 1b). Off by default: the app keeps its own
+     * calm teal identity unless the user opts in under Settings > Appearance.
+     * Ignored on Android 11 and older.
+     */
+    materialYou: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -176,7 +193,18 @@ fun AtonCodeTheme(
             else -> legacyTokens(themeMode, systemDark)
         }
     }
-    val colorScheme = remember(resolved) { materialColorScheme(resolved) }
+    // Material You replaces ONLY the Material colour scheme; the app token tree
+    // (LocalAtonTokens) still comes from the selected seed, so screens that read
+    // tokens keep working and the IDE/code surfaces keep their own palette.
+    val context = LocalContext.current
+    val dynamicScheme = materialYou && supportsMaterialYou()
+    val colorScheme = remember(resolved, dynamicScheme, systemDark) {
+        if (dynamicScheme) {
+            if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            materialColorScheme(resolved)
+        }
+    }
     val semanticColors = remember(resolved) { semanticFrom(resolved) }
 
     val view = LocalView.current

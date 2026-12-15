@@ -251,6 +251,11 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     }
 
+    /** Material You toggle. No-op below Android 12 — the row is hidden there. */
+    fun setMaterialYouEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setMaterialYouEnabled(enabled) }
+    }
+
     // ---- Theme gallery -----------------------------------------------------
 
     /** The gallery's list of themes plus the active id. */

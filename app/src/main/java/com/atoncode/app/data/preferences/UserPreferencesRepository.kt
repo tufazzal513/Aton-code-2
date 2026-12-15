@@ -70,6 +70,8 @@ enum class AiResponseLanguage(val code: String, val label: String) {
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    /** Material You (wallpaper) colouring. Off by default; Android 12+ only. */
+    val materialYouEnabled: Boolean = false,
     val activeThemeId: String = "",
     val customThemesJson: String = "",
     val defaultAgentMode: AgentMode = AgentMode.BUILD,
@@ -148,6 +150,7 @@ class UserPreferencesRepository internal constructor(
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_THEME = booleanPreferencesKey("dynamic_theme_enabled")
         val ACTIVE_THEME_ID = stringPreferencesKey("active_theme_id")
         val CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
         val DEFAULT_AGENT_MODE = stringPreferencesKey("default_agent_mode")
@@ -227,6 +230,7 @@ class UserPreferencesRepository internal constructor(
     val preferencesFlow: Flow<UserPreferences> = safeData.map { prefs ->
         UserPreferences(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+            materialYouEnabled = prefs[Keys.DYNAMIC_THEME] ?: false,
             activeThemeId = prefs[Keys.ACTIVE_THEME_ID] ?: "",
             customThemesJson = prefs[Keys.CUSTOM_THEMES_JSON] ?: "",
             defaultAgentMode = prefs[Keys.DEFAULT_AGENT_MODE]?.let { runCatching { AgentMode.valueOf(it) }.getOrNull() } ?: AgentMode.BUILD,
@@ -312,6 +316,11 @@ class UserPreferencesRepository internal constructor(
      */
     val themeManager: com.atoncode.app.core.ui.theme.ThemeManager by lazy {
         com.atoncode.app.core.ui.theme.ThemeManager(dataStore)
+    }
+
+    /** Turns Material You colouring on/off; ignored below Android 12. */
+    suspend fun setMaterialYouEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.DYNAMIC_THEME] = enabled }
     }
 
     suspend fun setActiveThemeId(id: String) {
