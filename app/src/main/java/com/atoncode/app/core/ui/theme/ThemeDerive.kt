@@ -24,9 +24,12 @@ object ThemeDerive {
 
         val textPrimary = Contrast.ensureContrast(seed.textColor, bg)
         val textSecondary = Contrast.ensureContrast(seed.textSecondaryColor, bg)
-        // Muted is intentionally weaker than secondary but still legible.
+        // Muted is intentionally weaker than secondary but still legible: it is
+        // pulled 18% of the way toward the background (so it really does look
+        // quieter than secondary in BOTH themes) and then pushed back up to the
+        // AA floor, which keeps it readable even for a badly chosen custom seed.
         val textMuted = Contrast.ensureContrast(
-            hover(textSecondary, seed.isDark),
+            mix(textSecondary, bg, 0.18f),
             bg,
             Contrast.AA_TEXT
         )
@@ -242,9 +245,6 @@ object ThemeDerive {
 
     private fun high(card: Color, isDark: Boolean): Color =
         if (isDark) mix(card, Color.White, 0.06f) else mix(card, Color.Black, 0.04f)
-
-    private fun hover(color: Color, isDark: Boolean): Color =
-        if (isDark) mix(color, Color.White, 0.12f) else mix(color, Color.Black, 0.18f)
 
     private fun texture(seed: AtonThemeSeed): Color = seed.surfaceColor
 }

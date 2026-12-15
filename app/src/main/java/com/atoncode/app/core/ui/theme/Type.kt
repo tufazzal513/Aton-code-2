@@ -22,6 +22,24 @@ val JetBrainsMonoFontFamily = FontFamily(
 )
 
 /**
+ * The type scale as named tokens (v2 STEP 4, part 1a).
+ *
+ * Sizes are declared once here and `AtonTypography` below is built from them,
+ * so a future change is one edit instead of twelve. Only the four weights the
+ * bundled static Inter/JetBrains Mono files actually provide are used
+ * (Regular/Medium/SemiBold/Bold) — see the theme KDoc and the licenses dialog.
+ */
+object AtonTypeScale {
+    val display = 28.sp to 34.sp
+    val title = 20.sp to 26.sp
+    val heading = 18.sp to 24.sp
+    val body = 15.sp to 22.sp
+    val bodySmall = 13.sp to 19.sp
+    val label = 12.sp to 16.sp
+    val mono = 13.sp to 19.sp
+}
+
+/**
  * Monospace text styles reserved strictly for code, commands, file paths, model IDs, and token counts.
  */
 object AtonMonoTypography {
@@ -52,8 +70,8 @@ val AtonTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontSize = AtonTypeScale.display.first,
+        lineHeight = AtonTypeScale.display.second,
         letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
@@ -87,8 +105,8 @@ val AtonTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = AtonTypeScale.body.first,
+        lineHeight = AtonTypeScale.body.second,
         letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
@@ -101,8 +119,8 @@ val AtonTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = AtonTypeScale.label.first,
+        lineHeight = AtonTypeScale.label.second,
         letterSpacing = 0.1.sp
     ),
     labelLarge = TextStyle(

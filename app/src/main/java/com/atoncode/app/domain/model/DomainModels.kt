@@ -147,7 +147,7 @@ enum class EditorAutosaveMode(val label: String) {
 
 enum class EditorColorScheme(val label: String) {
     AUTO("Auto"),
-    ATON_DARK("ATON Dark"),
+    ATON_DARK("Aton Dark"),
     DARCULA("Darcula"),
     INTELLI_LIGHT("IntelliJ Light")
 }

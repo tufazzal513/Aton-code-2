@@ -85,7 +85,13 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Open-source licenses", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Text("Built with Kotlin, Jetpack Compose, Material Design 3, AndroidX Room, DataStore, Navigation Compose, OkHttp, and Kotlinx Serialization under Apache 2.0.")
+            Text(
+                "Built with Kotlin, Jetpack Compose, Material Design 3, AndroidX Room, " +
+                    "DataStore, Navigation Compose, OkHttp, and Kotlinx Serialization under Apache 2.0.\n\n" +
+                    "Typefaces: Inter and JetBrains Mono, both under the SIL Open Font License 1.1. " +
+                    "The binary files bundled in this app are unmodified copies of those fonts; " +
+                    "the full licence text is available at scripts.sil.org/OFL."
+            )
         },
         confirmButton = {
             Button(

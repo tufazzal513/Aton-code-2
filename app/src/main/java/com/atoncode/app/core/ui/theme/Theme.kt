@@ -37,6 +37,7 @@ object AtonDimens {
     val md = 12.dp
     val lg = 16.dp
     val xl = 24.dp
+    val xxl = 32.dp
 
     val radiusSm = 8.dp
     val radiusMd = 12.dp

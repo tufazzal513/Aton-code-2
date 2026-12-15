@@ -134,7 +134,64 @@ class ThemeSystemTest {
     @Test
     fun `seed hex round-trips`() {
         val seed = BuiltInThemes.Dark
-        assertEquals("#6B76F5", AtonThemeSeed.toHex(seed.primaryColor))
+        assertEquals("#5FB8AE", AtonThemeSeed.toHex(seed.primaryColor))
+    }
+
+    /**
+     * STEP 4 renamed the built-in themes from the old sparkle-names to the plain
+     * "Aton Light" / "Aton Dark" pair. Guard that the names *and* the stored ids
+     * are what the gallery and `ThemeManager` fallbacks expect.
+     */
+    @Test
+    fun `built-in theme names and ids are the Aton pair`() {
+        assertEquals("Aton Dark", BuiltInThemes.Dark.name)
+        assertEquals("Aton Light", BuiltInThemes.Light.name)
+        assertEquals("aton_dark", BuiltInThemes.idOf(BuiltInThemes.Dark))
+        assertEquals("aton_light", BuiltInThemes.idOf(BuiltInThemes.Light))
+        assertEquals(BuiltInThemes.ATON_DARK_ID, BuiltInThemes.idOf(BuiltInThemes.Dark))
+        assertEquals(BuiltInThemes.ATON_LIGHT_ID, BuiltInThemes.idOf(BuiltInThemes.Light))
+        assertEquals(BuiltInThemes.Dark, BuiltInThemes.byId("aton_dark"))
+        assertEquals(BuiltInThemes.Light, BuiltInThemes.byId("aton_light"))
+        assertEquals(BuiltInThemes.Dark, BuiltInThemes.default)
+    }
+
+    /**
+     * The STEP 4 palette is deliberate: a single muted teal accent, a warm
+     * off-white light surface and a near-black dark surface. Pin the two accent
+     * values so a well-meaning tidy-up cannot quietly bring back a blue.
+     */
+    @Test
+    fun `step 4 palette uses the calm teal accent on a neutral surface`() {
+        assertEquals("#2F6F6A", AtonThemeSeed.toHex(BuiltInThemes.Light.primaryColor))
+        assertEquals("#5FB8AE", AtonThemeSeed.toHex(BuiltInThemes.Dark.primaryColor))
+        assertEquals("#FAF9F7", AtonThemeSeed.toHex(BuiltInThemes.Light.backgroundColor))
+        assertEquals("#14161A", AtonThemeSeed.toHex(BuiltInThemes.Dark.backgroundColor))
+    }
+
+    /**
+     * `text.muted` must look quieter than `text.secondary` in BOTH themes while
+     * still clearing AA on the background — the old derivation made muted
+     * *brighter* than secondary in dark mode.
+     */
+    @Test
+    fun `muted text is quieter than secondary but still readable`() {
+        for (seed in listOf(BuiltInThemes.Dark, BuiltInThemes.Light)) {
+            val tokens = ThemeDerive.tokens(seed)
+            val bg = tokens.surface.background
+            val muted = Contrast.relativeLuminance(tokens.text.muted)
+            val secondary = Contrast.relativeLuminance(tokens.text.secondary)
+            val distanceMuted = kotlin.math.abs(muted - Contrast.relativeLuminance(bg))
+            val distanceSecondary = kotlin.math.abs(secondary - Contrast.relativeLuminance(bg))
+            assertTrue(
+                "${seed.name}: muted must be closer to the background than secondary " +
+                    "(muted=$distanceMuted secondary=$distanceSecondary)",
+                distanceMuted < distanceSecondary
+            )
+            assertTrue(
+                "${seed.name}: muted still clears AA",
+                Contrast.passes(tokens.text.muted, bg, Contrast.AA_TEXT)
+            )
+        }
     }
 
     @Test
