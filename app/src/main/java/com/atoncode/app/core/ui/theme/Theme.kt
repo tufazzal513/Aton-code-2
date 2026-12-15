@@ -49,19 +49,6 @@ object AtonDimens {
     val radiusPill = 999.dp
 }
 
-/**
- * Legacy spacing scale. Prefer [AtonDimens]; this is kept so nothing breaks
- * while screens migrate.
- */
-@Deprecated("Use AtonDimens", ReplaceWith("AtonDimens"))
-object AtonSpacing {
-    val xs = AtonDimens.xs
-    val sm = AtonDimens.sm
-    val md = AtonDimens.md
-    val lg = AtonDimens.lg
-    val xl = AtonDimens.xl
-}
-
 val AtonShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(8.dp),

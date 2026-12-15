@@ -19,7 +19,6 @@ class ThemeGuardTest {
     /** Files allowed to contain colour literals, with the reason. */
     private val allowed = mapOf(
         // The palette definitions themselves.
-        "core/ui/theme/Color.kt" to "legacy palette constants",
         "core/ui/theme/IdeColors.kt" to "IDE palette presets",
         "core/ui/theme/ThemeSeed.kt" to "hex <-> Color parsing fallbacks",
         "core/ui/theme/ThemeDerive.kt" to "inverse text + ANSI seed values",
