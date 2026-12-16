@@ -181,6 +181,30 @@ class ProjectFileManager(private val context: Context) {
 
     fun getAppCacheDir(): File = context.cacheDir
 
+    /**
+     * STEP 5a — builds the shared [ProtectedPaths] guard from this app's real private dirs so the
+     * agent file tools and `run_command` can never touch AtonCode's own data, database, key vault
+     * or trash. Trash lives under `cacheDir/.aton_trash` (see ProjectsViewModel.trashRootDir()).
+     */
+    fun protectedPaths(): ProtectedPaths {
+        val dataDir = runCatching { context.applicationInfo.dataDir }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+            ?: context.filesDir.parentFile
+            ?: context.filesDir
+        return ProtectedPaths(
+            appDataDir = dataDir,
+            appFilesDir = context.filesDir,
+            appCacheDir = context.cacheDir,
+            appExternalFilesDir = runCatching { context.getExternalFilesDir(null) }.getOrNull(),
+            appExternalCacheDir = runCatching { context.externalCacheDir }.getOrNull(),
+            databasesDir = File(dataDir, "databases"),
+            sharedPrefsDir = File(dataDir, "shared_prefs"),
+            trashDir = File(context.cacheDir, ".aton_trash")
+        )
+    }
+
     fun takePersistablePermission(treeUri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching {

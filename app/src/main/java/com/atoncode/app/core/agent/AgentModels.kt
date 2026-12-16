@@ -4,6 +4,7 @@ import com.atoncode.app.core.ai.ProviderToolDefinition
 import com.atoncode.app.core.ai.TokenUsage
 import com.atoncode.app.core.commands.ResolvedCommandContext
 import com.atoncode.app.core.database.ToolExecutionEntity
+import com.atoncode.app.core.files.ProtectedPaths
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
 import com.atoncode.app.data.preferences.AiResponseLanguage
@@ -91,6 +92,7 @@ data class AgentExecutionContext(
     val projectDescription: String? = null,
     val projectDisplayPath: String? = null,
     val storage: ProjectStorageOperations? = null,
+    val protectedPaths: ProtectedPaths? = null,
     val agentMode: AgentMode = AgentMode.BUILD,
     val permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME,
     val autoFallbackEnabled: Boolean = true,

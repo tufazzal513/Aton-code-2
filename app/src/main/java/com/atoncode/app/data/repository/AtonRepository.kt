@@ -216,6 +216,7 @@ class AtonRepository(
         workspaceRootProvider = {
             fileManager.defaultWorkspacesRoot().absolutePath
         },
+        protectedPathsProvider = { fileManager.protectedPaths() },
         commandPrefsProvider = {
             val prefs = preferencesRepository?.preferencesFlow?.first()
             if (prefs == null) false to 60

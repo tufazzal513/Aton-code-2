@@ -2711,11 +2711,10 @@ class ProjectBrowserViewModel(
     private fun scheduleUndoAction(action: UndoableFileAction) {
         undoExpiryJob?.cancel()
         _uiState.update { it.copy(pendingUndoAction = action) }
+        // STEP 5b: the trash entry is NOT deleted when the snackbar disappears. It stays in the
+        // trash area for the 7-day undo window and is cleaned by TrashPolicy (age + 50 MB cap).
         undoExpiryJob = viewModelScope.launch {
             delay(30_000L)
-            if (action is UndoableFileAction.DeleteTrash) {
-                withContext(Dispatchers.IO) { action.metadata.trashDir.deleteRecursively() }
-            }
             _uiState.update { state ->
                 if (state.pendingUndoAction == action) state.copy(pendingUndoAction = null) else state
             }
@@ -2725,10 +2724,15 @@ class ProjectBrowserViewModel(
     fun dismissUndoAction() {
         val cur = _uiState.value.pendingUndoAction
         undoExpiryJob?.cancel()
-        if (cur is UndoableFileAction.DeleteTrash) {
-            viewModelScope.launch(Dispatchers.IO) { cur.metadata.trashDir.deleteRecursively() }
-        }
+        // STEP 5b: dismissing the undo snackbar only hides it; the trash entry survives for the
+        // full 7-day window and is cleaned by TrashPolicy (never silently at dismiss time).
         _uiState.update { it.copy(pendingUndoAction = null) }
+        if (cur is UndoableFileAction.DeleteTrash) {
+            // Opportunistic age/cap sweep so the trash area stays bounded.
+            viewModelScope.launch(Dispatchers.IO) {
+                ProjectFileOpsEngine.purgeExpiredTrash(trashRootDir())
+            }
+        }
     }
 
     fun undoLastFileAction() {

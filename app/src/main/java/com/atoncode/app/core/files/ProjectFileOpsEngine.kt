@@ -646,14 +646,35 @@ object ProjectFileOpsEngine {
         }
     }
 
-    fun purgeExpiredTrash(trashRootDir: File, maxAgeMs: Long = 30_000L) {
-        if (!trashRootDir.exists()) return
-        val cutoff = System.currentTimeMillis() - maxAgeMs
-        trashRootDir.listFiles().orEmpty().forEach { entry ->
-            if (entry.lastModified() < cutoff) {
-                entry.deleteRecursively()
-            }
+    fun purgeExpiredTrash(
+        trashRootDir: File,
+        maxAgeMs: Long = TrashPolicy.DEFAULT_MAX_AGE_MS,
+        maxTotalBytes: Long = TrashPolicy.DEFAULT_MAX_TOTAL_BYTES
+    ): TrashPolicy.SweepPlan {
+        if (!trashRootDir.exists()) {
+            return TrashPolicy.SweepPlan(emptyList(), emptyList(), 0L, 0L)
         }
+        val plan = TrashPolicy.planSweep(
+            entries = trashRootDir.listFiles().orEmpty().toList(),
+            maxAgeMs = maxAgeMs,
+            maxTotalBytes = maxTotalBytes
+        )
+        plan.deletable.forEach { runCatching { it.deleteRecursively() } }
+        return plan
+    }
+
+    /** UI helper: what a manual "Clean up trash now" would remove, without deleting anything. */
+    fun trashSweepPlan(
+        trashRootDir: File,
+        maxAgeMs: Long = TrashPolicy.DEFAULT_MAX_AGE_MS,
+        maxTotalBytes: Long = TrashPolicy.DEFAULT_MAX_TOTAL_BYTES
+    ): TrashPolicy.SweepPlan {
+        if (!trashRootDir.exists()) return TrashPolicy.SweepPlan(emptyList(), emptyList(), 0L, 0L)
+        return TrashPolicy.planSweep(
+            entries = trashRootDir.listFiles().orEmpty().toList(),
+            maxAgeMs = maxAgeMs,
+            maxTotalBytes = maxTotalBytes
+        )
     }
 
     suspend fun listAllFoldersInProject(

@@ -386,6 +386,40 @@ class AgentToolExecutor(
             }
         }
 
+        // STEP 5a — protected-path guard: applies to every tool's absolute target paths and,
+        // for run_command, also to its workingDirectory (read from args here so the guard is
+        // enforced even when permission was auto-approved).
+        val protectedGuard = context.protectedPaths
+        if (protectedGuard != null && tool.name != "question") {
+            val commandDir = (parsedArgs["workingDirectory"] as? JsonPrimitive)?.content
+            val guardCandidates = (targetPaths + listOfNotNull(commandDir))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val violation = guardCandidates.firstNotNullOfOrNull { candidate ->
+                protectedGuard.check(candidate, context.projectDisplayPath)
+            }
+            if (violation != null) {
+                val blockedExec = currentExec.copy(
+                    status = ToolExecutionStatus.DENIED.name,
+                    errorMessage = violation.message,
+                    approvalDecision = PermissionDecision.DENY.name,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                    completedAt = System.currentTimeMillis()
+                )
+                store.upsertToolExecution(blockedExec)
+                onEvent(AgentEvent.ToolFinished(blockedExec))
+                sessionState.failedOperations++
+                return AgentToolResult(
+                    toolName = tool.name,
+                    isSuccess = false,
+                    summary = summary,
+                    outputText = "",
+                    targetPath = violation.candidatePath,
+                    errorMessage = violation.message
+                )
+            }
+        }
+
         val executionTimeoutMs = if (tool.operationKind == ToolOperationKind.COMMAND) {
             val requestedSec = ((parsedArgs["timeoutSeconds"] as? JsonPrimitive)?.intOrNull ?: context.commandTimeoutSeconds).coerceIn(5, 300)
             maxOf(context.toolTimeoutMs, (requestedSec * 1000L) + 15_000L)
