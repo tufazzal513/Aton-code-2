@@ -13,7 +13,7 @@ import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
-import com.atoncode.app.domain.model.ToolOperationKind
+import com.atoncode.app.core.agent.ToolOperationKind
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
