@@ -5,10 +5,8 @@ import com.atoncode.app.domain.model.FileReadResult
 import com.atoncode.app.domain.model.FileSortOrder
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /**
  * Abstraction over project-scoped file operations so SAF storage and local JVM temp-dir tests
@@ -17,7 +15,11 @@ import java.nio.file.StandardCopyOption
 interface ProjectStorageOperations {
     suspend fun listFiles(relativePath: String = "", sortBy: FileSortOrder = FileSortOrder.NAME_ASC): Result<List<FileNode>>
     suspend fun readFile(relativePath: String, maxBytes: Int = DEFAULT_MAX_PREVIEW_BYTES): Result<FileReadResult>
-    suspend fun writeFile(relativePath: String, content: String): Result<Unit>
+    suspend fun writeFile(
+        relativePath: String,
+        content: String,
+        expectedLastModifiedMs: Long? = null
+    ): Result<Unit>
     suspend fun createFile(relativePath: String, initialContent: String = ""): Result<FileNode>
     suspend fun createDirectory(relativePath: String): Result<FileNode>
     suspend fun deleteFile(relativePath: String): Result<Unit>
@@ -90,9 +92,15 @@ interface ProjectStorageOperations {
 
 /**
  * Pure-Java/Kotlin directory-confined file store using PathSanitizer, symlink rejection,
- * bounded streaming reads, and atomic temp-file writes. Used for safe local operations and unit testing.
+ * bounded streaming reads, and crash-safe writes ([SafeWriteSupport]: same-folder temp file,
+ * atomic rename when supported, one TTL-managed safety backup in [writeBackupRootDir], and an
+ * optional concurrent-edit version check via expectedLastModifiedMs).
+ * Used for safe local operations and unit testing.
  */
-class LocalDirectoryFileStore(val rootDir: File) : ProjectStorageOperations {
+class LocalDirectoryFileStore(
+    val rootDir: File,
+    val writeBackupRootDir: File? = null
+) : ProjectStorageOperations {
 
     private val canonicalRoot: File = rootDir.canonicalFile
 
@@ -260,36 +268,20 @@ class LocalDirectoryFileStore(val rootDir: File) : ProjectStorageOperations {
         )
     }
 
-    override suspend fun writeFile(relativePath: String, content: String): Result<Unit> = runCatching {
+    override suspend fun writeFile(
+        relativePath: String,
+        content: String,
+        expectedLastModifiedMs: Long?
+    ): Result<Unit> = runCatching {
         val target = resolveSafe(relativePath)
-        if (target.exists() && target.isDirectory) error("Cannot write '${target.absolutePath}': is a directory.")
-        if (target.exists() && !target.canWrite()) throw SecurityException("Cannot write '${target.absolutePath}': permission denied.")
-        val parent = target.parentFile ?: error("Missing parent directory for '${target.absolutePath}'.")
-        if (!parent.exists() && !parent.mkdirs()) {
-            throw SecurityException("Cannot create parent folder '${parent.absolutePath}': permission denied.")
-        }
-        val tempFile = File.createTempFile(".aton_tmp_", ".tmp", parent)
-        try {
-            FileOutputStream(tempFile).use { out ->
-                out.write(content.toByteArray(StandardCharsets.UTF_8))
-                out.fd.sync()
-            }
-            Files.move(
-                tempFile.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE
-            )
-        } catch (e: Exception) {
-            // Fallback to non-atomic replace if filesystem doesn't support ATOMIC_MOVE
-            if (tempFile.exists()) {
-                Files.move(tempFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            } else {
-                throw e
-            }
-        } finally {
-            if (tempFile.exists()) tempFile.delete()
-        }
+        SafeWriteSupport.writeAtomically(
+            target = target,
+            bytes = content.toByteArray(StandardCharsets.UTF_8),
+            trashRootDir = writeBackupRootDir,
+            relativePathForBackup = relativePath.trim('/'),
+            expectedLastModifiedMs = expectedLastModifiedMs
+        ).getOrThrow()
+        Unit
     }
 
     override suspend fun createFile(relativePath: String, initialContent: String): Result<FileNode> = runCatching {
@@ -381,7 +373,8 @@ class LocalDirectoryFileStore(val rootDir: File) : ProjectStorageOperations {
  */
 class SafProjectStorageBackend(
     private val fileManager: ProjectFileManager,
-    private val treeUri: android.net.Uri
+    private val treeUri: android.net.Uri,
+    private val writeBackupRootDir: File? = null
 ) : ProjectStorageOperations {
 
     override suspend fun listFiles(relativePath: String, sortBy: FileSortOrder): Result<List<FileNode>> =
@@ -390,8 +383,60 @@ class SafProjectStorageBackend(
     override suspend fun readFile(relativePath: String, maxBytes: Int): Result<FileReadResult> =
         fileManager.readFile(treeUri, relativePath, maxBytes)
 
-    override suspend fun writeFile(relativePath: String, content: String): Result<Unit> =
-        fileManager.writeFile(treeUri, relativePath, content)
+    override suspend fun writeFile(
+        relativePath: String,
+        content: String,
+        expectedLastModifiedMs: Long?
+    ): Result<Unit> = runCatching {
+        // SAF limitation (STEP 5e): a single document URI has no sibling rename / atomic swap
+        // primitive, so this path cannot use the temp-file-then-rename sequence of local files.
+        // What we do instead, and state honestly on failure:
+        //  1. optional concurrent-edit check via the document's lastModified (when the caller
+        //     read the file with an expected version);
+        //  2. one safety backup of the previous text (up to the 1 MB editor cap) into the
+        //     TTL-managed trash area before the document stream is truncated ("wt");
+        //  3. if the write throws mid-stream, restore the backup best-effort and return a clear
+        //     message that the file may be partially written.
+        val info = fileManager.getFileInfo(treeUri, relativePath).getOrNull()
+        if (expectedLastModifiedMs != null &&
+            (info == null || info.isDirectory || info.lastModified != expectedLastModifiedMs)
+        ) {
+            error(
+                "File '$relativePath' changed on disk since it was read: nothing was written and the newer content is kept. " +
+                    "Re-read the file, then retry the edit."
+            )
+        }
+        val backup: File? = if (info != null && !info.isDirectory && writeBackupRootDir != null) {
+            val previous = fileManager.readFile(treeUri, relativePath, ProjectStorageOperations.DEFAULT_MAX_EDITOR_BYTES).getOrNull()
+            if (previous != null && !previous.isBinary && !previous.isTooLarge) {
+                val previousText = if (previous.usesCrLf) previous.content.replace("\n", "\r\n") else previous.content
+                SafeWriteSupport.backupBytes(
+                    bytes = previousText.toByteArray(StandardCharsets.UTF_8),
+                    trashRootDir = writeBackupRootDir,
+                    relativePathForBackup = relativePath
+                ).getOrNull()
+            } else null
+        } else null
+        fileManager.writeFile(treeUri, relativePath, content).getOrElse { err ->
+            val restored = if (backup != null) {
+                val previousText = runCatching { backup.readText(StandardCharsets.UTF_8) }.getOrNull()
+                if (previousText != null) {
+                    fileManager.writeFile(treeUri, relativePath, previousText).isSuccess
+                } else false
+            } else false
+            val recoveryNote = when {
+                restored -> "The previous content was restored from the TTL-managed safety backup."
+                backup != null -> "A safety backup exists in the trash area, but restoring it failed."
+                else -> "No readable safety backup was available to restore."
+            }
+            throw IllegalStateException(
+                "SAF storage cannot replace a document atomically: the write failed and the file may be partially written. " +
+                    "$recoveryNote Reason: ${err.message ?: "unknown"}",
+                err
+            )
+        }
+        Unit
+    }
 
     override suspend fun createFile(relativePath: String, initialContent: String): Result<FileNode> = runCatching {
         val segments = PathSanitizer.sanitizeRelativePath(relativePath)
@@ -447,4 +492,3 @@ class SafProjectStorageBackend(
     ): Result<FileReadResult> =
         fileManager.readFileChunk(treeUri, relativePath, startLine, maxLines, maxChunkBytes)
 }
-

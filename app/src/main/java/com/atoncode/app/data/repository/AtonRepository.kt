@@ -627,13 +627,16 @@ class AtonRepository(
         val uri = project.treeUri.takeIf { it.isNotBlank() }?.let { raw ->
             runCatching { Uri.parse(raw) }.getOrNull()
         }
+        // STEP 5e: one TTL-managed safety backup of the previous content before every write,
+        // stored in the same trash area the undo feature uses (cacheDir/.aton_trash).
+        val writeBackupRootDir = File(fileManager.getAppCacheDir(), ".aton_trash")
         if (uri != null && runCatching { fileManager.hasPersistedPermission(uri) }.getOrDefault(false)) {
-            return SafProjectStorageBackend(fileManager, uri)
+            return SafProjectStorageBackend(fileManager, uri, writeBackupRootDir)
         }
         val normalizedPath = ProjectPathResolver.resolveAbsolutePath(project.displayPath)
         val localDir = normalizedPath?.let(::File)
         if (localDir != null && localDir.exists() && localDir.isDirectory && localDir.canRead()) {
-            return LocalDirectoryFileStore(localDir)
+            return LocalDirectoryFileStore(localDir, writeBackupRootDir)
         }
         return null
     }

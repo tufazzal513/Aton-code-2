@@ -197,7 +197,12 @@ private class WriteFileTool : AgentTool {
         } else null
 
         val op = if (existingInfo == null) "CREATE" else "EDIT"
-        val writeRes = if (existingInfo == null) storage.createFile(path, newContent).map {} else storage.writeFile(path, newContent)
+        // STEP 5e: pass the version we read so a concurrent edit on disk is never overwritten silently.
+        val writeRes = if (existingInfo == null) {
+            storage.createFile(path, newContent).map {}
+        } else {
+            storage.writeFile(path, newContent, expectedLastModifiedMs = existingInfo.lastModified)
+        }
         writeRes.getOrElse {
             return AgentToolResult(
                 name, false, "Write failed: $path", "",
@@ -287,7 +292,8 @@ private class ReplaceTextTool : AgentTool {
             return AgentToolResult(name, false, "Text match failed in $path", "", targetPath = path, errorMessage = "${it.message} (file: '$attemptedAbs')")
         }
 
-        storage.writeFile(path, after).getOrElse {
+        // STEP 5e: pass the version we read so a concurrent edit on disk is never overwritten silently.
+        storage.writeFile(path, after, expectedLastModifiedMs = read.node.lastModified).getOrElse {
             return AgentToolResult(
                 name, false, "Write failed: $path", "",
                 targetPath = path,
@@ -390,7 +396,8 @@ private class InsertTextTool : AgentTool {
             return AgentToolResult(name, false, "Invalid line number", "", targetPath = path, errorMessage = "${it.message} (file: '$attemptedAbs')")
         }
 
-        storage.writeFile(path, after).getOrElse {
+        // STEP 5e: pass the version we read so a concurrent edit on disk is never overwritten silently.
+        storage.writeFile(path, after, expectedLastModifiedMs = read.node.lastModified).getOrElse {
             return AgentToolResult(
                 name, false, "Write failed: $path", "",
                 targetPath = path,
