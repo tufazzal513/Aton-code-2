@@ -11,7 +11,7 @@ import java.io.File
  *  - the app's own private data dir (its databases, shared prefs, files, cache)
  *  - the trash / backup area (`.aton_trash`)
  *  - stored API keys & credentials ([KEY_VAULT_PREFS_NAME], `shared_prefs`)
- *  - Android per-app private storage (`Android/data/**`, `Android/obb/**`)
+ *  - Android per-app private storage (`Android/data/...`, `Android/obb/...`)
  *
  * The active project path always wins: a candidate inside the linked project is allowed even if it
  * happens to sit under a protected root, because the user explicitly attached that project.
