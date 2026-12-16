@@ -69,8 +69,8 @@ class Step5SafeWriteTest {
 
         assertTrue(res.isFailure)
         val msg = res.exceptionOrNull()!!.message.orEmpty()
-        assertTrue(msg.contains("Disk full"), msg)
-        assertTrue(msg.contains("original file is untouched"), msg)
+        assertTrue(msg, msg.contains("Disk full"))
+        assertTrue(msg, msg.contains("original file is untouched"))
         assertEquals("original content", target.readText())
         assertTrue(tempFilesIn(project).isEmpty())
     }
@@ -207,7 +207,7 @@ class Step5SafeWriteTest {
 
         assertTrue(res.isFailure)
         val msg = res.exceptionOrNull()!!.message.orEmpty()
-        assertTrue(msg.contains("safety backup"), msg)
+        assertTrue(msg, msg.contains("safety backup"))
         assertEquals("original content", target.readText())
         assertTrue(tempFilesIn(project).isEmpty())
     }
