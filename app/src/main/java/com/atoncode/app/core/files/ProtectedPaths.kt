@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * STEP 5a — protected-path guard shared by every agent file tool and by `run_command`'s working
- * directory. It is a **pure, side-effect-free** helper (no Android APIs) so it can be unit-tested
+ * directory. It is a pure, side-effect-free helper (no Android APIs) so it can be unit-tested
  * on the JVM with [java.io.tmpdir] / TemporaryFolder.
  *
  * Protected areas (never touchable by the AI through tool arguments):
@@ -108,11 +108,9 @@ class ProtectedPaths(
         ProtectedReason.INVALID_URI ->
             "Blocked '$original': a content:// URI is not a filesystem path. Use project-relative paths inside the active project."
         ProtectedReason.ANDROID_PRIVATE_STORAGE ->
-            "Blocked '$original': Android's private per-app storage (Android/data and Android/obb) is not accessible with normal file paths on Android 11+, even with All-files access. " +
-                "Do not retry with another path: the same limit applies to every path under Android/data and Android/obb. " +
-                "Ask the user to pick the folder with the app's folder picker (SAF), which grants access through a different, permitted mechanism."
+            androidPrivateStorageMessage(original)
         else ->
-            "Blocked '$original': this path is inside ${reason.label}, which AtonCode protects and the AI must never read, modify or delete. Choose a path inside the active project instead."
+            "Blocked '$original': this path is inside ${reason.label}, which AtonCode protects and the AI must never read, modify or delete. Do not retry with another path inside this protected area; choose a path inside the active project instead."
     }
 
     companion object {
@@ -120,6 +118,22 @@ class ProtectedPaths(
         const val KEY_VAULT_PREFS_NAME = "aton_secure_key_vault"
 
         private val ANDROID_PRIVATE_REGEX = Regex("(?i)/android/(data|obb)(/|$)")
+
+        /** True when [path] points at Android's restricted per-app storage (Android/data or Android/obb). */
+        fun isAndroidPrivateStoragePath(path: String?): Boolean {
+            val normalized = path?.trim()?.replace('\\', '/') ?: return false
+            if (normalized.isEmpty()) return false
+            return ANDROID_PRIVATE_REGEX.containsMatchIn(normalized)
+        }
+
+        /**
+         * Honest limit message shared by the runtime guard and the permission manager.
+         * It states what is blocked, why, that another path will not help, and suggests SAF.
+         */
+        fun androidPrivateStorageMessage(original: String): String =
+            "Blocked '$original': Android's per-app private folders (Android/data and Android/obb) are not accessible with normal file paths, even with All-files access, because Android 11+ blocks them at the OS level. " +
+                "Do not retry with another path: the same block applies to every path under Android/data and Android/obb. " +
+                "Ask the user to choose the folder with the app's folder picker (Storage Access Framework / SAF), which grants access through Android's permitted mechanism."
 
         private fun canonicalOrNull(file: File?): File? {
             if (file == null) return null

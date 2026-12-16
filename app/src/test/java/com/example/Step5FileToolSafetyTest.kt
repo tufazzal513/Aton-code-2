@@ -1,10 +1,20 @@
 package com.example
 
+import com.atoncode.app.core.agent.AgentPermissionManager
+import com.atoncode.app.core.agent.AgentToolRegistry
+import com.atoncode.app.core.agent.PermissionCheckOutcome
+import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.files.FileSystemProvider
 import com.atoncode.app.core.files.LocalDirectoryFileStore
 import com.atoncode.app.core.files.ProtectedPaths
 import com.atoncode.app.core.files.TrashPolicy
+import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.PermissionCategory
+import com.atoncode.app.domain.model.PermissionDecision
+import com.atoncode.app.domain.model.PermissionMode
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -260,5 +270,111 @@ class Step5FileToolSafetyTest {
             maxTotalBytes = TrashPolicy.DEFAULT_MAX_TOTAL_BYTES
         )
         assertTrue(plan.deletable.isEmpty())
+    }
+
+    // ------------------------------------------------ 5d: honest Android storage limits
+
+    @Test
+    fun androidPrivateStorage_messageSaysWhatIsBlockedWhyNoRetryAndSuggestsSaf() {
+        val f = fixture()
+        val hit = f.guard.check("/storage/emulated/0/Android/data/com.other.app/files/a.txt", f.project.absolutePath)
+        assertNotNull(hit)
+        val msg = hit!!.message
+        assertTrue(msg.contains("Android/data"))
+        assertTrue(msg.contains("Android/obb"))
+        assertTrue(msg.contains("Android 11"))
+        assertTrue(msg.contains("All-files"))
+        assertTrue(msg.contains("Do not retry with another path"))
+        assertTrue(msg.contains("folder picker"))
+        assertTrue(msg.contains("SAF"))
+
+        // Case variation is still recognized as Android private storage.
+        val mixedCase = f.guard.check("/storage/emulated/0/android/DATA/com.other.app/files/a.txt", f.project.absolutePath)
+        assertNotNull(mixedCase)
+        assertEquals(ProtectedPaths.ProtectedReason.ANDROID_PRIVATE_STORAGE, mixedCase!!.reason)
+        assertTrue(mixedCase.message.contains("Do not retry with another path"))
+    }
+
+    @Test
+    fun androidPrivateStorage_permissionManagerDeniesFileToolsEvenWithAllowRule() = runTest {
+        val registry = AgentToolRegistry(includeWorkspaceShellTools = true)
+        val allowRule = PermissionRuleEntity(
+            id = "allow_android_data",
+            category = "EXTERNAL_FILES",
+            scope = "external_directory:/storage/emulated/0/Android/data/**",
+            decision = PermissionDecision.ALWAYS_ALLOW.name
+        )
+        val manager = AgentPermissionManager(
+            rulesProvider = { listOf(allowRule) },
+            ruleSaver = {}
+        )
+        val checks = listOf(
+            "copy_file" to listOf("local.txt", "/storage/emulated/0/Android/data/com.other.app/files/a.txt"),
+            "move_file" to listOf("/storage/emulated/0/Android/obb/com.game/main.obb", "local.obb"),
+            "file_stat" to listOf("/storage/emulated/0/Android/data/com.other.app/files/a.txt"),
+            "read_file" to listOf("/storage/emulated/0/Android/data/com.other.app/files/a.txt"),
+            "list_dir_external" to listOf("/storage/emulated/0/Android/data"),
+            "import_project" to listOf("/storage/emulated/0/Android/obb/com.game")
+        )
+        checks.forEach { (toolName, targets) ->
+            val tool = registry.getTool(toolName)
+            assertNotNull("missing tool $toolName", tool)
+            val eval = manager.evaluate(
+                tool = tool!!,
+                targetPaths = targets,
+                agentMode = AgentMode.BUILD,
+                permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+                projectId = "p_5d",
+                projectDisplayPath = "/storage/emulated/0/AtonCodeProjects/demo"
+            )
+            assertEquals("$toolName must be denied", PermissionCheckOutcome.DENY, eval.outcome)
+            assertEquals(PermissionCategory.EXTERNAL_FILES, eval.category)
+            assertTrue(
+                "$toolName message must name Android/data or Android/obb: ${eval.reason}",
+                eval.reason.contains("Android/data") || eval.reason.contains("Android/obb")
+            )
+            assertTrue(
+                "$toolName message must tell the AI not to retry another path: ${eval.reason}",
+                eval.reason.contains("Do not retry with another path")
+            )
+            assertTrue(
+                "$toolName message must suggest the SAF folder picker: ${eval.reason}",
+                eval.reason.contains("SAF")
+            )
+            assertFalse(
+                "$toolName must not suggest import_project for Android private storage",
+                eval.reason.contains("import_project")
+            )
+        }
+    }
+
+    @Test
+    fun androidPrivateStorage_caseTrickAndPrimaryPrefix_areHonestlyDenied() = runTest {
+        val registry = AgentToolRegistry()
+        val manager = AgentPermissionManager(rulesProvider = { emptyList() }, ruleSaver = {})
+        val statTool = registry.getTool("file_stat")!!
+        val caseEval = manager.evaluate(
+            tool = statTool,
+            targetPaths = listOf("/storage/emulated/0/android/DATA/com.other.app/files/a.txt"),
+            agentMode = AgentMode.BUILD,
+            permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+            projectId = "p_5d",
+            projectDisplayPath = "/storage/emulated/0/AtonCodeProjects/demo"
+        )
+        assertEquals(PermissionCheckOutcome.DENY, caseEval.outcome)
+        assertTrue(caseEval.reason.contains("Do not retry with another path"))
+        assertTrue(caseEval.reason.contains("SAF"))
+
+        val primaryEval = manager.evaluate(
+            tool = statTool,
+            targetPaths = listOf("primary:Android/obb/com.game/main.obb"),
+            agentMode = AgentMode.BUILD,
+            permissionMode = PermissionMode.FULL_PROJECT_ACCESS,
+            projectId = "p_5d",
+            projectDisplayPath = "/storage/emulated/0/AtonCodeProjects/demo"
+        )
+        assertEquals(PermissionCheckOutcome.DENY, primaryEval.outcome)
+        assertTrue(primaryEval.reason.contains("Android/obb"))
+        assertTrue(primaryEval.reason.contains("Do not retry with another path"))
     }
 }

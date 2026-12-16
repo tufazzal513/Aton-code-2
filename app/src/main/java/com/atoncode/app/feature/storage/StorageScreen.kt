@@ -234,6 +234,56 @@ fun StorageScreen(
                 }
             }
 
+            // Honest Android storage limits (STEP 5d): never fail silently, suggest SAF folder picker.
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("storage_honest_limits_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TintedIconTile(
+                                icon = Icons.Rounded.WarningAmber,
+                                tint = AtonTileTint.AMBER,
+                                size = 34.dp
+                            )
+                            Text(
+                                text = "Android storage limits",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = "Android blocks other apps' private folders (Android/data and Android/obb) and some system folders from normal file paths, even when All-files access is granted. AtonCode never fails silently: a blocked path returns a clear message explaining what was blocked and why. To work with files in a restricted folder, choose that folder with Android's system folder picker (Storage Access Framework / SAF); SAF grants access through Android's permitted mechanism.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FilledTonalButton(
+                            onClick = { safFolderPicker.launch(null) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("storage_honest_limits_saf_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Choose folder with SAF")
+                        }
+                    }
+                }
+            }
+
             // Workspace Error Banner (never fail silently)
             storageStatus.workspaceCreationError?.let { errMsg ->
                 item {

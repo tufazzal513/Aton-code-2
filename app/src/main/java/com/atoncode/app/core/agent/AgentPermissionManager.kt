@@ -2,6 +2,7 @@ package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.files.PathSanitizer
+import com.atoncode.app.core.files.ProtectedPaths
 import com.atoncode.app.core.files.ProjectFileTransfer
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.TransferLocation
@@ -295,6 +296,21 @@ class AgentPermissionManager(
         }
         val hasUnsafePath = policyTargetPaths.any { PathSanitizer.sanitizeRelativePath(it) == null }
         if (hasUnsafePath) {
+            // STEP 5d: Android/data and Android/obb are blocked by Android itself, not by a rule.
+            // Always answer with the honest limit message (what, why, do not retry, use SAF).
+            val androidPrivateAttempt = policyTargetPaths.firstOrNull { candidate ->
+                val attempted = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, candidate)
+                ProtectedPaths.isAndroidPrivateStoragePath(candidate) ||
+                    ProtectedPaths.isAndroidPrivateStoragePath(attempted)
+            }
+            if (androidPrivateAttempt != null) {
+                val attempted = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, androidPrivateAttempt)
+                return PermissionEvaluation(
+                    outcome = PermissionCheckOutcome.DENY,
+                    category = PermissionCategory.EXTERNAL_FILES,
+                    reason = ProtectedPaths.androidPrivateStorageMessage(attempted)
+                )
+            }
             val badRawPath = policyTargetPaths.firstOrNull { PathSanitizer.sanitizeRelativePath(it) == null }.orEmpty()
             val attemptedAbs = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, badRawPath)
             val sandboxRootLabel = projectDisplayPath?.takeIf { it.isNotBlank() }?.let { " ('$it')" }.orEmpty()

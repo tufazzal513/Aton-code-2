@@ -14,8 +14,8 @@ sealed interface TransferLocation {
 /**
  * Path classification shared by move_file, copy_file and file_stat.
  *
- * A leading slash means an absolute device path. Anything else is validated as a
- * project-relative path with PathSanitizer, so parent traversal is rejected here.
+ * A leading slash (or a `primary:` storage path) means an absolute device path. Anything else
+ * is validated as a project-relative path with PathSanitizer, so parent traversal is rejected here.
  * content:// URIs are rejected because device-level transfer uses java.io.File.
  */
 object ProjectFileTransfer {
@@ -35,7 +35,7 @@ object ProjectFileTransfer {
                 )
             )
         }
-        if (trimmed.startsWith("/")) {
+        if (trimmed.startsWith("/") || trimmed.startsWith("primary:", ignoreCase = true)) {
             val normalized = ProjectPathResolver.resolveAbsolutePath(trimmed)
                 ?: return Result.failure(IllegalArgumentException("Invalid device path '$trimmed'."))
             return Result.success(TransferLocation.DevicePath(normalized))
