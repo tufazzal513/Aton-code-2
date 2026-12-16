@@ -396,6 +396,48 @@ object ProjectFileOpsEngine {
         }
     }
 
+    /**
+     * Copy or move a single file or folder to an arbitrary project-relative destination path
+     * (the destination name may differ from the source name). Never overwrites: an existing
+     * destination path fails with a clear message before anything is written.
+     */
+    suspend fun transferEntry(
+        storage: ProjectStorageOperations,
+        sourceRelPath: String,
+        destRelPath: String,
+        isMove: Boolean
+    ): Result<FileNode> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanSource = sourceRelPath.trim('/')
+            val cleanDest = destRelPath.trim('/')
+            require(cleanSource.isNotEmpty()) { "Source path cannot be empty." }
+            require(cleanDest.isNotEmpty()) { "Destination path cannot be empty." }
+            require(cleanSource != cleanDest) { "Source and destination are the same path: '$cleanSource'." }
+            val sourceInfo = storage.getFileInfo(cleanSource).getOrThrow()
+            if (sourceInfo.isDirectory && isSelfOrDescendant(cleanSource, cleanDest)) {
+                throw IllegalArgumentException(
+                    "Cannot ${if (isMove) "move" else "copy"} a folder into itself ('$cleanSource' -> '$cleanDest')."
+                )
+            }
+            if (storage.getFileInfo(cleanDest).isSuccess) {
+                throw IllegalStateException(
+                    "Destination '$cleanDest' already exists. Nothing was overwritten; choose another destination name."
+                )
+            }
+            val destParent = cleanDest.substringBeforeLast('/', "")
+            if (destParent.isNotEmpty() && storage.getFileInfo(destParent).isFailure) {
+                throw IllegalArgumentException(
+                    "Destination folder '$destParent' does not exist. Create it first with create_directory."
+                )
+            }
+            copyEntryRecursive(storage, sourceInfo, cleanDest).getOrThrow()
+            if (isMove) {
+                storage.deleteFile(cleanSource).getOrThrow()
+            }
+            storage.getFileInfo(cleanDest).getOrThrow()
+        }
+    }
+
     suspend fun duplicateEntry(
         storage: ProjectStorageOperations,
         sourceRelPath: String

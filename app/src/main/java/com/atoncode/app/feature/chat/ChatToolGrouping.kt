@@ -130,7 +130,7 @@ fun truncateOutputForDisplay(
 
 fun formatMergedToolTarget(exec: ToolExecutionEntity): String {
     val rawPath = exec.targetPath?.takeIf { it.isNotBlank() }
-        ?: extractJsonStringArg(exec.argumentsJson, listOf("path", "filePath", "source_path"))
+        ?: extractJsonStringArg(exec.argumentsJson, listOf("path", "filePath", "source_path", "source"))
     return if (!rawPath.isNullOrBlank()) {
         rawPath.substringAfterLast('/').ifBlank { rawPath }
     } else if (exec.summary.isNotBlank() && exec.summary != exec.toolName) {
@@ -145,7 +145,7 @@ fun formatMergedToolTarget(exec: ToolExecutionEntity): String {
 
 private fun readMergeBucket(toolName: String): String? = when (toolName.trim().lowercase()) {
     "read_file", "read_file_range" -> "read"
-    "get_file_metadata" -> "meta"
+    "get_file_metadata", "file_stat" -> "meta"
     else -> null
 }
 

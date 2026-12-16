@@ -2,7 +2,9 @@ package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.files.PathSanitizer
+import com.atoncode.app.core.files.ProjectFileTransfer
 import com.atoncode.app.core.files.ProjectPathResolver
+import com.atoncode.app.core.files.TransferLocation
 import com.atoncode.app.core.mcp.McpToolPermissionOverride
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
@@ -282,13 +284,22 @@ class AgentPermissionManager(
         // 3. Check external_directory wildcard rules & confine project paths cleanly inside root.
         val isExternalReadOnlyAllowedTool =
             tool.name == "list_dir_external" || tool.name == "import_project"
-        val hasUnsafePath = targetPaths.any { PathSanitizer.sanitizeRelativePath(it) == null }
+        val isExternalTransferTool =
+            tool.name == "move_file" || tool.name == "copy_file" || tool.name == "file_stat"
+        // Absolute paths that actually point inside the active local project are normalized
+        // back to project-relative paths so only truly external transfer paths leave the sandbox.
+        val policyTargetPaths = if (isExternalTransferTool) {
+            targetPaths.map { normalizeTransferTargetPath(it, projectDisplayPath) }
+        } else {
+            targetPaths
+        }
+        val hasUnsafePath = policyTargetPaths.any { PathSanitizer.sanitizeRelativePath(it) == null }
         if (hasUnsafePath) {
-            val badRawPath = targetPaths.firstOrNull { PathSanitizer.sanitizeRelativePath(it) == null }.orEmpty()
+            val badRawPath = policyTargetPaths.firstOrNull { PathSanitizer.sanitizeRelativePath(it) == null }.orEmpty()
             val attemptedAbs = ProjectPathResolver.resolveAttemptedAbsolutePath(projectDisplayPath, badRawPath)
             val sandboxRootLabel = projectDisplayPath?.takeIf { it.isNotBlank() }?.let { " ('$it')" }.orEmpty()
             val blockedMsg = "Blocked path '$attemptedAbs': outside active project sandbox$sandboxRootLabel. Use import_project to copy it into the workspace."
-            val extRule = findLastMatchingWildcardRule(combinedRules, "external_directory", targetPaths, isPath = true)
+            val extRule = findLastMatchingWildcardRule(combinedRules, "external_directory", policyTargetPaths, isPath = true)
             val hasParentTraversal = targetPaths.any { raw ->
                 raw.contains('\u0000') || raw.replace('\\', '/').split('/').any { it == ".." }
             }
@@ -322,6 +333,43 @@ class AgentPermissionManager(
                     } else {
                         "Read-only external directory listing allowed."
                     }
+                )
+            }
+            // 3A. STEP 5c: move_file / copy_file / file_stat may target an external device path,
+            // but never silently: explicit user approval is required unless a rule allows or denies it.
+            if (isExternalTransferTool) {
+                if (hasParentTraversal) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.DENY,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = blockedMsg
+                    )
+                }
+                if (kind.isMutating && permissionMode == PermissionMode.ALLOW_READ_ONLY) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.DENY,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = "Permission mode is set to Read Only; external ${category.label} is blocked."
+                    )
+                }
+                if (extRule?.decision == PermissionDecision.DENY.name) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.DENY,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = DENIED_BY_RULE_MESSAGE
+                    )
+                }
+                if (extRule?.decision == PermissionDecision.ALWAYS_ALLOW.name) {
+                    return PermissionEvaluation(
+                        outcome = PermissionCheckOutcome.ALLOW,
+                        category = PermissionCategory.EXTERNAL_FILES,
+                        reason = "External directory allowed by permission rule."
+                    )
+                }
+                return PermissionEvaluation(
+                    outcome = PermissionCheckOutcome.REQUIRE_APPROVAL,
+                    category = PermissionCategory.EXTERNAL_FILES,
+                    reason = "External file access requires explicit approval: an argument path is outside the active project sandbox."
                 )
             }
             if (extRule != null) {
@@ -359,8 +407,8 @@ class AgentPermissionManager(
             )
         }
 
-        val isSensitive = targetPaths.any { isSensitiveProjectPath(it) }
-        val isBulk = kind.isMutating && (targetPaths.size > 1 || mutatedFilesInTaskCount >= 3)
+        val isSensitive = policyTargetPaths.any { isSensitiveProjectPath(it) }
+        val isBulk = kind.isMutating && (policyTargetPaths.size > 1 || mutatedFilesInTaskCount >= 3)
 
         // 4. Read-Only Permission Mode strictly forbids all mutations.
         if (permissionMode == PermissionMode.ALLOW_READ_ONLY && kind.isMutating) {
@@ -377,8 +425,8 @@ class AgentPermissionManager(
             tool.name != "question" -> "read"
             else -> null
         }
-        val wildcardRule = if (wildcardToolKey != null && targetPaths.isNotEmpty()) {
-            findLastMatchingWildcardRule(combinedRules, wildcardToolKey, targetPaths, isPath = true)
+        val wildcardRule = if (wildcardToolKey != null && policyTargetPaths.isNotEmpty()) {
+            findLastMatchingWildcardRule(combinedRules, wildcardToolKey, policyTargetPaths, isPath = true)
         } else {
             null
         }
@@ -775,4 +823,17 @@ class AgentPermissionManager(
         }
         return rules.lastOrNull { it.scope == "GLOBAL" && it.category == category.name }
     }
+}
+
+private fun normalizeTransferTargetPath(rawPath: String, projectDisplayPath: String?): String {
+    val trimmed = rawPath.trim()
+    if (trimmed.isEmpty()) return rawPath
+    val location = ProjectFileTransfer.classify(trimmed).getOrNull() ?: return rawPath
+    if (location is TransferLocation.ProjectRelative) return location.relativePath
+    if (location is TransferLocation.DevicePath) {
+        val resolved = ProjectFileTransfer.resolveForProject(location, projectDisplayPath).getOrNull()
+        if (resolved is TransferLocation.ProjectRelative) return resolved.relativePath
+        return location.absolutePath
+    }
+    return rawPath
 }

@@ -16,6 +16,7 @@ class AgentToolRegistry(
         val resolved = customTools ?: buildList {
             addAll(createInspectionReadAndAnalysisTools())
             addAll(createMutationTools())
+            addAll(createTransferFileTools())
             if (includeWorkspaceShellTools) {
                 addAll(createWorkspaceAndShellTools())
             }

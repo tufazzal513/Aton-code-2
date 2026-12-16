@@ -206,28 +206,29 @@ class Phase5AgentEngineTest {
 
     // 1. Tool Registry
     @Test
-    fun `1 tool registry contains all 21 tools with valid schemas`() {
+    fun `1 tool registry contains all 25 tools with valid schemas`() {
         val registry = AgentToolRegistry()
         val expectedNames = setOf(
             "list_project_files", "list_directory", "get_project_structure", "get_project_info",
-            "search_project_files", "find_text_in_files", "get_file_metadata",
+            "search_project_files", "find_text_in_files", "get_file_metadata", "file_stat",
             "read_file", "read_file_range", "read_multiple_files",
             "create_file", "create_directory",
             "write_file", "replace_text", "insert_text", "delete_file", "rename_file",
+            "move_file", "copy_file",
             "analyze_file", "inspect_imports", "find_references", "detect_possible_errors",
             "question"
         )
         val all = registry.allTools()
-        assertEquals(22, all.size)
+        assertEquals(25, all.size)
         assertEquals(expectedNames, all.map { it.name }.toSet())
         all.forEach { tool ->
             assertTrue(tool.description.isNotBlank())
             assertEquals("object", (tool.parametersSchema["type"] as JsonPrimitive).content)
             assertNotNull(tool.parametersSchema["properties"])
         }
-        // Plan mode excludes all 7 mutating tools (leaving 15 read/inspect/analyze tools including question)
-        assertEquals(15, registry.toolsForMode(AgentMode.PLAN).size)
-        assertEquals(22, registry.toolsForMode(AgentMode.BUILD).size)
+        // Plan mode excludes all 9 mutating tools (leaving 16 read/inspect/analyze tools including question)
+        assertEquals(16, registry.toolsForMode(AgentMode.PLAN).size)
+        assertEquals(25, registry.toolsForMode(AgentMode.BUILD).size)
     }
 
     // 2. Tool argument validation

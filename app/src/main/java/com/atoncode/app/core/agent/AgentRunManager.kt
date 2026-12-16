@@ -540,7 +540,8 @@ class AgentRunManager(
                 val isOk = event.execution.status == "COMPLETED"
                 val isMutating = event.execution.toolName in setOf(
                     "create_file", "create_directory", "write_file",
-                    "replace_text", "insert_text", "delete_file", "rename_file"
+                    "replace_text", "insert_text", "delete_file", "rename_file",
+                    "move_file", "copy_file"
                 )
                 val isCommandTool = event.execution.toolName in setOf(
                     "terminal_run_command", "run_command",

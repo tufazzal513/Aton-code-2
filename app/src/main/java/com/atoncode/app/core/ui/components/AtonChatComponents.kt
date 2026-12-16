@@ -1196,6 +1196,7 @@ fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()
     "read_file_range" -> "Read"
     "read_multiple_files" -> "Read"
     "get_file_metadata" -> "Inspected"
+    "file_stat" -> "Inspected"
     "analyze_file" -> "Analyzed"
     "inspect_imports" -> "Inspected imports"
     "find_references" -> "Searched refs"
@@ -1207,6 +1208,8 @@ fun formatToolDisplayName(toolName: String): String = when (toolName.lowercase()
     "insert_text" -> "Edited"
     "delete_file" -> "Deleted"
     "rename_file" -> "Renamed"
+    "move_file" -> "Moved"
+    "copy_file" -> "Copied"
     "list_directory" -> "Listed"
     "list_project_files" -> "Listed"
     "list_dir_external" -> "Listed external"
@@ -1228,7 +1231,7 @@ private fun extractCompactArgHint(raw: String): String? {
     return runCatching {
         val json = kotlinx.serialization.json.Json.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
             ?: return@runCatching null
-        val keys = listOf("path", "filePath", "source_path", "query", "pattern", "command", "url", "name")
+        val keys = listOf("path", "filePath", "source_path", "source", "destination", "query", "pattern", "command", "url", "name")
         for (k in keys) {
             val v = (json[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
             if (!v.isNullOrBlank()) {
