@@ -4,7 +4,7 @@
 
 ## 🎯 NEXT ACTION (state machine — RESUME_PROTOCOL.md §B)
 
-**State: `PART_VERIFIED` — STEP 4 সম্পূর্ণ; STEP 5 সম্পূর্ণ (5a+5b, 5c, 5d, 5e pushed; 5f → Step 9)। CI ফলাফল যাচাই করা ও নথিভুক্ত; STEP 6 Phase A–D plan লেখা পরের কাজ; কোনো STEP 6 code লেখা হয়নি।**
+**State: `PLAN_PENDING` — STEP 4 সম্পূর্ণ; STEP 5 সম্পূর্ণ (5a+5b, 5c, 5d, 5e pushed; 5f → Step 9)। STEP 6 Phase A–D plan `STEP6_PLAN.md`-এ লেখা হয়েছে; কোনো STEP 6 code লেখা হয়নি।**
 **Current verification (2026-12-17): working repo HEAD `3b08b346d46da293a44c0010ca0505360926611f` (`S5-E5e fix: JUnit assertTrue message-first order in Step5SafeWriteTest`); parent `5c14ffda`. মোট JVM `@Test` = **272**।
 **5e ✅ pushed `5c14ffda` (2026-12-16) — CI #136 `49745036437` completed **failure** at `:app:compileDebugUnitTestKotlin` (JUnit `assertTrue` argument order); fix `3b08b34` → CI #137 `49745891698` completed **success**, artifact `aton-code-debug-apk`:**
 `core/files/SafeWriteSupport.kt` (NEW, pure JVM): `writeAtomically` — same-folder temp file (`File.createTempFile(".aton_tmp_", ".tmp", parent)`) → fsync → `Files.move(ATOMIC_MOVE\|REPLACE_EXISTING)` (অসমর্থিত হলে non-atomic fallback); disk-full/mid-write/rename exception-এ temp মুছে original intact; injectable `Hooks` (disk-full/mid-write simulation); `expectedLastModifiedMs` version check (start + temp-write-এর পরে + beforeCommit-এর পরে, mismatch = "changed on disk… nothing was written"); backup: প্রতি overwrite-এর আগে `write_backup_<uuid>` entry trash-এ (TrashPolicy 7 দিন TTL + 50MB cap-এ swept), backup ব্যর্থ হলে write বাতিল; `friendlyWriteError` (Disk full message + original untouched)।
@@ -20,7 +20,7 @@ folder-into-self + missing parent rejected); external device paths via `External
 project-relative (`ProjectFileTransfer.resolveForProject`) in tools AND permission manager; SAF cross-boundary
 ops return clear unsupported message; UI labels/chat grouping/AgentRunManager mutating set/system prompt updated;
 টেস্ট **২৪৮ → ২৬১** (`Step5FileTransferToolsTest` — ১৩টি নতুন JVM টেস্ট + `Phase5AgentEngineTest` counts 25/16/25)।
-**NEXT ACTION = STEP 6 Phase A–D plan (existing `WorkspaceAndShellTools.kt` / `run_command` analysis, implementation parts, risks, questions) লেখা; plan-এর আগে কোনো code নয়।**
+**NEXT ACTION = `PLAN_PENDING` — `STEP6_PLAN.md`-এর Phase A–D plan দেখানো হয়েছে; user-এর `continue`/উত্তরের পরে 6a implementation শুরু হবে। Plan approval-এর আগে কোনো STEP 6 code নয়।**
 6d ✅ `383788f0` CI #130 `49565246105` (**success**); 6c ✅ `d140cc91` CI #129 `49562823416` (**success**);
 6b ✅ `4f5e9bd1` CI #128 `49562465672` (**success** — প্রথমে Robolectric flake ❌, rerun-এ সবুজ, ERRORS #36);
 6a ✅ `618348aa` CI #127 `49561949139` (**success**);
