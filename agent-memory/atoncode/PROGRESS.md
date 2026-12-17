@@ -4,8 +4,9 @@
 
 ## 🎯 NEXT ACTION (state machine — RESUME_PROTOCOL.md §B)
 
-**State: `PLAN_PENDING` — STEP 4 সম্পূর্ণ; STEP 5 সম্পূর্ণ (5a+5b, 5c, 5d, 5e pushed; 5f → Step 9)। STEP 6 Phase A–D plan `STEP6_PLAN.md`-এ লেখা হয়েছে; কোনো STEP 6 code লেখা হয়নি।**
-**Current verification (2026-12-17): working repo HEAD `3b08b346d46da293a44c0010ca0505360926611f` (`S5-E5e fix: JUnit assertTrue message-first order in Step5SafeWriteTest`); parent `5c14ffda`. মোট JVM `@Test` = **272**।
+**State: `PART_IN_PROGRESS` — item 1 (CI workflow trigger) শুরু হচ্ছে; STEP 6 Phase A–D plan অনুমোদিত, কিন্তু 6a code এখনো শুরু হয়নি।**
+**Latest code: branch `arena/59ab4f64-aton-code-2`, commit `0f31c60`, PR: none yet.**
+**Current verification (2026-12-17): working repo HEAD `0f31c602097b365374c8b7108899b729fa5c8d5b` (`S6-plan: add native shell Phase A-D plan`); it contains `3b08b34` plus memory commits `060f780` and `0f31c60`. Last green code CI remains #137 `49745891698`; মোট JVM `@Test` = **272**।
 **5e ✅ pushed `5c14ffda` (2026-12-16) — CI #136 `49745036437` completed **failure** at `:app:compileDebugUnitTestKotlin` (JUnit `assertTrue` argument order); fix `3b08b34` → CI #137 `49745891698` completed **success**, artifact `aton-code-debug-apk`:**
 `core/files/SafeWriteSupport.kt` (NEW, pure JVM): `writeAtomically` — same-folder temp file (`File.createTempFile(".aton_tmp_", ".tmp", parent)`) → fsync → `Files.move(ATOMIC_MOVE\|REPLACE_EXISTING)` (অসমর্থিত হলে non-atomic fallback); disk-full/mid-write/rename exception-এ temp মুছে original intact; injectable `Hooks` (disk-full/mid-write simulation); `expectedLastModifiedMs` version check (start + temp-write-এর পরে + beforeCommit-এর পরে, mismatch = "changed on disk… nothing was written"); backup: প্রতি overwrite-এর আগে `write_backup_<uuid>` entry trash-এ (TrashPolicy 7 দিন TTL + 50MB cap-এ swept), backup ব্যর্থ হলে write বাতিল; `friendlyWriteError` (Disk full message + original untouched)।
 Wiring: `ProjectStorageOperations.writeFile(relativePath, content, expectedLastModifiedMs: Long? = null)`; `LocalDirectoryFileStore(rootDir, writeBackupRootDir = null)` + `SafProjectStorageBackend(fileManager, treeUri, writeBackupRootDir = null)`; `AtonRepository.resolveProjectStorage` দুই store-কেই `File(fileManager.getAppCacheDir(), ".aton_trash")` দেয়; `AgentMutationTools` (write_file/replace_text/insert_text) পঠিত version pass করে; SAF-এ atomic rename নেই — documented + backup/restore best-effort + honest message; টেস্ট **২৬৪ → ২৭২** (`Step5SafeWriteTest` — ৮টি JVM টেস্ট)।
@@ -20,7 +21,7 @@ folder-into-self + missing parent rejected); external device paths via `External
 project-relative (`ProjectFileTransfer.resolveForProject`) in tools AND permission manager; SAF cross-boundary
 ops return clear unsupported message; UI labels/chat grouping/AgentRunManager mutating set/system prompt updated;
 টেস্ট **২৪৮ → ২৬১** (`Step5FileTransferToolsTest` — ১৩টি নতুন JVM টেস্ট + `Phase5AgentEngineTest` counts 25/16/25)।
-**NEXT ACTION = `PLAN_PENDING` — `STEP6_PLAN.md`-এর Phase A–D plan দেখানো হয়েছে; user-এর `continue`/উত্তরের পরে 6a implementation শুরু হবে। Plan approval-এর আগে কোনো STEP 6 code নয়।**
+**NEXT ACTION = item 1: edit only `.github/workflows/android-debug-build.yml` trigger (`workflow_dispatch` unchanged; `push` branches `main` + `arena/**`; exact `paths-ignore`). Then commit/push once and confirm branch CI starts.**
 6d ✅ `383788f0` CI #130 `49565246105` (**success**); 6c ✅ `d140cc91` CI #129 `49562823416` (**success**);
 6b ✅ `4f5e9bd1` CI #128 `49562465672` (**success** — প্রথমে Robolectric flake ❌, rerun-এ সবুজ, ERRORS #36);
 6a ✅ `618348aa` CI #127 `49561949139` (**success**);
