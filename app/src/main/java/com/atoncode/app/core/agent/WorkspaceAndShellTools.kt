@@ -3,8 +3,11 @@ package com.atoncode.app.core.agent
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.ProjectWorkspaceManager
 import com.atoncode.app.core.files.WorkingDirResolution
+import com.atoncode.app.core.command.AgentCommandPolicy
+import com.atoncode.app.core.command.CommandPolicyDecision
 import com.atoncode.app.core.command.OutputSanitizer
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.PermissionMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -282,7 +285,10 @@ private class RunCommandTool : AgentTool {
     }
 
     override val name = "run_command"
-    override val description = "Run a non-interactive shell command inside the active local project workspace directory and capture bounded stdout/stderr."
+    override val description = "Run a non-interactive read-only command with the phone's own " +
+        "/system/bin/sh inside the active local project workspace and capture bounded stdout/stderr. " +
+        "Only basic toolbox commands are available: pwd, ls, cat, grep, find, wc, head, tail, stat, echo. " +
+        "There is no shell nesting, no piped download, no package manager and no git/python/node/apt on the device."
     override val operationKind = ToolOperationKind.COMMAND
     override val parametersSchema = schemaObject(required = listOf("command")) {
         put("command", propString("Non-interactive shell command to run via /system/bin/sh -c"))
@@ -349,10 +355,48 @@ private class RunCommandTool : AgentTool {
         val timeoutSeconds = ((args["timeoutSeconds"] as? JsonPrimitive)?.intOrNull
             ?: context.commandTimeoutSeconds).coerceIn(5, 300)
 
+        // STEP 6a — the tool re-checks the same policy boundary, so a direct call
+        // (unit test or a future Re-run path) cannot start a blocked command even
+        // if it never went through the executor's approval branch.
+        val projectRoot = displayPath
+            .let { ProjectPathResolver.resolveAbsolutePath(it) }
+            ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
+            ?: workingDir
+        val policyVerdict = AgentCommandPolicy.evaluate(
+            rawCommand = command,
+            workingDirectory = workingDir,
+            allowedRoots = listOf(projectRoot)
+        )
+        if (policyVerdict.decision == CommandPolicyDecision.BLOCK) {
+            return AgentToolResult(
+                toolName = name,
+                isSuccess = false,
+                summary = "Command blocked by policy",
+                outputText = "",
+                targetPath = workingDir.absolutePath,
+                errorMessage = policyVerdict.reason
+            )
+        }
+        // Read-only permission mode must never start a command that needs approval,
+        // even when called directly without the executor.
+        if (context.permissionMode == PermissionMode.ALLOW_READ_ONLY &&
+            policyVerdict.decision == CommandPolicyDecision.REQUIRE_APPROVAL
+        ) {
+            return AgentToolResult(
+                toolName = name,
+                isSuccess = false,
+                summary = "Command needs approval",
+                outputText = "",
+                targetPath = workingDir.absolutePath,
+                errorMessage = "Permission mode is Read Only, and '${policyVerdict.redactedCommand}' is not " +
+                    "on the read-only command list. Switch mode to run it with approval."
+            )
+        }
+
         return withContext(Dispatchers.IO) {
             var process: Process? = null
             try {
-                val shellBin = if (File("/system/bin/sh").exists()) "/system/bin/sh" else "/bin/sh"
+                val shellBin = AgentCommandPolicy.shellBinary()
                 val pb = ProcessBuilder(shellBin, "-c", command)
                     .directory(workingDir)
                 process = pb.start()

@@ -1,6 +1,9 @@
 package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.ai.ProviderToolCall
+import com.atoncode.app.core.command.AgentCommandPolicy
+import com.atoncode.app.core.command.CommandPolicyDecision
+import com.atoncode.app.core.command.CommandPolicyVerdict
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
@@ -208,28 +211,36 @@ class AgentToolExecutor(
             }
 
             if (isLocalShellTool) {
-                val rules = store.getPermissionRules()
-                val candidates = (listOfNotNull(rawCommand?.trim()?.takeIf { it.isNotEmpty() }) + targetPaths).distinct()
-                val wildcardShellRule = AgentPermissionManager.findLastMatchingWildcardRule(
-                    rules = rules,
-                    toolKey = "shell",
-                    candidates = candidates,
-                    isPath = false
-                )
-                val wildcardAllow = wildcardShellRule?.decision == PermissionDecision.ALWAYS_ALLOW.name
-                val projectExecRule = context.projectId?.let { pid ->
-                    rules.lastOrNull { it.scope == pid && it.category == PermissionCategory.EXECUTE_COMMANDS.name }
+                // STEP 6a — one policy boundary decides what the agent may run.
+                // Blocked commands are refused with the policy's own explanation;
+                // only the read-only auto-allow list may skip the approval prompt.
+                val policyVerdict = evaluateAgentCommandPolicy(context, rawCommand, parsedArgs)
+                if (policyVerdict == null || policyVerdict.decision == CommandPolicyDecision.BLOCK) {
+                    val reason = policyVerdict?.reason
+                        ?: "No command text was provided to run_command."
+                    val blockedExec = currentExec.copy(
+                        status = ToolExecutionStatus.DENIED.name,
+                        errorMessage = reason,
+                        approvalDecision = PermissionDecision.DENY.name,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                        completedAt = System.currentTimeMillis()
+                    )
+                    store.upsertToolExecution(blockedExec)
+                    onEvent(AgentEvent.ToolFinished(blockedExec))
+                    sessionState.failedOperations++
+                    return AgentToolResult(tool.name, false, summary, "", targetPath = primaryPath, errorMessage = reason)
                 }
-                val effectiveExecRule = projectExecRule ?: rules.lastOrNull {
-                    it.scope == "GLOBAL" && it.category == PermissionCategory.EXECUTE_COMMANDS.name
-                }
-                val ruleAllow = effectiveExecRule?.decision == PermissionDecision.ALWAYS_ALLOW.name
-                val isAutoApproved = context.autoApproveCommands ||
-                    PermissionCategory.EXECUTE_COMMANDS in sessionState.sessionApprovedCategories ||
-                    wildcardAllow ||
-                    ruleAllow
 
-                if (!isAutoApproved) {
+                // Narrowed semantics (STEP 6): only the classifier-approved read-only
+                // allow-list may skip the prompt, and only when the user turned on
+                // "Auto-approve commands". Old wildcard ALLOW rules, session grants and
+                // category ALWAYS_ALLOW rules no longer auto-run anything: a command that
+                // can write, delete, pipe or touch secrets always asks first.
+                val readOnlyAutoAllowed = policyVerdict.decision == CommandPolicyDecision.AUTO_ALLOW &&
+                    context.autoApproveCommands
+                val requiresApproval = !readOnlyAutoAllowed
+
+                if (requiresApproval) {
                     val approvalId = UUID.randomUUID().toString()
                     val waitingExec = currentExec.copy(status = ToolExecutionStatus.WAITING_APPROVAL.name)
                     store.upsertToolExecution(waitingExec)
@@ -244,9 +255,11 @@ class AgentToolExecutor(
                         actionSummary = summary,
                         targetPaths = targetPaths,
                         diffPreview = null,
-                        isSensitivePath = false,
+                        isSensitivePath = policyVerdict.involvesSensitiveFile,
                         isBulkOperation = false,
-                        allowAlwaysOption = true
+                        // Commands can never be blanket-approved from the dialog: the
+                        // safe read-only list already runs without asking.
+                        allowAlwaysOption = false
                     )
                     onEvent(AgentEvent.ApprovalRequested(approvalRequest))
 
@@ -275,13 +288,11 @@ class AgentToolExecutor(
                         )
                     }
 
+                    // Commands are never blanket-approved from the dialog (STEP 6):
+                    // a command that needed asking could write, delete, pipe or touch
+                    // secrets. The safe read-only list already runs without asking.
                     if (decision == PermissionDecision.ALWAYS_ALLOW) {
                         sessionState.sessionApprovedCategories.add(PermissionCategory.EXECUTE_COMMANDS)
-                        permissionManager.persistRuleDecision(
-                            category = PermissionCategory.EXECUTE_COMMANDS,
-                            scope = context.projectId ?: "GLOBAL",
-                            decision = PermissionDecision.ALWAYS_ALLOW
-                        )
                     }
 
                     currentExec = currentExec.copy(
@@ -499,6 +510,44 @@ class AgentToolExecutor(
                 durationMs = finishedAt - startedAt
             )
         }
+    }
+
+    /**
+     * STEP 6a — the single command policy boundary.
+     *
+     * Resolves the same working directory `run_command` will use and asks
+     * [AgentCommandPolicy] for one verdict. Returns null when there is no command
+     * text at all, and a BLOCK verdict carries the honest reason to show the model.
+     */
+    private fun evaluateAgentCommandPolicy(
+        context: AgentExecutionContext,
+        rawCommand: String?,
+        parsedArgs: JsonObject
+    ): CommandPolicyVerdict? {
+        val command = rawCommand?.trim().orEmpty()
+        if (command.isEmpty()) return null
+
+        val projectRoot = context.projectDisplayPath?.trim().orEmpty()
+            .let { com.atoncode.app.core.files.ProjectPathResolver.resolveAbsolutePath(it) }
+            ?.let { runCatching { java.io.File(it).canonicalFile }.getOrNull() }
+
+        // Without a resolvable local project the tool itself fails honestly; the
+        // policy still classifies with the safest possible assumption.
+        val workingDir = projectRoot ?: java.io.File(".")
+        val requestedSubdir = (parsedArgs["workingDirectory"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        val effectiveDir = if (projectRoot != null && requestedSubdir.isNotEmpty()) {
+            runCatching { java.io.File(projectRoot, requestedSubdir).canonicalFile }.getOrNull()
+                ?.takeIf { it.path == projectRoot.path || it.path.startsWith(projectRoot.path + java.io.File.separator) }
+                ?: workingDir
+        } else {
+            workingDir
+        }
+        val allowedRoots = listOfNotNull(projectRoot)
+        return AgentCommandPolicy.evaluate(
+            rawCommand = command,
+            workingDirectory = effectiveDir,
+            allowedRoots = allowedRoots
+        )
     }
 
     private suspend fun evaluateCommandGate(
