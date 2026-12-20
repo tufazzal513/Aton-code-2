@@ -4,25 +4,17 @@ import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.files.ProjectWorkspaceManager
 import com.atoncode.app.core.files.WorkingDirResolution
 import com.atoncode.app.core.command.AgentCommandPolicy
+import com.atoncode.app.core.command.AgentCommandRunner
 import com.atoncode.app.core.command.CommandPolicyDecision
-import com.atoncode.app.core.command.OutputSanitizer
+import com.atoncode.app.core.command.CommandTerminationState
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionMode
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
-import java.nio.charset.StandardCharsets
-import java.util.concurrent.TimeUnit
 
 fun createWorkspaceAndShellTools(): List<AgentTool> = listOf(
     CreateProjectTool(),
@@ -279,11 +271,6 @@ private class ListExternalDirTool : AgentTool {
 }
 
 private class RunCommandTool : AgentTool {
-    companion object {
-        private const val MAX_CAPTURE_BYTES = 64 * 1024
-        private const val POLL_INTERVAL_MS = 40L
-    }
-
     override val name = "run_command"
     override val description = "Run a non-interactive read-only command with the phone's own " +
         "/system/bin/sh inside the active local project workspace and capture bounded stdout/stderr. " +
@@ -352,8 +339,10 @@ private class RunCommandTool : AgentTool {
             }
         }
 
-        val timeoutSeconds = ((args["timeoutSeconds"] as? JsonPrimitive)?.intOrNull
-            ?: context.commandTimeoutSeconds).coerceIn(5, 300)
+        val timeoutSeconds = AgentCommandRunner.resolveTimeoutSeconds(
+            requested = (args["timeoutSeconds"] as? JsonPrimitive)?.intOrNull,
+            preferred = context.commandTimeoutSeconds
+        )
 
         // STEP 6a — the tool re-checks the same policy boundary, so a direct call
         // (unit test or a future Re-run path) cannot start a blocked command even
@@ -393,288 +382,52 @@ private class RunCommandTool : AgentTool {
             )
         }
 
-        return withContext(Dispatchers.IO) {
-            var process: Process? = null
-            try {
-                val shellBin = AgentCommandPolicy.shellBinary()
-                val pb = ProcessBuilder(shellBin, "-c", command)
-                    .directory(workingDir)
-                process = pb.start()
-                runCatching { process.outputStream.close() }
-
-                val remainingBytes = java.util.concurrent.atomic.AtomicInteger(MAX_CAPTURE_BYTES)
-                val truncatedFlag = java.util.concurrent.atomic.AtomicBoolean(false)
-                val liveStdout = ByteArrayOutputStream()
-                val liveStderr = ByteArrayOutputStream()
-                val streamLock = Any()
-
-                coroutineScope {
-                    val stdoutDeferred = async(Dispatchers.IO) {
-                        readBoundedStream(process.inputStream, remainingBytes, truncatedFlag, liveStdout, streamLock)
-                    }
-                    val stderrDeferred = async(Dispatchers.IO) {
-                        readBoundedStream(process.errorStream, remainingBytes, truncatedFlag, liveStderr, streamLock)
-                    }
-
-                    val deadlineMs = System.currentTimeMillis() + (timeoutSeconds * 1000L)
-                    var finished = false
-                    var lastPushedSize = 0
-                    while (!finished) {
-                        currentCoroutineContext().ensureActive()
-                        if (process.waitFor(POLL_INTERVAL_MS, TimeUnit.MILLISECONDS)) {
-                            finished = true
-                            break
-                        }
-                        val partialOutCallback = context.onToolPartialOutput
-                        val execId = context.currentExecutionId
-                        if (partialOutCallback != null && execId != null) {
-                            val snapshot = synchronized(streamLock) {
-                                val outLen = liveStdout.size() + liveStderr.size()
-                                if (outLen != lastPushedSize) {
-                                    lastPushedSize = outLen
-                                    val sOut = OutputSanitizer.redactSecrets(
-                                        String(liveStdout.toByteArray(), StandardCharsets.UTF_8)
-                                    )
-                                    val sErr = OutputSanitizer.redactSecrets(
-                                        String(liveStderr.toByteArray(), StandardCharsets.UTF_8)
-                                    )
-                                    buildLivePartialOutputText(workingDir.absolutePath, sOut, sErr)
-                                } else null
-                            }
-                            if (snapshot != null) {
-                                partialOutCallback.invoke(execId, snapshot)
-                            }
-                        }
-                        if (System.currentTimeMillis() >= deadlineMs) {
-                            break
-                        }
-                    }
-
-                    if (!finished) {
-                        destroyProcessTree(process)
-                        val partialOut = runCatching { stdoutDeferred.await() }.getOrDefault("")
-                        val partialErr = runCatching { stderrDeferred.await() }.getOrDefault("")
-                        val safeOut = OutputSanitizer.redactSecrets(partialOut)
-                        val safeErr = OutputSanitizer.redactSecrets(partialErr)
-                        val formatted = buildOutputText(
-                            exitCode = -1,
-                            workDir = workingDir.absolutePath,
-                            stdout = safeOut,
-                            stderr = safeErr,
-                            truncated = truncatedFlag.get(),
-                            timedOutSeconds = timeoutSeconds
-                        )
-                        return@coroutineScope AgentToolResult(
-                            toolName = name,
-                            isSuccess = false,
-                            summary = "Command timed out after ${timeoutSeconds}s",
-                            outputText = formatted,
-                            targetPath = workingDir.absolutePath,
-                            errorMessage = "Command timed out after ${timeoutSeconds}s in '${workingDir.absolutePath}'."
-                        )
-                    }
-
-                    val exitCode = process.exitValue()
-                    val stdoutText = OutputSanitizer.redactSecrets(stdoutDeferred.await())
-                    val stderrText = OutputSanitizer.redactSecrets(stderrDeferred.await())
-                    val formatted = buildOutputText(
-                        exitCode = exitCode,
-                        workDir = workingDir.absolutePath,
-                        stdout = stdoutText,
-                        stderr = stderrText,
-                        truncated = truncatedFlag.get(),
-                        timedOutSeconds = null
-                    )
-                    AgentToolResult(
-                        toolName = name,
-                        isSuccess = exitCode == 0,
-                        summary = if (exitCode == 0) "Exit 0: ${command.take(50)}" else "Exit $exitCode: ${command.take(50)}",
-                        outputText = formatted,
-                        targetPath = workingDir.absolutePath,
-                        errorMessage = if (exitCode == 0) null else "Command exited with code $exitCode in '${workingDir.absolutePath}'."
-                    )
-                }
-            } catch (ce: CancellationException) {
-                process?.let { destroyProcessTree(it) }
-                throw ce
-            } catch (t: Throwable) {
-                process?.let { destroyProcessTree(it) }
-                val safeMsg = t.message?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                    ?: "Failed to execute shell command (${t::class.java.simpleName})."
+        // STEP 6b — process execution, capture budget, timeout and process-tree
+        // termination live in AgentCommandRunner (core/command). This tool only maps
+        // the runner's honest result onto the agent tool result.
+        val partialCallback = context.onToolPartialOutput
+        val execId = context.currentExecutionId
+        val partialForward: (suspend (String) -> Unit)? =
+            if (partialCallback != null && execId != null) {
+                { snapshot -> partialCallback.invoke(execId, snapshot) }
+            } else {
+                null
+            }
+        val runResult = AgentCommandRunner().run(
+            command = command,
+            workingDirectory = workingDir,
+            timeoutMillis = timeoutSeconds * 1000L,
+            onPartialOutput = partialForward
+        )
+        return when (runResult.termination) {
+            CommandTerminationState.TIMED_OUT -> AgentToolResult(
+                toolName = name,
+                isSuccess = false,
+                summary = "Command timed out after ${timeoutSeconds}s",
+                outputText = runResult.outputText,
+                targetPath = workingDir.absolutePath,
+                errorMessage = runResult.errorMessage
+                    ?: "Command timed out after ${timeoutSeconds}s in '${workingDir.absolutePath}'."
+            )
+            CommandTerminationState.FAILED -> AgentToolResult(
+                toolName = name,
+                isSuccess = false,
+                summary = "Command error",
+                outputText = runResult.outputText,
+                targetPath = workingDir.absolutePath,
+                errorMessage = runResult.errorMessage ?: "Failed to execute shell command."
+            )
+            CommandTerminationState.EXITED -> {
+                val exitCode = runResult.exitCode ?: -1
                 AgentToolResult(
                     toolName = name,
-                    isSuccess = false,
-                    summary = "Command error",
-                    outputText = "",
+                    isSuccess = exitCode == 0,
+                    summary = if (exitCode == 0) "Exit 0: ${command.take(50)}" else "Exit $exitCode: ${command.take(50)}",
+                    outputText = runResult.outputText,
                     targetPath = workingDir.absolutePath,
-                    errorMessage = safeMsg
+                    errorMessage = if (exitCode == 0) null else "Command exited with code $exitCode in '${workingDir.absolutePath}'."
                 )
             }
-        }
-    }
-
-    private fun readBoundedStream(
-        stream: InputStream,
-        remainingBytes: java.util.concurrent.atomic.AtomicInteger,
-        truncatedFlag: java.util.concurrent.atomic.AtomicBoolean,
-        out: ByteArrayOutputStream,
-        lock: Any
-    ): String {
-        val buf = ByteArray(4096)
-        try {
-            while (true) {
-                val read = stream.read(buf)
-                if (read <= 0) break
-                while (true) {
-                    val avail = remainingBytes.get()
-                    if (avail <= 0) {
-                        truncatedFlag.set(true)
-                        break
-                    }
-                    val toWrite = minOf(read, avail)
-                    if (remainingBytes.compareAndSet(avail, avail - toWrite)) {
-                        synchronized(lock) {
-                            out.write(buf, 0, toWrite)
-                        }
-                        if (toWrite < read) truncatedFlag.set(true)
-                        break
-                    }
-                }
-            }
-        } catch (_: Throwable) {
-            // Stream closed on process termination
-        }
-        return synchronized(lock) { String(out.toByteArray(), StandardCharsets.UTF_8) }
-    }
-
-    private fun buildLivePartialOutputText(
-        workDir: String,
-        stdout: String,
-        stderr: String
-    ): String = buildString {
-        appendLine("Working Directory: $workDir")
-        if (stdout.isNotBlank()) {
-            appendLine("[stdout]")
-            appendLine(stdout.trimEnd())
-        }
-        if (stderr.isNotBlank()) {
-            appendLine("[stderr]")
-            appendLine(stderr.trimEnd())
-        }
-    }.trim()
-
-    private fun buildOutputText(
-        exitCode: Int,
-        workDir: String,
-        stdout: String,
-        stderr: String,
-        truncated: Boolean,
-        timedOutSeconds: Int?
-    ): String = buildString {
-        appendLine("Exit Code: $exitCode")
-        appendLine("Working Directory: $workDir")
-        if (timedOutSeconds != null) {
-            appendLine("Status: Timed out after ${timedOutSeconds}s and terminated process tree.")
-        }
-        if (truncated) {
-            appendLine("Note: Output exceeded 64 KB cap and was truncated.")
-        }
-        if (stdout.isNotBlank()) {
-            appendLine("[stdout]")
-            appendLine(stdout.trimEnd())
-        }
-        if (stderr.isNotBlank()) {
-            appendLine("[stderr]")
-            appendLine(stderr.trimEnd())
-        }
-        if (stdout.isBlank() && stderr.isBlank()) {
-            appendLine("(no output)")
-        }
-    }.trim()
-}
-
-internal fun destroyProcessTree(process: Process) {
-    val rootPid = extractUnixPid(process)
-    if (rootPid != null && rootPid > 0) {
-        val descendants = collectDescendantPids(rootPid)
-        descendants.asReversed().forEach { pid ->
-            killPidForce(pid)
-        }
-        killPidForce(rootPid)
-    }
-    runCatching { process.destroyForcibly() }
-    runCatching { process.waitFor(250, TimeUnit.MILLISECONDS) }
-}
-
-private fun extractUnixPid(process: Process): Int? = runCatching {
-    var cls: Class<*>? = process.javaClass
-    while (cls != null) {
-        val field = runCatching { cls.getDeclaredField("pid") }.getOrNull()
-        if (field != null) {
-            field.isAccessible = true
-            val v = field.get(process)
-            return@runCatching when (v) {
-                is Number -> v.toInt()
-                else -> null
-            }
-        }
-        cls = cls.superclass
-    }
-    null
-}.getOrNull()
-
-internal fun parseProcStatParentPid(statContent: String): Pair<Int, Int>? {
-    val closeParen = statContent.lastIndexOf(')')
-    if (closeParen <= 0) return null
-    val pid = statContent.substringBefore(' ').toIntOrNull() ?: return null
-    val afterComm = statContent.substring(closeParen + 1).trim()
-    val tokens = afterComm.split(Regex("""\s+"""))
-    // tokens[0] = state, tokens[1] = ppid
-    val ppid = tokens.getOrNull(1)?.toIntOrNull() ?: return null
-    return pid to ppid
-}
-
-private fun collectDescendantPids(rootPid: Int): List<Int> {
-    val procDir = File("/proc")
-    if (!procDir.exists() || !procDir.isDirectory) return emptyList()
-    val childrenByParent = HashMap<Int, MutableList<Int>>()
-    val entries = procDir.listFiles() ?: return emptyList()
-    for (entry in entries) {
-        val pid = entry.name.toIntOrNull() ?: continue
-        if (!entry.isDirectory) continue
-        val statFile = File(entry, "stat")
-        val content = runCatching { if (statFile.canRead()) statFile.readText() else null }.getOrNull() ?: continue
-        val parsed = parseProcStatParentPid(content) ?: continue
-        childrenByParent.getOrPut(parsed.second) { mutableListOf() }.add(parsed.first)
-    }
-    val ordered = mutableListOf<Int>()
-    val visited = hashSetOf(rootPid)
-    val queue = ArrayDeque<Int>()
-    queue.add(rootPid)
-    while (queue.isNotEmpty()) {
-        val current = queue.removeFirst()
-        val children = childrenByParent[current].orEmpty()
-        for (child in children) {
-            if (visited.add(child)) {
-                ordered.add(child)
-                queue.add(child)
-            }
-        }
-    }
-    return ordered
-}
-
-private fun killPidForce(pid: Int) {
-    val sentViaAndroid = runCatching {
-        val processClass = Class.forName("android.os.Process")
-        val sendSignal = processClass.getMethod("sendSignal", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-        sendSignal.invoke(null, pid, 9)
-        true
-    }.getOrDefault(false)
-    if (!sentViaAndroid) {
-        runCatching {
-            val killBin = if (File("/system/bin/kill").exists()) "/system/bin/kill" else "kill"
-            ProcessBuilder(killBin, "-9", pid.toString()).start().waitFor(200, TimeUnit.MILLISECONDS)
         }
     }
 }
