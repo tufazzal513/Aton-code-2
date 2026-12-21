@@ -52,11 +52,11 @@ import com.atoncode.app.core.agent.PendingApprovalRequest
 import com.atoncode.app.core.command.CommandApprovalDetails
 import com.atoncode.app.core.command.CommandPolicyDecision
 import com.atoncode.app.core.command.CommandPolicyVerdict
-import com.atoncode.app.core.command.TerminalCommandCategory
 import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.domain.model.PermissionCategory
+import com.atoncode.app.domain.model.TerminalCommandCategory
 import com.atoncode.app.domain.model.PermissionDecision
 
 @Composable
