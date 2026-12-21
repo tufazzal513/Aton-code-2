@@ -90,11 +90,15 @@ class AgentCommandRunner(
     private val maxCaptureBytes: Int = DEFAULT_MAX_CAPTURE_BYTES,
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     private val processFactory: (argv: List<String>, workingDirectory: File) -> Process = { argv, dir ->
-        val pb = ProcessBuilder(argv)
-        val env = pb.environment()
-        env.putAll(buildChildProcessEnvironment(dir))
-        pb.directory(dir)
-        pb.start()
+        if (AgentCommandPolicy.isAndroidRuntime) {
+            val pb = ProcessBuilder(argv)
+            val env = pb.environment()
+            env.putAll(buildChildProcessEnvironment(dir))
+            pb.directory(dir)
+            pb.start()
+        } else {
+            ProcessBuilder(argv).directory(dir).start()
+        }
     }
 ) {
     init {
