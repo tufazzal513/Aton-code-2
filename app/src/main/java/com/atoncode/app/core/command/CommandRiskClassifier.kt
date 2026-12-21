@@ -51,6 +51,38 @@ object CommandRiskClassifier {
         "diff", "cmp", "stat", "file", "tree", "cut", "tr", "nl", "od", "hexdump", "md5sum", "sha256sum"
     )
 
+    /**
+     * App-private locations that must never be written into by the agent.
+     *
+     * IMPORTANT — honest wording: this block is text matching on the tokens of a
+     * parsed command line, NOT a real sandbox or OS-level permission. Real
+     * protection comes from the product shell only running under
+     * [AgentCommandPolicy.PRODUCT_SHELL] plus the approval dialog.
+     */
+    private val appPrivatePaths = listOf(
+        "com.atoncode.app",
+        "/data/data",
+        "/data/user",
+        "/data/user_de",
+        "databases",
+        "shared_prefs",
+        "no_backup",
+        "code_cache",
+        "lib",
+        "oat",
+        "aton_trash",
+        "write_backup_",
+        "/proc/self"
+    )
+
+    private fun findAppPrivatePathViolation(token: String): String? {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) return null
+        return appPrivatePaths.firstOrNull { trimmed.contains(it, ignoreCase = true) }?.let { hit ->
+            "App-private path blocked: \"$hit\" (best-effort text matching, not a sandbox). Command token: $token"
+        }
+    }
+
     private val fileModificationCmds = setOf(
         "mkdir", "cp", "mv", "touch", "ln", "install", "tee"
     )
@@ -126,6 +158,14 @@ object CommandRiskClassifier {
 
         for (seg in parsed.segments) {
             val allPathCheckTokens = seg.arguments + seg.redirectionTargets
+            val appPrivateViolation = allPathCheckTokens.firstNotNullOfOrNull(::findAppPrivatePathViolation)
+            if (appPrivateViolation != null) {
+                return CommandClassification(
+                    riskLevel = CommandRiskLevel.BLOCKED,
+                    category = TerminalCommandCategory.SYSTEM_MODIFICATION,
+                    reason = appPrivateViolation
+                )
+            }
             val pathViolation = WorkingDirectoryValidator.findPathViolationInArguments(
                 tokens = allPathCheckTokens,
                 workingDir = workingDir,

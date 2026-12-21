@@ -49,6 +49,29 @@ data class CommandRunResult(
 }
 
 /**
+ * Minimal environment a child process must start with (STEP 6d, part d).
+ *
+ * The previous implementation was `ProcessBuilder(argv).directory(dir).start()` — it inherited
+ * whatever environment the JVM had (including user secrets, e.g. `AWS_*`, `API_KEY`,
+ * `HOME`, `PATH` containing user-added entries). This helper clears everything and then only
+ * sets the few variables the child actually needs:
+ *   - `PATH` = `/system/bin:/system/xbin` (Android system binaries only)
+ *   - `HOME` = the working directory of the agent project (no leaking of user home)
+ * It is pure (no process started) so it can be unit-tested directly.
+ *
+ * Callers pass the result to `ProcessBuilder.environment(env)` before `.start()` — never
+ * use `.environment().clear()` inside [ProcessBuilder] since some JVM mocks may not support it.
+ */
+fun buildChildProcessEnvironment(workingDirectory: File): Map<String, String> {
+    val pb = ProcessBuilder()
+    val env = pb.environment()
+    env.clear()
+    env["PATH"] = "/system/bin:/system/xbin"
+    env["HOME"] = workingDirectory.absolutePath
+    return env
+}
+
+/**
  * STEP 6b — the one place that actually starts a native shell process.
  *
  * Contract:
@@ -67,7 +90,10 @@ class AgentCommandRunner(
     private val maxCaptureBytes: Int = DEFAULT_MAX_CAPTURE_BYTES,
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     private val processFactory: (argv: List<String>, workingDirectory: File) -> Process = { argv, dir ->
-        ProcessBuilder(argv).directory(dir).start()
+        val pb = ProcessBuilder(argv)
+        pb.environment(buildChildProcessEnvironment(dir))
+        pb.directory(dir)
+        pb.start()
     }
 ) {
     init {
