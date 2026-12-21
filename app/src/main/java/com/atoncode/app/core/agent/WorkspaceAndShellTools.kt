@@ -7,6 +7,7 @@ import com.atoncode.app.core.command.AgentCommandPolicy
 import com.atoncode.app.core.command.AgentCommandRunner
 import com.atoncode.app.core.command.CommandPolicyDecision
 import com.atoncode.app.core.command.CommandTerminationState
+import com.atoncode.app.core.command.TerminalSecretRedactor
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionMode
 import kotlinx.coroutines.Dispatchers
@@ -272,10 +273,7 @@ private class ListExternalDirTool : AgentTool {
 
 private class RunCommandTool : AgentTool {
     override val name = "run_command"
-    override val description = "Run a non-interactive read-only command with the phone's own " +
-        "/system/bin/sh inside the active local project workspace and capture bounded stdout/stderr. " +
-        "Only basic toolbox commands are available: pwd, ls, cat, grep, find, wc, head, tail, stat, echo. " +
-        "There is no shell nesting, no piped download, no package manager and no git/python/node/apt on the device."
+    override val description = "Run a non-interactive shell command with the phone's own /system/bin/sh inside the active local project workspace and capture bounded stdout/stderr. Only the basic toolbox is allowed (pwd, ls, cat, grep, find, wc, head, tail, stat, echo, ...). Pipes, redirection and chaining are blocked. Git, Python, Node, curl/wget, apt/pip and other package installs, su/sudo, script interpreters and any downloaded or binary executable are unavailable: they will never be downloaded or run on the device. Auto-approval only covers the safe read-only allow-list; any other command asks you first, and the approval dialog shows the redacted command, project-relative working directory, risk level and classifier reason. No command-line secrets may reach logs, UI or Room, and redaction is only a display safeguard, not an execution safety. The real result (exit code, timeout, truncation notice, redacted output) is reported honestly — never claim a build or test passed without a real command result."
     override val operationKind = ToolOperationKind.COMMAND
     override val parametersSchema = schemaObject(required = listOf("command")) {
         put("command", propString("Non-interactive shell command to run via /system/bin/sh -c"))
@@ -289,7 +287,7 @@ private class RunCommandTool : AgentTool {
         listOfNotNull(args.str("workingDirectory")?.trim()?.takeIf { it.isNotEmpty() })
 
     override fun summarizeCall(args: JsonObject): String {
-        val cmd = args.str("command")?.trim().orEmpty().take(80)
+        val cmd = TerminalSecretRedactor.redact(args.str("command").orEmpty().trim()).take(80)
         return "Run: $cmd"
     }
 

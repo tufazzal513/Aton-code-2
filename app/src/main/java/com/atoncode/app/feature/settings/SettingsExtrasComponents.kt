@@ -1266,7 +1266,7 @@ fun CommandsExecutionSectionCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Allow the AI to run shell commands inside your project workspace without asking each time.",
+                        text = "Auto-approve safe, read-only toolbox commands only (pwd, ls, cat, grep, find, wc, head, tail, stat, echo, ...) inside this project. Pipes, redirection, writes, deletes, network, packages, git and any binary executable still ask each time. Auto-runs never cover secrets, always-allowed categories or wildcard rules; the dialog never gets a blanket Always allow, and the command result is reported honestly — exit, timeout or truncation, never a claimed build/test success.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

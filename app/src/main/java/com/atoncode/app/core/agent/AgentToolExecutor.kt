@@ -2,8 +2,11 @@ package com.atoncode.app.core.agent
 
 import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.command.AgentCommandPolicy
+import com.atoncode.app.core.command.CommandApprovalDetails
 import com.atoncode.app.core.command.CommandPolicyDecision
 import com.atoncode.app.core.command.CommandPolicyVerdict
+import com.atoncode.app.core.command.TerminalSecretRedactor
+import java.io.File
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.PermissionCategory
@@ -246,6 +249,19 @@ class AgentToolExecutor(
                     store.upsertToolExecution(waitingExec)
                     currentExec = waitingExec
 
+                    // STEP 6c — in-memory command contract for the approval card:
+                    // full redacted command, display/project-relative cwd, the risk
+                    // badge and the classifier's honest reason. No Room change, no
+                    // new table; these are display-only defaults.
+                    val approvalProjectRoot = context.projectDisplayPath?.trim().orEmpty()
+                        .let { com.atoncode.app.core.files.ProjectPathResolver.resolveAbsolutePath(it) }
+                        ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
+                    val approvalSubdir = (parsedArgs["workingDirectory"] as? JsonPrimitive)?.content?.trim().orEmpty()
+                    val approvalWorkingDir = resolvedCommandWorkingDirectory(
+                        projectRoot = approvalProjectRoot,
+                        requestedSubdir = approvalSubdir,
+                        fallback = File(".")
+                    )
                     val approvalRequest = PendingApprovalRequest(
                         approvalId = approvalId,
                         sessionId = context.sessionId,
@@ -257,9 +273,15 @@ class AgentToolExecutor(
                         diffPreview = null,
                         isSensitivePath = policyVerdict.involvesSensitiveFile,
                         isBulkOperation = false,
-                        // Commands can never be blanket-approved from the dialog: the
-                        // safe read-only list already runs without asking.
-                        allowAlwaysOption = false
+                        redactedCommand = policyVerdict.redactedCommand,
+                        workingDirectory = CommandApprovalDetails.displayWorkingDirectory(
+                            workingDirectory = approvalWorkingDir,
+                            projectRoot = approvalProjectRoot
+                        ),
+                        riskLevel = policyVerdict.riskLevel,
+                        commandCategory = policyVerdict.category,
+                        policyReason = policyVerdict.reason,
+                        allowAlwaysOption = CommandApprovalDetails.allowAlwaysOption(policyVerdict)
                     )
                     onEvent(AgentEvent.ApprovalRequested(approvalRequest))
 
@@ -535,19 +557,32 @@ class AgentToolExecutor(
         // policy still classifies with the safest possible assumption.
         val workingDir = projectRoot ?: java.io.File(".")
         val requestedSubdir = (parsedArgs["workingDirectory"] as? JsonPrimitive)?.content?.trim().orEmpty()
-        val effectiveDir = if (projectRoot != null && requestedSubdir.isNotEmpty()) {
-            runCatching { java.io.File(projectRoot, requestedSubdir).canonicalFile }.getOrNull()
-                ?.takeIf { it.path == projectRoot.path || it.path.startsWith(projectRoot.path + java.io.File.separator) }
-                ?: workingDir
-        } else {
-            workingDir
-        }
+        val effectiveDir = resolvedCommandWorkingDirectory(projectRoot, requestedSubdir, workingDir)
         val allowedRoots = listOfNotNull(projectRoot)
         return AgentCommandPolicy.evaluate(
             rawCommand = command,
             workingDirectory = effectiveDir,
             allowedRoots = allowedRoots
         )
+    }
+
+    /**
+     * Shared with the approval-request construction so the card always shows the
+     * same project-relative directory the executed command will use.
+     */
+    internal fun resolvedCommandWorkingDirectory(
+        projectRoot: File?,
+        requestedSubdir: String,
+        fallback: File
+    ): File {
+        val root = projectRoot ?: return fallback
+        return if (requestedSubdir.isNotEmpty()) {
+            runCatching { java.io.File(root, requestedSubdir).canonicalFile }.getOrNull()
+                ?.takeIf { it.path == root.path || it.path.startsWith(root.path + java.io.File.separator) }
+                ?: fallback
+        } else {
+            root
+        }
     }
 
     private suspend fun evaluateCommandGate(
@@ -592,7 +627,8 @@ class AgentToolExecutor(
 
         fun sanitizeTextForLog(text: String): String {
             val masked = secretPattern.replace(text) { "[REDACTED]" }
-            return com.atoncode.app.core.github.GitHubSecretRedactor.redact(masked)
+            val terminalMasked = TerminalSecretRedactor.redact(masked)
+            return com.atoncode.app.core.github.GitHubSecretRedactor.redact(terminalMasked)
         }
     }
 }

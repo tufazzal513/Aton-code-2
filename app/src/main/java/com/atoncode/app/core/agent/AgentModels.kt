@@ -9,10 +9,12 @@ import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
 import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
+import com.atoncode.app.domain.model.TerminalCommandCategory
 import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.serialization.json.JsonObject
 
@@ -129,7 +131,15 @@ data class PendingApprovalRequest(
     val diffPreview: FileDiffSummary? = null,
     val isSensitivePath: Boolean = false,
     val isBulkOperation: Boolean = false,
-    val allowAlwaysOption: Boolean = true
+    val allowAlwaysOption: Boolean = true,
+    // STEP 6c — in-memory-only command contract for the approval UI. Never persisted
+    // to Room and never a database schema change. `redactedCommand` is already
+    // masked by TerminalSecretRedactor before it gets here.
+    val redactedCommand: String? = null,
+    val workingDirectory: String? = null,
+    val riskLevel: CommandRiskLevel? = null,
+    val commandCategory: TerminalCommandCategory? = null,
+    val policyReason: String? = null
 )
 
 enum class AgentPhase {
