@@ -111,6 +111,7 @@ data class UserPreferences(
     val customSafWorkspaceUri: String = "",
     val autoApproveCommands: Boolean = false,
     val commandTimeoutSeconds: Int = 60,
+    val shellToolEnabled: Boolean = false,
     val githubClientId: String = "",
     val toolCallingModeByModel: Map<String, ToolCallingMode> = emptyMap(),
     val storageOnboardingDismissed: Boolean = false,
@@ -190,6 +191,7 @@ class UserPreferencesRepository internal constructor(
         val CUSTOM_SAF_WORKSPACE_URI = stringPreferencesKey("custom_saf_workspace_uri")
         val AUTO_APPROVE_COMMANDS = booleanPreferencesKey("auto_approve_commands")
         val COMMAND_TIMEOUT_SECONDS = intPreferencesKey("command_timeout_seconds")
+        val SHELL_TOOL_ENABLED = booleanPreferencesKey("shell_tool_enabled")
         val GITHUB_CLIENT_ID = stringPreferencesKey("github_client_id")
         val TOOL_CALLING_MODE_BY_MODEL_JSON = stringPreferencesKey("tool_calling_mode_by_model_json")
         val STORAGE_ONBOARDING_DISMISSED = booleanPreferencesKey("storage_onboarding_dismissed")
@@ -549,6 +551,10 @@ class UserPreferencesRepository internal constructor(
 
     suspend fun setCommandTimeoutSeconds(seconds: Int) {
         dataStore.edit { it[Keys.COMMAND_TIMEOUT_SECONDS] = seconds.coerceIn(5, 300) }
+    }
+
+    suspend fun setShellToolEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SHELL_TOOL_ENABLED] = enabled }
     }
 
     suspend fun setGithubClientId(clientId: String) {

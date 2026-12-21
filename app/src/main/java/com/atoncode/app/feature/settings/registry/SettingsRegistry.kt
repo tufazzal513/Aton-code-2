@@ -246,12 +246,13 @@ object SettingsRegistry {
             section = SettingsSection.DEVELOP,
             keywords = listOf(
                 "commands", "command", "custom commands", "slash commands", "execution",
-                "timeout", "auto-approve commands", "shell"
+                "timeout", "auto-approve commands", "auto approve commands", "shell",
+                "shell tool", "workspace shell tool", "run_command"
             ),
             iconKey = "code",
             destination = SettingsDestination.SubPage(SettingsSubPage.DEVELOP),
             focusKey = "commands_exec_section",
-            preferenceKeys = listOf("auto_approve_commands", "command_timeout_seconds")
+            preferenceKeys = listOf("auto_approve_commands", "command_timeout_seconds", "shell_tool_enabled")
         ),
         SettingEntry(
             id = "dev.editor",

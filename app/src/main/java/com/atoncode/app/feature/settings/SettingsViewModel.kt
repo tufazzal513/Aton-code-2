@@ -296,6 +296,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setAutoApproveCommands(enabled) }
     }
 
+    fun setShellToolEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setShellToolEnabled(enabled) }
+    }
+
     fun setCommandTimeoutSeconds(seconds: Int) {
         viewModelScope.launch { preferencesRepository.setCommandTimeoutSeconds(seconds) }
     }

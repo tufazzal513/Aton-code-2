@@ -1108,7 +1108,9 @@ fun SettingsScreen(
                     CommandsExecutionSectionCard(
                         autoApproveCommands = prefs.autoApproveCommands,
                         commandTimeoutSeconds = prefs.commandTimeoutSeconds,
+                        shellToolEnabled = prefs.shellToolEnabled,
                         onToggleAutoApprove = viewModel::setAutoApproveCommands,
+                        onToggleShellToolEnabled = viewModel::setShellToolEnabled,
                         onSelectTimeoutSeconds = viewModel::setCommandTimeoutSeconds
                     )
                 }

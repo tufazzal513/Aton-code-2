@@ -1233,7 +1233,9 @@ fun StorageWorkspaceSectionCard(
 fun CommandsExecutionSectionCard(
     autoApproveCommands: Boolean,
     commandTimeoutSeconds: Int,
+    shellToolEnabled: Boolean = false,
     onToggleAutoApprove: (Boolean) -> Unit,
+    onToggleShellToolEnabled: (Boolean) -> Unit,
     onSelectTimeoutSeconds: (Int) -> Unit
 ) {
     val themeTokens = LocalAtonTokens.current
@@ -1276,6 +1278,39 @@ fun CommandsExecutionSectionCard(
                     checked = autoApproveCommands,
                     onCheckedChange = onToggleAutoApprove,
                     modifier = Modifier.testTag("settings_auto_approve_commands_switch")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TintedIconTile(
+                    icon = Icons.Rounded.Code,
+                    tint = AtonTileTint.CYAN
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Workspace shell tool",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (shellToolEnabled)
+                            "ON - runs shell commands with the phone's /system/bin/sh shell. Runs require approval unless the command is a listed read-only command."
+                        else
+                            "OFF by default - shell commands never run until you turn this on and approve each run. When ON, every command still goes through this same policy gate.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = shellToolEnabled,
+                    onCheckedChange = onToggleShellToolEnabled,
+                    modifier = Modifier.testTag("settings_shell_tool_switch")
                 )
             }
 

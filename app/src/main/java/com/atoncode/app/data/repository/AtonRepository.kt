@@ -222,6 +222,10 @@ class AtonRepository(
             if (prefs == null) false to 60
             else prefs.autoApproveCommands to prefs.commandTimeoutSeconds
         },
+        shellToolEnabledProvider = {
+            val prefs = preferencesRepository?.preferencesFlow?.first()
+            prefs?.shellToolEnabled ?: false
+        },
         toolCallingModeProvider = { providerId, modelId ->
             val prefs = preferencesRepository?.preferencesFlow?.first()
             val key = UserPreferencesRepository.toolCallingModeKey(providerId, modelId)
