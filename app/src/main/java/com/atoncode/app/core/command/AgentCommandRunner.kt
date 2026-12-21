@@ -91,7 +91,8 @@ class AgentCommandRunner(
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     private val processFactory: (argv: List<String>, workingDirectory: File) -> Process = { argv, dir ->
         val pb = ProcessBuilder(argv)
-        pb.environment(buildChildProcessEnvironment(dir))
+        val env = pb.environment()
+        env.putAll(buildChildProcessEnvironment(dir))
         pb.directory(dir)
         pb.start()
     }
