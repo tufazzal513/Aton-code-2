@@ -275,6 +275,7 @@ class UserPreferencesRepository internal constructor(
             customSafWorkspaceUri = prefs[Keys.CUSTOM_SAF_WORKSPACE_URI] ?: "",
             autoApproveCommands = prefs[Keys.AUTO_APPROVE_COMMANDS] ?: false,
             commandTimeoutSeconds = (prefs[Keys.COMMAND_TIMEOUT_SECONDS] ?: 60).coerceIn(5, 300),
+            shellToolEnabled = prefs[Keys.SHELL_TOOL_ENABLED] ?: false,
             githubClientId = prefs[Keys.GITHUB_CLIENT_ID] ?: "",
             toolCallingModeByModel = decodeToolCallingModes(prefs[Keys.TOOL_CALLING_MODE_BY_MODEL_JSON]),
             storageOnboardingDismissed = prefs[Keys.STORAGE_ONBOARDING_DISMISSED] ?: false,
