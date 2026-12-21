@@ -49,8 +49,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.agent.FileDiffSummary
 import com.atoncode.app.core.agent.PendingApprovalRequest
+import com.atoncode.app.core.command.CommandApprovalDetails
+import com.atoncode.app.core.command.CommandPolicyDecision
+import com.atoncode.app.core.command.CommandPolicyVerdict
+import com.atoncode.app.core.command.TerminalCommandCategory
 import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
+import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 
@@ -131,6 +136,63 @@ fun ApprovalDiffDialog(
                         style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+
+                // STEP 6c — command approval contract: redacted full command,
+                // project-relative working directory, risk badge and honest reason.
+                val redactedCommand = request.redactedCommand?.trim().orEmpty()
+                if (redactedCommand.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Command: $redactedCommand",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = AtonLegibleMonoFontFamily,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val cwd = request.workingDirectory?.takeIf { it.isNotBlank() }
+                        Text(
+                            text = "Working directory: ${cwd ?: CommandApprovalDetails.UNKNOWN_WORKING_DIRECTORY}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val risk = request.riskLevel?.label ?: "Risk unknown"
+                        val categoryLabel = request.commandCategory?.label ?: ""
+                        Text(
+                            text = "Risk: ${risk}${if (categoryLabel.isNotBlank()) " · $categoryLabel" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (request.riskLevel == CommandRiskLevel.HIGH_RISK || request.riskLevel == CommandRiskLevel.BLOCKED) MaterialTheme.colorScheme.error else themeTokens.status.warning
+                        )
+                        if (request.isSensitivePath) {
+                            Text(
+                                text = "Sensitive path: this command touches credentials or protected project files.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        val reason = request.policyReason?.trim().orEmpty()
+                        if (reason.isNotBlank()) {
+                            Text(
+                                text = "Why: $reason",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        val highlights = CommandApprovalDetails.warningHighlights(CommandPolicyVerdict(
+                            decision = if (request.allowAlwaysOption) CommandPolicyDecision.AUTO_ALLOW else CommandPolicyDecision.REQUIRE_APPROVAL,
+                            riskLevel = request.riskLevel ?: CommandRiskLevel.MODERATE_RISK,
+                            category = request.commandCategory ?: TerminalCommandCategory.READ_ONLY,
+                            reason = reason,
+                            redactedCommand = redactedCommand,
+                            involvesSensitiveFile = request.isSensitivePath
+                        ))
+                        for (highlight in highlights) {
+                            Text(
+                                text = "⚠️ $highlight",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
 
                 request.diffPreview?.let { diff ->
@@ -286,6 +348,59 @@ fun InlineApprovalCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            // STEP 6c — command approval contract for the inline card too.
+            val inlineRedacted = request.redactedCommand?.trim().orEmpty()
+            if (inlineRedacted.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Command: $inlineRedacted",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = AtonLegibleMonoFontFamily,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Working directory: ${request.workingDirectory ?: CommandApprovalDetails.UNKNOWN_WORKING_DIRECTORY}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Risk: ${request.riskLevel?.label ?: "Risk unknown"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = themeTokens.status.warning
+                    )
+                    if (request.isSensitivePath) {
+                        Text(
+                            text = "Sensitive path: credentials or protected project files may be touched.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    val inlineReason = request.policyReason?.trim().orEmpty()
+                    if (inlineReason.isNotBlank()) {
+                        Text(
+                            text = "Why: $inlineReason",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val inlineHighlights = CommandApprovalDetails.warningHighlights(CommandPolicyVerdict(
+                        decision = if (request.allowAlwaysOption) CommandPolicyDecision.AUTO_ALLOW else CommandPolicyDecision.REQUIRE_APPROVAL,
+                        riskLevel = request.riskLevel ?: CommandRiskLevel.MODERATE_RISK,
+                        category = request.commandCategory ?: TerminalCommandCategory.READ_ONLY,
+                        reason = inlineReason,
+                        redactedCommand = inlineRedacted,
+                        involvesSensitiveFile = request.isSensitivePath
+                    ))
+                    for (inlineHighlight in inlineHighlights) {
+                        Text(
+                            text = "⚠️ $inlineHighlight",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
 
             if (request.isSensitivePath) {
                 Surface(
