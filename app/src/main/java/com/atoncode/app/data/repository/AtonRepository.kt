@@ -51,13 +51,16 @@ import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ContextStrategy
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -138,6 +141,13 @@ class AtonRepository(
 
     private val _workspaceStorageStatus = MutableStateFlow(WorkspaceStorageStatus())
     val workspaceStorageStatus: StateFlow<WorkspaceStorageStatus> = _workspaceStorageStatus.asStateFlow()
+
+    private val _shellToolEnabledState = preferencesRepository
+        ?.preferencesFlow
+        ?.map { it.shellToolEnabled }
+        ?.stateIn(MainScope(), SharingStarted.Eagerly, false)
+        ?: MutableStateFlow(false)
+    val shellToolEnabledState: StateFlow<Boolean> = _shellToolEnabledState
 
     suspend fun refreshWorkspaceStorageStatus(): WorkspaceStorageStatus = withContext(Dispatchers.IO) {
         val hasAllFiles = runCatching { fileManager.hasAllFilesAccess() }.getOrDefault(false)
@@ -222,7 +232,7 @@ class AtonRepository(
             if (prefs == null) false to 60
             else prefs.autoApproveCommands to prefs.commandTimeoutSeconds
         },
-        shellToolEnabledProvider = { false },
+        shellToolEnabledProvider = { shellToolEnabledState.value },
         toolCallingModeProvider = { providerId, modelId ->
             val prefs = preferencesRepository?.preferencesFlow?.first()
             val key = UserPreferencesRepository.toolCallingModeKey(providerId, modelId)
