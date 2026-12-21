@@ -222,7 +222,7 @@ class AtonRepository(
             if (prefs == null) false to 60
             else prefs.autoApproveCommands to prefs.commandTimeoutSeconds
         },
-        shellToolEnabledProvider = {
+        shellToolEnabledProvider = suspend {
             val prefs = preferencesRepository?.preferencesFlow?.first()
             prefs?.shellToolEnabled ?: false
         },
