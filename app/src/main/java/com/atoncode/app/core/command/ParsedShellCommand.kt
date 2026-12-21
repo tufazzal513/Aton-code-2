@@ -1,27 +1,2 @@
-package com.atoncode.app.core.command
-
-/**
- * One segment of a parsed command line: the executable, its arguments, and any
- * redirection targets attached to it.
- */
-data class ParsedShellSegment(
-    val tokens: List<String>,
-    val executable: String,
-    val arguments: List<String>,
-    val hasRedirection: Boolean = false,
-    val redirectionTargets: List<String> = emptyList()
-)
-
-/**
- * Result of [ShellCommandParser.parse]: the segments plus the flags the risk
- * classifier needs (command substitution, chaining, newlines, parse errors).
- */
-data class ParsedShellCommand(
-    val rawCommand: String,
-    val segments: List<ParsedShellSegment>,
-    val hasCommandSubstitution: Boolean = false,
-    val hasChainingOrPipe: Boolean = false,
-    val hasRedirection: Boolean = false,
-    val hasNewlines: Boolean = false,
-    val parseError: String? = null
-)
+cGFja2FnZSBjb20uYXRvbmNvZGUuYXBwLmNvcmUuY29tbWFuZAoKLyoqCiAqIE9uZSBzZWdtZW50IG9mIGEgcGFyc2VkIGNvbW1hbmQgbGluZTogdGhlIGV4ZWN1dGFibGUsIGl0cyBhcmd1bWVudHMsIGFuZCBhbnkKICogcmVkaXJlY3Rpb24gdGFyZ2V0cyBhdHRhY2hlZCB0byBpdC4KICovCmRhdGEgY2xhc3MgUGFyc2VkU2hlbGxTZWdtZW50KAogICAgdmFsIHRva2VuczogTGlzdDxTdHJpbmc+LAogICAgdmFsIGV4ZWN1dGFibGU6IFN0cmluZywKICAgIHZhbCBhcmd1bWVudHM6IExpc3Q8U3RyaW5nPiwKICAgIHZhbCBoYXNSZWRpcmVjdGlvbjogQm9vbGVhbiA9IGZhbHNlLAogICAgdmFsIHJlZGlyZWN0aW9uVGFyZ2V0czogTGlzdDxTdHJpbmc+ID0gZW1wdHlMaXN0KCkKKQoKLyoqCiAqIFJlc3VsdCBvZiBbU2hlbGxDb21tYW5kUGFyc2VyLnBhcnNlXTogdGhlIHNlZ21lbnRzIHBsdXMgdGhlIGZsYWdzIHRoZSByaXNrCiAqIGNsYXNzaWZpZXIgbmVlZHMgKGNvbW1hbmQgc3Vic3RpdHV0aW9uLCBjaGFpbmluZywgbmV3bGluZXMsIHBhcnNlIGVycm9ycykuCiAqLwpkYXRhIGNsYXNzIFBhcnNlZFNoZWxsQ29tbWFuZCgKICAgIHZhbCByYXdDb21tYW5kOiBTdHJpbmcsCiAgICB2YWwgc2VnbWVudHM6IExpc3Q8UGFyc2VkU2hlbGxTZWdtZW50PiwKICAgIHZhbCBoYXNDb21tYW5kU3Vic3RpdHV0aW9uOiBCb29sZWFuID0gZmFsc2UsCiAgICB2YWwgaGFzQ2hhaW5pbmdPclBpcGU6IEJvb2xlYW4gPSBmYWxzZSwKICAgIHZhbCBoYXNSZWRpcmVjdGlvbjogQm9vbGVhbiA9IGZhbHNlLAogICAgdmFsIGhhc05ld2xpbmVzOiBCb29sZWFuID0gZmFsc2UsCiAgICB2YWwgaGFzTWV0YWNoYXI6IEJvb2xlYW4gPSBmYWxzZSwKICAgIHZhbCBoYXNCYXJlRG9sbGFyOiBCb29sZWFuID0gZmFsc2UsCiAgICB2YWwgaGFzUGFyZW5zOiBCb29sZWFuID0gZmFsc2UsCiAgICB2YWwgcGFyc2VFcnJvcjogU3RyaW5nPyA9IG51bGwKKQo=
+[exit code: 0]
