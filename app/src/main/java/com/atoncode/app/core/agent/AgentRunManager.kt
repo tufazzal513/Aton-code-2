@@ -59,7 +59,7 @@ class AgentRunManager(
     private val workspaceRootProvider: (() -> String)? = null,
     private val protectedPathsProvider: (() -> com.atoncode.app.core.files.ProtectedPaths?)? = null,
     private val commandPrefsProvider: suspend () -> Pair<Boolean, Int> = { false to 60 },
-    private val shellToolEnabledProvider: suspend () -> Boolean = { false },
+    private val shellToolEnabledProvider: () -> Boolean = { false },
     private val toolCallingModeProvider: suspend (providerId: String, modelId: String) -> ToolCallingMode = { _, _ -> ToolCallingMode.AUTO },
     private val onToolCallingModeAutoSwitched: (suspend (providerId: String, modelId: String, mode: ToolCallingMode) -> Unit)? = null,
     private val aiResponseLanguageProvider: suspend () -> AiResponseLanguage = { AiResponseLanguage.AUTO },
