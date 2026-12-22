@@ -161,6 +161,24 @@ enum class AgentRunStatus {
     FAILED
 }
 
+/**
+ * STEP 6d-3 — honest result of asking to re-run one stored `run_command` card.
+ * The command itself always goes back through the same policy + approval gate.
+ */
+enum class ShellRerunOutcome {
+    /** A new tool execution started (policy check + approval gate included). */
+    STARTED,
+
+    /** An agent run or another re-run is still active for this session. */
+    BUSY,
+
+    /** The "Workspace shell tool" switch is off, so no shell command may run. */
+    SHELL_TOOL_OFF,
+
+    /** The stored execution is not a re-runnable run_command (legacy row, malformed args). */
+    NOT_RERUNNABLE
+}
+
 data class AgentRunResult(
     val status: AgentRunStatus,
     val assistantMessageId: String,
