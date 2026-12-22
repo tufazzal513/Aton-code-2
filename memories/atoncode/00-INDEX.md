@@ -1,2 +1,40 @@
-IyAwMC1JTkRFWCDigJQgbWVtb3JpZXMvYXRvbmNvZGUvIChtb3ZlLCBuZXZlciBkZWxldGUpCgoqKlJFQUQgMDAtUkVBRC1GSVJTVC5tZCBGSVJTVCoqCgp8IEZpbGUgfCBQdXJwb3NlIHwKfC0tLXwtLS18CnwgYDAwLVJFQUQtRklSU1QubWRgIHwg4Ka44KeH4Ka24KaoIOCmtuCngeCmsOCngeCmpOCnhyDgpqrgpqHgprwg4oCUIEJlbmdhbGkgcmVwbHkgcnVsZSwgcmVhZCBSRVNVTUVfUFJPVE9DT0wubWQgKyBQUk9HUkVTUy5tZCBORVhUIEFDVElPTiwgbm8tZ3Vlc3MgQ0kgcnVsZSwgbWF4IDIgcGFydHMvcHVzaCB8CnwgYFJFU1VNRV9QUk9UT0NPTC5tZGAgfCBTYXZlZCB3b3JkIGZvciB3b3JkIGZyb20gdXNlciAoMjAyNi0xMi0xMykg4oCUIGF1dGhvcml0YXRpdmUgIndoYXQgZG9lcyBjb250aW51ZSBtZWFuIiBjb250cmFjdCB8CnwgYE1BU1RFUl9QUk9NUFRfdjIubWRgIHwgdjIgTUFTVEVSX1BST01QVCwgYXV0aG9yaXRhdGl2ZSBkZXNpZ24gKHN0ZXAgb3JkZXIsIHJpc2tzLCBsaWNlbnNlIHJ1bGVzKSB8CnwgYFdPUktGTE9XX1JVTEVTLm1kYCB8IFdvcmtpbmcgcnVsZXMgKHNlY3Rpb24gQyBjb3BpZWQgZnJvbSBSRVNVTUVfUFJPVE9DT0wgwqdDKSB8CnwgYFNURVA2X1BMQU4ubWRgIHwgNmHigJM2ZCBTVEVQIDYgcGxhbiAocmVmZXJlbmNlZCBidXQgbm90IHByZXNlbnQgbG9jYWxseSDigJQgc2VlIFBST0dSRVNTLm1kKSB8CnwgYFBJVk9UX0FVRElULm1kYCB8IFBJVk9UIHYyIGF1ZGl0IGFwcHJvdmFsIHwKfCBgUElWT1RfRTNfSU1QQUNULm1kYCB8IEUzIGltcGFjdCBhbmFseXNpcyB8CnwgYFNURVA0X1NFVFRJTkdTX0tFWU1BUC5tZGAgfCBTdGVwIDQgc2V0dGluZ3Mga2V5bWFwIHwKfCBgU1RFUDVfUExBTi5tZGAgfCBTVEVQIDUgcGxhbiAoRE9ORSArIENJLWdyZWVuKSB8CnwgYFNURVAyX1BMQU4ubWRgIHwgU1RFUCAyIENsZWFudXAgcGxhbiB8CnwgYFNURVA0X1BMQU4ubWRgIHwgU3RlcCA0IHBsYW4gfAp8IGBMT0dPX0lOVkVOVE9SWS5tZGAgfCBMb2dvIGludmVudG9yeSB8CnwgYEdBUF9SRVBPUlQubWRgIHwgR2FwIHJlcG9ydCAoc2VhcmNoIGV4aXN0cyDigJQgU2Vzc2lvbnNTY3JlZW4pIHwKfCBgVkVSSUZZX0FSQ0hJVkVfMS5tZGAgfCBBUkNISVZFOiBWRVJJRlkubWQgbGluZXMgMeKAkzEwOTcgfAp8IGBWRVJJRllfQVJDSElWRV8yLm1kYCB8IEFSQ0hJVkU6IFZFUklGWS5tZCBsaW5lcyAxMDk44oCTMTI1NiB8CnwgYERFQ0lTSU9OU19BUkNISVZFXzEubWRgIHwgQVJDSElWRTogREVDSVNJT05TLm1kIGxpbmVzIDHigJM0NTUgfAp8IGBFUlJPUlNfQVJDSElWRV8xLm1kYCB8IEFSQ0hJVkU6IEVSUk9SUy5tZCBsaW5lcyAx4oCTMjMgfAp8IGBFUlJPUlNfQVJDSElWRV8yLm1kYCB8IEFSQ0hJVkU6IEVSUk9SUy5tZCBsaW5lcyAyNOKAkzM4NiB8CnwgYFBST0dSRVNTX0FSQ0hJVkVfMS5tZGAgfCBBUkNISVZFOiBQUk9HUkVTUy5tZCBsaW5lcyAx4oCTNTEgfAp8IGBFUlJPUlMubWRgIHwgRXJyb3IgbG9nICgjNDIgVGVybWluYWxDb21tYW5kQ2F0ZWdvcnkgcGFja2FnZSBmaXg7IGxhdGVyIDZkIGNvbXBpbGUgZXJyb3JzKSB8CnwgYERFQ0lTSU9OUy5tZGAgfCBBbGwgZGVjaXNpb25zIGluY2wuIDIwMjYtMTItMjEgZGVmZXJyZWQtaXRlbXMgZW50cnkgfAp8IGBNQVNURVJfUFJPTVBUX3YxX0FSQ0hJVkVELm1kYCB8IEFyY2hpdmVkIHYxIHwKfCBgUElWT1RfQVVESVQubWRgIHwgUElWT1QgdjIgYXVkaXQgfAoKKipDdXJyZW50IGNvbnRlbnRzIChtYWluLCBwb3N0LWFyY2hpdmUpOioqCgp8IEZpbGUgfCBMaW5lcyB8CnwtLS18LS0tfAp8IGBQUk9HUkVTUy5tZGAgfCA1MuKAkzY0IChTdGF0dXMgdGFibGUgIzEzNeKAkyMxNjQgaW5jbC4gQ0kgIzE2NCwgTkVYVCBBQ1RJT04pIHwKfCBgVkVSSUZZLm1kYCB8IDEwOTjigJMxMjU1ICjCp1M0LUU2IC4uIFNURVAgNSBGSU5BTCBSRVBPUlQpIHwKfCBgREVDSVNJT05TLm1kYCB8IDQ1NuKAkzQ3NiAoMjAyNi0xMi0yMSBydWxlcyArIFN0ZXAgNmQgZGVmZXJyZWQgaXRlbXMpIHwKfCBgRVJST1JTLm1kYCB8IDI04oCTMzg2ICgjNDIgVGVybWluYWxDb21tYW5kQ2F0ZWdvcnkgd3JvbmcgcGFja2FnZSArIGVudmlyb25tZW50IGxpbWl0cykgfAoKKipORVhUIEFDVElPTjoqKiBQQVJUX0lOX1BST0dSRVNTIOKAlCBTVEVQIDYgKG5hdGl2ZSBzaGVsbCB0b29sKTogNmHigJM2YyDinIUgQ0kgZ3JlZW4gKCMxMzkgMTUvMTUsICMxNDAgMTUvMTUsICMxNDEgMTUvMTUsICMxNDMgMTEvMTE7IENJICMxNDIgZml4ZWQgcGVyIEVSUk9SUyAjNDIpLCA2ZC0xYSBGSU5BTCBHUkVFTiAoYGE2NzE1ZjkyYCwgQ0kgIzE1MyBgMTEvMTEgQnVpbGQgRGVidWcgQVBLYCk7IENJIHJlZCBzaW5jZSAjMTU0IGZpeGVkIHdpdGggQ0kgIzE2NCAoYGM3MjU1NWExYCkgYDExLzExYC4gQ0kgIzE1MyBHUkVFTiwgQ0kgIzE2NCBHUkVFTiDigJQgRE8gTk9UIHN0YXJ0IFBhcnQgQi9DLCBtZXRhY2hhcmFjdGVycywgb3IgUmUtcnVuIGJ1dHRvbi4gQ3VycmVudCB3b3JrOiBmaW5hbGl6ZSAwMC1JTkRFWC5tZCBoZWFkZXIgKyBjbGVhbnVwIGFyY2hpdmVzIOKGkiA2ZC0yIHBhcnQgKGMpIGRlZmVycmVkIHRvIFN0ZXAgMTEg4oaSIDZkLTMgZGVmZXJyZWQg4oaSIFBhcnQgQiBhcmNoaXZlcyBmaW5hbGl6ZWQg4oaSIFBhcnQgQyBTdGVwIDRCIEFudGlHZW0gcG9ydCAoYHJlZmVyZW5jZS9hbnRpZ2VtYCBvdXRzaWRlIHJlcG8sIHBlci1hcmVhIE1JWF9MSVNULm1kLCBmaXJzdCBwb3J0ZWQgY29tbWl0IGdhdGVkIGJ5IHByaXZhdGUtcmVwbyBHaXRIdWIgQVBJIGNoZWNrKS4K
-[exit code: 0]
+# 00-INDEX — memories/atoncode/ (move, never delete)
+
+**READ 00-READ-FIRST.md FIRST**
+
+| File | Purpose |
+|---|---|
+| `00-READ-FIRST.md` | সেশন শুরুতে পড় — Bengali reply rule, read RESUME_PROTOCOL.md + PROGRESS.md NEXT ACTION, no-guess CI rule, max 2 parts/push |
+| `RESUME_PROTOCOL.md` | Saved word for word from user (2026-12-13) — authoritative "what does continue mean" contract |
+| `MASTER_PROMPT_v2.md` | v2 MASTER_PROMPT, authoritative design (step order, risks, license rules) |
+| `WORKFLOW_RULES.md` | Working rules (section C copied from RESUME_PROTOCOL §C) |
+| `STEP6_PLAN.md` | 6a–6d STEP 6 plan (referenced but not present locally — see PROGRESS.md) |
+| `PIVOT_AUDIT.md` | PIVOT v2 audit approval |
+| `PIVOT_E3_IMPACT.md` | E3 impact analysis |
+| `STEP4_SETTINGS_KEYMAP.md` | Step 4 settings keymap |
+| `STEP5_PLAN.md` | STEP 5 plan (DONE + CI-green) |
+| `STEP2_PLAN.md` | STEP 2 Cleanup plan |
+| `STEP4_PLAN.md` | Step 4 plan |
+| `LOGO_INVENTORY.md` | Logo inventory |
+| `GAP_REPORT.md` | Gap report (search exists — SessionsScreen) |
+| `VERIFY_ARCHIVE_1.md` | ARCHIVE: VERIFY.md lines 1–1097 |
+| `VERIFY_ARCHIVE_2.md` | ARCHIVE: VERIFY.md lines 1098–1256 |
+| `DECISIONS_ARCHIVE_1.md` | ARCHIVE: DECISIONS.md lines 1–455 |
+| `ERRORS_ARCHIVE_1.md` | ARCHIVE: ERRORS.md lines 1–23 |
+| `ERRORS_ARCHIVE_2.md` | ARCHIVE: ERRORS.md lines 24–386 |
+| `PROGRESS_ARCHIVE_1.md` | ARCHIVE: PROGRESS.md lines 1–51 |
+| `ERRORS.md` | Error log (#42 TerminalCommandCategory package fix; later 6d compile errors) |
+| `DECISIONS.md` | All decisions incl. 2026-12-21 deferred-items entry |
+| `MASTER_PROMPT_v1_ARCHIVED.md` | Archived v1 |
+| `PIVOT_AUDIT.md` | PIVOT v2 audit |
+
+**Current contents (main, post-archive):**
+
+| File | Lines |
+|---|---|
+| `PROGRESS.md` | 52–64 (Status table #135–#164 incl. CI #164, NEXT ACTION) |
+| `VERIFY.md` | 1098–1255 (§S4-E6 .. STEP 5 FINAL REPORT) |
+| `DECISIONS.md` | 456–476 (2026-12-21 rules + Step 6d deferred items) |
+| `ERRORS.md` | 24–386 (#42 TerminalCommandCategory wrong package + environment limits) |
+
+**NEXT ACTION (2026-12-22):** `NEXT_PART` — repair turn done (`9f27a35e` restored 3 .kt files; memory files + `*_ARCHIVE_*.md` pushed with real content). ⚠️ Poll CI for `9f27a35e` first. Then start **VIS-1** only: build number + short sha via `buildConfigField` from `GITHUB_RUN_NUMBER`/`GITHUB_SHA` (fallback `"dev"`), `Build #N (sha)` in Settings > About, "What's new" screen under Settings > About (bundled data: date, build number, Bengali text, tag `দেখার মতো` / `ভেতরের কাজ`), tests for parsing, one push. **New permanent rules 2026-12-22:** RULE V (visible progress + "ফোনে কী দেখবেন" report section) and RULE P (never base64 text in `content`; verify blob sha + first 3 lines after every push) — see `00-READ-FIRST.md` #6–#7, `ERRORS.md` #43. Do NOT start 6d-3 / Step 7–8.
