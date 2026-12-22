@@ -1084,7 +1084,7 @@ fun AboutSectionCard(onOpenWhatsNew: (() -> Unit)? = null) {
             )
             if (onOpenWhatsNew != null) {
                 SettingsItemRow(
-                    title = "কী নতুন",
+                    title = "New Futures",
                     subtitle = "সর্বশেষ পরিবর্তনগুলো দেখুন",
                     icon = Icons.Rounded.AutoAwesome,
                     tileTint = AtonTileTint.AMBER,
