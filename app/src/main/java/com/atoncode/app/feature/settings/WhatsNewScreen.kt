@@ -43,9 +43,10 @@ import com.atoncode.app.core.ui.theme.LocalAtonTokens
 fun WhatsNewScreen(
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
-    entries: List<WhatsNewEntry> = remember { WhatsNewData.entries() }
+    entries: List<WhatsNewEntry>? = null
 ) {
     val themeTokens = LocalAtonTokens.current
+    val rows = remember(entries) { entries ?: WhatsNewData.entries() }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -82,7 +83,7 @@ fun WhatsNewScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            items(entries, key = { "${it.buildNumber}|${it.date}|${it.text.hashCode()}" }) { entry ->
+            items(rows, key = { "${it.buildNumber}|${it.date}|${it.text.hashCode()}" }) { entry ->
                 WhatsNewCard(entry)
             }
         }
