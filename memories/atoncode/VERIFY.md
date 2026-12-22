@@ -1267,5 +1267,5 @@ Push: `5c14ffda` (5 ফাইল, 176,845 B) · CI #136 `49745036437` in progres
 | Diagnostics | PASS | 8 files OK |
 | Bypass grep | PASS | `grep -rln 'bypass\|Bypass' app/src/test/` = 0 |
 | Push safety (RULE P) | PASS | `59c4af04` 8 files + `8468cc9d` fix; all 9 blob shas equal to local git blob sha; first 3 lines of remote `WhatsNew.kt` = real source |
-| CI | pending at push time | #174 `59c4af04`, #175 `8468cc9d` in_progress |
+| CI | PASS | **#174 `59c4af04` success** (job `Test & Build Debug APK` success; artifact `aton-code-debug-apk` 24,569,343 B), **#175 `8468cc9d` success**; #176 `079fc280` memory push |
 
