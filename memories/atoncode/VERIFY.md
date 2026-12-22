@@ -1269,3 +1269,14 @@ Push: `5c14ffda` (5 ফাইল, 176,845 B) · CI #136 `49745036437` in progres
 | Push safety (RULE P) | PASS | `59c4af04` 8 files + `8468cc9d` fix; all 9 blob shas equal to local git blob sha; first 3 lines of remote `WhatsNew.kt` = real source |
 | CI | PASS | **#174 `59c4af04` success** (job `Test & Build Debug APK` success; artifact `aton-code-debug-apk` 24,569,343 B), **#175 `8468cc9d` success**; #176 `079fc280` memory push |
 
+## VIS-1 wording rename (2026-12-22) — "New Futures" → "New Features"
+
+| Check | Result | Evidence |
+|---|---|---|
+| Visible label | PASS | `SettingsExtrasComponents.kt` About row `title = "New Features"`; `WhatsNewScreen.kt` TopAppBar title `"New Features"`; grep "New Futures" in `app/src` = only the entry-180 explanatory text |
+| Bundled entry | PASS | `WhatsNew.kt` entries: `2026-12-22|180|দেখার মতো` added newest-first; 178/174 reworded to the final name |
+| Internal names kept | PASS | `WhatsNew*` classes, `WhatsNewRoute`, testTags `whats_new_*`, `about_whats_new_row`, `about_build_number` unchanged |
+| Diagnostics | PASS | 3 files OK |
+| Push safety (RULE P) | PASS | commit `08861dab`; blob shas equal to GitHub (`WhatsNew.kt` `fc2dee8…`, `WhatsNewScreen.kt` `8318975…`, `SettingsExtrasComponents.kt` `c444830…`); remote first lines are real Kotlin source |
+| CI | PASS | **#180 `08861dab` success**; #178 `141f6d2f` success; #179 `ed6c7847` (memory) success |
+

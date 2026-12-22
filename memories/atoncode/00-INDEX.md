@@ -32,9 +32,9 @@
 
 | File | Lines |
 |---|---|
-| `PROGRESS.md` | 52–64 (Status table #135–#164 incl. CI #164, NEXT ACTION) |
+| `PROGRESS.md` | 52–64 (Status table #135–#164 incl. CI #164, NEXT ACTION; line 7 now holds the 2026-12-22 #180 green state + 6d-3 plan) |
 | `VERIFY.md` | 1098–1255 (§S4-E6 .. STEP 5 FINAL REPORT) |
 | `DECISIONS.md` | 456–476 (2026-12-21 rules + Step 6d deferred items) |
 | `ERRORS.md` | 24–386 (#42 TerminalCommandCategory wrong package + environment limits) |
 
-**NEXT ACTION (2026-12-22):** `PART_IN_PROGRESS` — VIS-1 pushed (`59c4af04` 8 files + `8468cc9d` param fix; blob hashes verified; diagnostics OK). ⚠️ Poll CI for #174 (`59c4af04`) and #175 (`8468cc9d`) first. **From now on every push adds ONE new entry to `WhatsNewData.RAW`** (newest first: date|build|tag|Bengali text; tag `দেখার মতো` or `ভেতরের কাজ`) per RULE V. **Permanent rules 2026-12-22:** RULE V (visible progress + "ফোনে কী দেখবেন" report section) and RULE P (never base64 text in `content`; verify blob sha + first 3 lines after every push) — see `00-READ-FIRST.md` #6–#7, `ERRORS.md` #43. Deferred: 6d-3 Re-run button, Part C Steps 7–8, long bypass list (do NOT start without approval).
+**NEXT ACTION (2026-12-22 LATEST):** `NEXT_PART` — VIS-1 rename green: **#180 `08861dab` success** ("New Features" row + TopAppBar, entry 180; #178/#179 success). **Now doing 6d-3 Re-run button**: `rerun_command_<id>` button on completed `run_command` cards → `SessionDetailViewModel.rerunShellCommand(executionId)` → `AgentRunManager.rerunShellCommand` (dedicated `AgentToolExecutor` over `AgentToolRegistry(includeWorkspaceShellTools = true)`, policy + approval gate, shell-tool switch gate) → `WhatsNewData.RAW` entry 181 দেখার মতো + `ShellCommandRerunTest.kt`. **Every push adds ONE new entry to `WhatsNewData.RAW`** (newest first: date|build|tag|Bengali text; tag `দেখার মতো` or `ভেতরের কাজ`) per RULE V. **Permanent rules 2026-12-22:** RULE V (visible progress + "ফোনে কী দেখবেন" report section) and RULE P (never base64 text in `content`; verify blob sha + first 3 lines after every push) — see `00-READ-FIRST.md` #6–#7, `ERRORS.md` #43. Deferred: Part C Steps 7–8, long bypass list (do NOT start without approval).
