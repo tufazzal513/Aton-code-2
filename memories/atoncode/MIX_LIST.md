@@ -65,5 +65,5 @@
 **Notes:**
 - AntiGem repo itself is **GPL-3.0** (`api.github.com/repos/antigem/antigem` → GPL-3.0) — attribution retained in ported docs.
 - Reference is fetched outside the repo at `/storage/emulated/0/ClosedCodeProject/reference/antigem`; the whole reference is never committed wholesale.
-- Private-repo gate confirmed: target `tufazzal513/Aton-code-2` is PRIVATE (GitHub API `private: true`) — first AntiGem-ported commit permitted.
+- Private-repo gate confirmed at first port (2026-12-21): target `tufazzal513/Aton-code-2` was PRIVATE at that moment — first AntiGem-ported commit permitted. **2026-12-22 permanent (RULE R): repo is PUBLIC by user decision** (free-plan GitHub Actions minutes are unlimited on public repos; private = 2,000 min/month). Never flip visibility without an explicit user instruction; never commit real secrets (public visibility).
 - No new third-party library names disclosed yet (AntiGem uses its own deps: Kotlin, Jetpack Compose, Go Bridge, etc. — only added ones would be disclosed per rule #3).

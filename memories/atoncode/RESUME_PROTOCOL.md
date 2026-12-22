@@ -65,3 +65,4 @@ Save the files above, set NEXT ACTION as in section E, then start working as if 
 
 - **2026-12-13:** Saved verbatim. `WORKFLOW_RULES.md` created from section C + the Bengali-reply rule.
 - **Bengali rule:** every report/answer to the user is in Bengali (code, names, commands stay English).
+- **2026-12-22 — RULE R (visibility):** `tufazzal513/Aton-code-2` **PUBLIC থাকবে permanently** (free-plan GitHub Actions minutes unlimited on public repos; private = 2,000/month). Never set it private on your own; only an explicit user instruction can change visibility. Public = anyone can read the code, so real secrets/keys/keystores must never be committed. (Supersedes the 2026-12-21 "both repos PRIVATE" visibility note.)

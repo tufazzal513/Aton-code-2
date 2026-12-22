@@ -403,3 +403,10 @@ CI #165 (`2ae7c980`) and #167 (`2c2c4d27`) were green only because no Kotlin fil
 always verify blob sha + first 3 lines after every push.
 **Status:** ✅ code repaired in `9f27a35e`; CI re-check pending on the next poll.
 
+## #44 (2026-12-22) — Wrong file bytes pushed to all 9 paths (JS-sandbox loop variable leak), commits `f687c37f` + `df548748`
+
+**Symptom:** none in CI (Kotlin still compiled because every path contained a valid `AgentModels.kt`, and `#182`/`#183` were green) — caught by RULE P blob check: every path's blob sha equalled `AgentModels.kt`'s blob sha.
+**Cause:** the push helper collected base64 for 9 files inside a JS sandbox `for (let i …)` / `while` loop; the sandbox leaks the last loop value into every iteration, so `["a","a","a"]`-style output resulted — all 9 paths received `AgentModels.kt` bytes (its size 9132 B appeared on all paths; the intended `AgentRunManager.kt` etc. were never uploaded in those two commits).
+**Fix:** `67a5e61a` re-pushed all 9 paths with straight-line unrolled code (`var f0 = …; var a0 = …;`), per-file base64 length assertion against `base64 -w0 FILE | wc -c`, `bytes_committed: 281835`, `files_committed: 9`. Verified all 9 blob shas against local git blob sha (all OK, 9 distinct hashes; `AgentModels.kt` 9132 B, not 30491) and first lines of the remote `AgentRunManager.kt` = `package com.atoncode.app.core.agent` (base64 head `cGFja2FnZSBjb20uYXRvbmNvZGUuYXBwLmNvcmUuYWdlbnQK`).
+**Rule:** before EVERY push, per-file check that the content matches its path (first lines: package + class names); never push from a loop without that check; never use sandbox `for`/`while` loops that assign to `const`/`let` when collecting per-item values — use unrolled vars or `.map`/`Promise.all`. (RULE P now includes the per-file path-match check, 2026-12-22.)
+
