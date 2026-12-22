@@ -138,6 +138,7 @@ fun GroupedToolExecutionsBlock(
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: ((String) -> Unit)? = null,
+    onRerunCommand: ((executionId: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (executions.isEmpty()) return
@@ -153,9 +154,13 @@ fun GroupedToolExecutionsBlock(
         segments.forEachIndexed { segIdx, segment ->
             when (segment) {
                 is com.atoncode.app.feature.chat.TurnToolSegment.CommandSegment -> {
+                    val commandExecution = segment.execution
                     CommandExecutionCard(
-                        execution = segment.execution,
-                        onCopied = onCopied
+                        execution = commandExecution,
+                        onCopied = onCopied,
+                        onRerunCommand = onRerunCommand?.let { rerun ->
+                            { rerun(commandExecution.id) }
+                        }
                     )
                 }
                 is com.atoncode.app.feature.chat.TurnToolSegment.QuestionSegment -> {
@@ -400,6 +405,7 @@ private fun AnsweredQuestionSummaryRow(
 fun CommandExecutionCard(
     execution: ToolExecutionEntity,
     onCopied: ((String) -> Unit)? = null,
+    onRerunCommand: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -625,6 +631,23 @@ fun CommandExecutionCard(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                if (onRerunCommand != null &&
+                    com.atoncode.app.feature.chat.isRerunnableShellCommand(execution)
+                ) {
+                    TextButton(
+                        onClick = onRerunCommand,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("rerun_command_${execution.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Re-run", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
     }

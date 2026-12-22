@@ -710,6 +710,7 @@ fun SessionDetailScreen(
                                 onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
                                 onOpenFileInEditor = openFileInEditorForSession,
                                 onCopied = { feedback -> viewModel.postFeedback(feedback) },
+                                onRerunCommand = { execId -> viewModel.rerunShellCommand(execId) },
                                 onRetry = if (!uiState.isStreaming && msg.role == "assistant") {
                                     { viewModel.retryMessage(msg.id) }
                                 } else null,
@@ -767,7 +768,8 @@ fun SessionDetailScreen(
                                     isRunningGroup = uiState.isStreaming,
                                     onAnswerQuestion = { qId, answer -> viewModel.answerQuestion(qId, answer) },
                                     onOpenFileInEditor = openFileInEditorForSession,
-                                    onCopied = { feedback -> viewModel.postFeedback(feedback) }
+                                    onCopied = { feedback -> viewModel.postFeedback(feedback) },
+                                    onRerunCommand = { execId -> viewModel.rerunShellCommand(execId) }
                                 )
                             }
                         }

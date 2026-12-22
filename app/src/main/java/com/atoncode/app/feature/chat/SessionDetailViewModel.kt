@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.atoncode.app.core.agent.AgentState
+import com.atoncode.app.core.agent.ShellRerunOutcome
 import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ChatImageAttachmentHelper
 import com.atoncode.app.core.ai.ImageSupportAssessment
@@ -628,6 +629,32 @@ class SessionDetailViewModel(
         val resolved = repository.agentRunManager.answerQuestion(questionId, answer)
         if (!resolved) {
             sendPrompt(answer)
+        }
+    }
+
+    /**
+     * STEP 6d-3 — re-run a finished `run_command` card. The stored execution is
+     * handed to [com.atoncode.app.core.agent.AgentRunManager.rerunShellCommand],
+     * which re-checks the command policy and the approval gate exactly like a
+     * normal agent tool call. Nothing runs when the shell-tool switch is off.
+     */
+    fun rerunShellCommand(executionId: String) {
+        val execution = uiState.value.toolExecutions.firstOrNull { it.id == executionId }
+        if (execution == null || !isRerunnableShellCommand(execution)) {
+            postFeedback("This command cannot be re-run.")
+            return
+        }
+        val outcome = repository.agentRunManager.rerunShellCommand(
+            sessionId = sessionId,
+            stored = execution,
+            permissionMode = uiState.value.permissionMode
+        )
+        when (outcome) {
+            ShellRerunOutcome.STARTED -> postFeedback("Re-running command…")
+            ShellRerunOutcome.BUSY -> postFeedback("Agent is busy — wait for it to finish.")
+            ShellRerunOutcome.SHELL_TOOL_OFF ->
+                postFeedback("Workspace shell tool is off — turn it on in Settings > Agent > Commands to re-run.")
+            ShellRerunOutcome.NOT_RERUNNABLE -> postFeedback("This command cannot be re-run.")
         }
     }
 

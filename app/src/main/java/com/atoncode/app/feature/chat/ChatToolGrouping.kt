@@ -1,6 +1,7 @@
 package com.atoncode.app.feature.chat
 
 import com.atoncode.app.core.database.ToolExecutionEntity
+import com.atoncode.app.domain.model.ToolExecutionStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,6 +45,41 @@ fun isCommandExecutionTool(toolName: String): Boolean =
 
 fun isQuestionTool(toolName: String): Boolean =
     toolName.trim().lowercase() in setOf("question", "ask_question")
+
+/**
+ * STEP 6d-3 — the command text stored for a `run_command` tool call, or null when
+ * the stored arguments are blank / malformed / have no non-blank `command`.
+ * Pure helper: never executes anything, only reads the persisted arguments JSON.
+ */
+fun shellCommandTextForRerun(argumentsJson: String): String? {
+    val trimmed = argumentsJson.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching {
+        val json = Json.parseToJsonElement(trimmed) as? JsonObject ?: return@runCatching null
+        val cmd = (json["command"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
+        cmd?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+}
+
+/**
+ * Whether a finished `run_command` card may show the Re-run button.
+ *
+ * Only the current `run_command` tool is re-runnable (the removed legacy
+ * `terminal_run_command` rows stay read-only — no `core/terminal` path is ever
+ * brought back). In-progress / waiting-approval rows are never re-runnable, and
+ * the re-run itself always goes through the same policy + approval gate.
+ */
+fun isRerunnableShellCommand(execution: ToolExecutionEntity): Boolean {
+    if (execution.toolName.trim().lowercase() != "run_command") return false
+    val status = execution.status.trim().uppercase()
+    if (status == ToolExecutionStatus.RUNNING_COMMAND.name ||
+        status == ToolExecutionStatus.WAITING_APPROVAL.name ||
+        status == ToolExecutionStatus.THINKING.name
+    ) {
+        return false
+    }
+    return shellCommandTextForRerun(execution.argumentsJson) != null
+}
 
 fun partitionTurnToolSegments(executions: List<ToolExecutionEntity>): List<TurnToolSegment> {
     if (executions.isEmpty()) return emptyList()

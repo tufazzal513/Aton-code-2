@@ -122,6 +122,7 @@ fun ChatMessageItem(
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
     onCopied: (String) -> Unit,
+    onRerunCommand: ((executionId: String) -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     onContinue: (() -> Unit)? = null,
     onRegenerate: (() -> Unit)? = null,
@@ -307,7 +308,8 @@ fun ChatMessageItem(
                         isRunningGroup = false,
                         onAnswerQuestion = onAnswerQuestion,
                         onOpenFileInEditor = onOpenFileInEditor,
-                        onCopied = onCopied
+                        onCopied = onCopied,
+                        onRerunCommand = onRerunCommand
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }
@@ -538,7 +540,8 @@ fun ChatMessageItem(
                         isRunningGroup = isLiveBubble,
                         onAnswerQuestion = onAnswerQuestion,
                         onOpenFileInEditor = onOpenFileInEditor,
-                        onCopied = onCopied
+                        onCopied = onCopied,
+                        onRerunCommand = onRerunCommand
                     )
                 }
 

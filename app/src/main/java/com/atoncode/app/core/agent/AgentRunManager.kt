@@ -3,6 +3,7 @@ package com.atoncode.app.core.agent
 import com.atoncode.app.core.ai.ApiKeySelectionManager
 import com.atoncode.app.core.ai.ChatImageAttachment
 import com.atoncode.app.core.ai.ProviderAdapterRegistry
+import com.atoncode.app.core.ai.ProviderToolCall
 import com.atoncode.app.core.background.BackgroundExecutionCoordinator
 import com.atoncode.app.core.commands.ResolvedCommandContext
 import com.atoncode.app.core.database.BackgroundTaskStatus
@@ -10,6 +11,7 @@ import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.SkillEntity
+import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.mcp.McpServerManager
 import com.atoncode.app.core.search.WebSearchRepository
@@ -25,6 +27,7 @@ import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +36,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -137,6 +145,7 @@ class AgentRunManager(
     val workspaceMutationEvents: kotlinx.coroutines.flow.SharedFlow<AgentWorkspaceMutationEvent> = _workspaceMutationEvents
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeRerunJobs = ConcurrentHashMap<String, Job>()
     private val activeSessionProjectIds = ConcurrentHashMap<String, String>()
     private val pendingApprovals = ConcurrentHashMap<String, CompletableDeferred<PermissionDecision>>()
     private val pendingQuestions = ConcurrentHashMap<String, CompletableDeferred<String>>()
@@ -165,7 +174,7 @@ class AgentRunManager(
         resolvedCommand: ResolvedCommandContext? = null,
         insertUserMessage: Boolean = true
     ) {
-        if (activeJobs[sessionId]?.isActive == true) return
+        if (activeJobs[sessionId]?.isActive == true || activeRerunJobs.containsKey(sessionId)) return
         val job = scope.launch {
             val now = System.currentTimeMillis()
             val attachmentSummary = if (attachments.isEmpty()) null else {
@@ -205,8 +214,163 @@ class AgentRunManager(
         pendingApprovals.remove(approvalId)?.complete(decision)
     }
 
+    /**
+     * STEP 6d-3 — Re-run one finished `run_command` card through the SAME safe path.
+     *
+     * The stored arguments JSON is executed by a dedicated [AgentToolExecutor] whose
+     * registry includes the workspace/shell tools, so `run_command` re-checks
+     * [com.atoncode.app.core.command.AgentCommandPolicy] right before starting a
+     * process and the executor's approval branch still asks the user (inline
+     * approval card via [pendingApprovals] / [resolveApproval]) for anything that is
+     * not on the read-only auto-allow list. No `core/terminal` engine is involved.
+     *
+     * The switch "Workspace shell tool" stays the master gate: when it is off, no
+     * shell command may run, including a re-run. A new [ToolExecutionEntity] is
+     * persisted on the same message so the chat shows the new attempt next to the
+     * original card; the original row is never modified.
+     */
+    fun rerunShellCommand(
+        sessionId: String,
+        stored: ToolExecutionEntity,
+        permissionMode: PermissionMode = PermissionMode.ASK_EVERY_TIME
+    ): ShellRerunOutcome {
+        if (!runCatching { shellToolEnabledProvider() }.getOrDefault(false)) {
+            return ShellRerunOutcome.SHELL_TOOL_OFF
+        }
+        if (stored.toolName.trim().lowercase() != "run_command" || stored.sessionId != sessionId) {
+            return ShellRerunOutcome.NOT_RERUNNABLE
+        }
+        val parsed = stored.argumentsJson.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+        } ?: return ShellRerunOutcome.NOT_RERUNNABLE
+        val command = (parsed["command"] as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.contentOrNull
+            ?.trim()
+        if (command.isNullOrEmpty()) return ShellRerunOutcome.NOT_RERUNNABLE
+        if (activeJobs[sessionId]?.isActive == true || activeRerunJobs.containsKey(sessionId)) {
+            return ShellRerunOutcome.BUSY
+        }
+        // Keep only the arguments run_command itself declares, so a legacy or edited
+        // row can never smuggle unexpected keys into a re-run.
+        val cleanArgumentsJson = buildJsonObject {
+            put("command", JsonPrimitive(command))
+            (parsed["workingDirectory"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { put("workingDirectory", JsonPrimitive(it)) }
+            (parsed["timeoutSeconds"] as? JsonPrimitive)?.contentOrNull?.trim()
+                ?.toIntOrNull()
+                ?.let { put("timeoutSeconds", JsonPrimitive(it.coerceIn(5, 300))) }
+        }.toString()
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val session = store.getSession(sessionId) ?: return@launch
+            launchShellRerun(session, stored, cleanArgumentsJson, permissionMode)
+        }
+        activeRerunJobs[sessionId] = job
+        job.invokeOnCompletion { activeRerunJobs.remove(sessionId) }
+        job.start()
+        return ShellRerunOutcome.STARTED
+    }
+
+    private suspend fun launchShellRerun(
+        session: com.atoncode.app.core.database.SessionEntity,
+        stored: ToolExecutionEntity,
+        cleanArgumentsJson: String,
+        permissionMode: PermissionMode
+    ) {
+        val sessionId = session.id
+        val project = session.projectId?.let { store.getProject(it) }
+        val storage = session.projectId?.let { storageResolver(it) }
+        val mode = runCatching { AgentMode.valueOf(session.agentMode) }.getOrDefault(AgentMode.BUILD)
+        val (autoApproveCommands, commandTimeoutSeconds) = runCatching { commandPrefsProvider() }.getOrDefault(false to 60)
+        val rerunRegistry = AgentToolRegistry(includeWorkspaceShellTools = true)
+        val rerunExecutor = AgentToolExecutor(
+            registry = rerunRegistry,
+            store = store,
+            permissionManager = permissionManager
+        )
+        val rerunContext = AgentExecutionContext(
+            sessionId = sessionId,
+            taskId = UUID.randomUUID().toString(),
+            projectId = project?.id,
+            projectName = project?.name ?: session.projectName,
+            projectDescription = project?.description,
+            projectDisplayPath = project?.displayPath,
+            storage = storage,
+            protectedPaths = protectedPathsProvider?.invoke(),
+            agentMode = mode,
+            permissionMode = permissionMode,
+            commandTimeoutSeconds = commandTimeoutSeconds,
+            autoApproveCommands = autoApproveCommands
+        )
+        val call = ProviderToolCall(
+            id = UUID.randomUUID().toString(),
+            name = "run_command",
+            argumentsJson = cleanArgumentsJson
+        )
+        session.projectId?.let { activeSessionProjectIds[sessionId] = it }
+        updateState(sessionId) {
+            it.copy(
+                isRunning = true,
+                phase = AgentPhase.APPLYING_CHANGES,
+                statusText = "Re-running command…",
+                pendingApproval = null,
+                activeToolName = "run_command"
+            )
+        }
+        var wasCancelled = false
+        try {
+            rerunExecutor.execute(
+                call = call,
+                messageId = stored.messageId,
+                context = rerunContext,
+                sessionState = ToolExecutionSessionState(),
+                onEvent = { event -> handleEvent(sessionId, event) },
+                approvalRequester = { req ->
+                    val deferred = CompletableDeferred<PermissionDecision>()
+                    pendingApprovals[req.approvalId] = deferred
+                    updateState(sessionId) {
+                        it.copy(
+                            phase = AgentPhase.WAITING_APPROVAL,
+                            statusText = "Waiting for permission: ${req.actionSummary}",
+                            pendingApproval = req
+                        )
+                    }
+                    try {
+                        deferred.await()
+                    } catch (ce: CancellationException) {
+                        pendingApprovals.remove(req.approvalId)
+                        throw ce
+                    }
+                }
+            )
+        } catch (ce: CancellationException) {
+            wasCancelled = true
+            throw ce
+        } catch (t: Throwable) {
+            // AgentToolExecutor already records a tool failure as a FAILED execution row.
+            val ignored = t.message
+        } finally {
+            _activeStreamingMessageIdBySession.update { it - sessionId }
+            pendingApprovals.entries
+                .filter { entry -> _agentStates.value[sessionId]?.pendingApproval?.approvalId == entry.key }
+                .forEach { entry -> pendingApprovals.remove(entry.key) }
+            activeSessionProjectIds.remove(sessionId)
+            updateState(sessionId) { prev ->
+                prev.copy(
+                    isRunning = false,
+                    phase = if (wasCancelled) AgentPhase.CANCELLED else AgentPhase.COMPLETED,
+                    statusText = if (wasCancelled) "Agent stopped" else "Command finished",
+                    pendingApproval = null,
+                    activeToolName = null
+                )
+            }
+        }
+    }
+
     fun stopAgent(sessionId: String) {
         activeJobs.remove(sessionId)?.cancel()
+        activeRerunJobs.remove(sessionId)?.cancel()
         pendingApprovals.entries
             .filter { entry ->
                 _agentStates.value[sessionId]?.pendingApproval?.approvalId == entry.key
