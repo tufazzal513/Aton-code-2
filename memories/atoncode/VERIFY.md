@@ -1304,3 +1304,13 @@ Push: `5c14ffda` (5 ফাইল, 176,845 B) · CI #136 `49745036437` in progres
 | Action | PASS | `PATCH /repos/tufazzal513/Aton-code-2 {private:false}` → GET repo returns `"private": false, "visibility": "public"` |
 | Safety | PASS | `grep -rlnE` for key patterns in the local repo: only dummy tokens inside unit tests (`Phase8GitHubAuthTest`, `Phase5AgentEngineTest`, `Step6cCommandApprovalContractTest`) — no real secrets |
 
+## Folder layout cleanup (2026-12-22, user) — root now only `AtonCode/` + `memories/`
+
+| Check | Result | Evidence |
+|---|---|---|
+| Moved into `memories/` | PASS | `mv` on same disk: `AtonCode logo/` → `memories/AtonCode logo/` (34 files), `reference/` → `memories/reference/` (18 files; AntiGem at `memories/reference/antigem/`), `d.txt` → `memories/d.txt` (4546 B), `.aton/` → `memories/.aton/` (bangla-response SKILL.md) |
+| Root listing | PASS | `ls -A /storage/emulated/0/ClosedCodeProject/` → only `AtonCode` and `memories` (2 entries) |
+| Code untouched | PASS | `AtonCode/` file count 326 before = 326 after; no code file references `ClosedCodeProject` (`grep -rln ClosedCodeProject AtonCode` = 0) |
+| Path references updated | PASS | `memories/00-INDEX.md` (tree + attachments branch), `memories/05-workflow-and-gotchas.md` (root note), `memories/Skills/SKILLS-README.md` (`.aton` path), `memories/atoncode/00-READ-FIRST.md` (#9 Folder layout), `memories/atoncode/DECISIONS.md` (reference path + new "Folder layout" section), `memories/atoncode/LOGO_INVENTORY.md` (source path), `memories/atoncode/MIX_LIST.md` (reference note), `memories/atoncode/PROGRESS.md` (rule line + reference path). Left as-is on purpose: `memories/push-work/scratch/*.sh` + `mkpush.sh` (old one-off scripts, historical), `memories/atoncode/*_ARCHIVE_*.md`, `memories/atoncode/DECISIONS.md` 2026-12-10 row (`memories folder = .../memories/`, still true) |
+| Memory mirrors pushed | PASS | commit `PENDING` (memory push: `memories/atoncode/{00-READ-FIRST,MIX_LIST,LOGO_INVENTORY,DECISIONS,PROGRESS,VERIFY}.md` + `memories/{00-INDEX,05-workflow-and-gotchas}.md`) — blob shas verified equal to local git blob sha for all 8 |
+
