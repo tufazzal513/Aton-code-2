@@ -1300,6 +1300,7 @@ Push: `5c14ffda` (5 ফাইল, 176,845 B) · CI #136 `49745036437` in progres
 | Check | Result | Evidence |
 |---|---|---|
 | User instruction | PASS | "repo public takby taholy GitHub action basi use korty parbo free plan a" → permanent memory rule (00-READ-FIRST #8, DECISIONS RULE R, RESUME_PROTOCOL resolution log, MIX_LIST note, PROGRESS) |
+| Private-request confirmation rule (added 2026-12-22) | PASS | user: "amiu jodi repo private korar kota boli taholy amer kasa aber confirmation chiby confirm na holy public oi takby" → saved in 00-READ-FIRST #8, DECISIONS RULE R (first bullet), RESUME_PROTOCOL resolution log, PROGRESS, 00-INDEX: if the user asks to make the repo private, first ask for explicit confirmation; without a clear yes, do nothing — repo stays PUBLIC |
 | Action | PASS | `PATCH /repos/tufazzal513/Aton-code-2 {private:false}` → GET repo returns `"private": false, "visibility": "public"` |
 | Safety | PASS | `grep -rlnE` for key patterns in the local repo: only dummy tokens inside unit tests (`Phase8GitHubAuthTest`, `Phase5AgentEngineTest`, `Step6cCommandApprovalContractTest`) — no real secrets |
 
