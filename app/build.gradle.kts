@@ -29,6 +29,13 @@ android {
     versionCode = 1
     versionName = "1.0.0"
 
+    // VIS-1: visible build identity. CI sets GITHUB_RUN_NUMBER / GITHUB_SHA
+    // automatically; local builds fall back to "dev" so nothing breaks.
+    val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.takeIf { it.isNotBlank() } ?: "dev"
+    val shortSha = System.getenv("GITHUB_SHA")?.takeIf { it.isNotBlank() }?.take(7) ?: "dev"
+    buildConfigField("String", "BUILD_NUMBER", "\"$buildNumber\"")
+    buildConfigField("String", "COMMIT_SHA", "\"$shortSha\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

@@ -1,0 +1,71 @@
+package com.atoncode.app.feature.settings
+
+/**
+ * VIS-1: one "What's new" row shown under Settings > About > What's new.
+ *
+ * The list is bundled in [WhatsNewData.RAW] (a small pipe-separated text file
+ * kept in code so the app can read it with no I/O and unit tests can parse it
+ * directly). Newest entry first, enforced by [WhatsNewParser.parse].
+ */
+data class WhatsNewEntry(
+    val date: String,
+    val buildNumber: String,
+    val tag: WhatsNewTag,
+    val text: String
+)
+
+/** The two tags the user asked for, in Bengali. */
+enum class WhatsNewTag(val label: String) {
+    VISIBLE("দেখার মতো"),
+    INTERNAL("ভেতরের কাজ")
+}
+
+object WhatsNewParser {
+    /**
+     * Parses the bundled data: one entry per non-blank line, fields separated
+     * by `|` — `date|build|tag|text`. Lines starting with `#` are comments.
+     * Returns entries sorted newest-first (numeric build number descending,
+     * ties by date descending; non-numeric builds last in file order).
+     * Malformed lines are skipped instead of crashing the About screen.
+     */
+    fun parse(raw: String): List<WhatsNewEntry> {
+        val out = mutableListOf<WhatsNewEntry>()
+        for (line in raw.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val parts = trimmed.split('|', limit = 4)
+            if (parts.size != 4) continue
+            val date = parts[0].trim()
+            val build = parts[1].trim()
+            val tag = when (parts[2].trim()) {
+                WhatsNewTag.VISIBLE.label, "VISIBLE" -> WhatsNewTag.VISIBLE
+                WhatsNewTag.INTERNAL.label, "INTERNAL" -> WhatsNewTag.INTERNAL
+                else -> continue
+            }
+            val text = parts[3].trim()
+            if (date.isEmpty() || build.isEmpty() || text.isEmpty()) continue
+            out += WhatsNewEntry(date, build, tag, text)
+        }
+        return out.sortedWith(
+            compareByDescending<WhatsNewEntry> { it.buildNumber.toIntOrNull() ?: -1 }
+                .thenByDescending { it.date }
+        )
+    }
+}
+
+/** The bundled data. Add one new entry for every push (newest build first). */
+object WhatsNewData {
+    val RAW: String = """
+        # date|build|tag|text
+        # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
+        2026-12-22|174|দেখার মতো|Settings > About-এ এখন Build নম্বর ও ছোট commit sha দেখা যায়, আর নতুন "কী নতুন" স্ক্রিনে প্রতিটি পরিবর্তন তারিখ-সহ দেখানো হয়।
+        2026-12-22|169|ভেতরের কাজ|শেল পার্সার ও কমান্ড পলিসির সোর্স ফাইল পুনরুদ্ধার (base64-পুশ দুর্ঘটনার পরে) — অ্যাপের আচরণ আগের মতোই।
+        2026-12-22|167|ভেতরের কাজ|AntiGem রেফারেন্সের পোর্ট-ম্যাপ (MIX_LIST.md) সংরক্ষণ।
+        2026-12-22|164|ভেতরের কাজ|শেল কমান্ডের child-process environment নিরাপদভাবে সেট করা হয়েছে।
+        2026-12-21|153|দেখার মতো|"Allow shell commands" সুইচ (Settings > Agent > Commands) — ডিফল্টে বন্ধ; চালু করলেও প্রতিটি কমান্ড নীতি-গেট ও অনুমোদনের ভেতর দিয়ে যায়।
+        2026-12-21|143|দেখার মতো|কমান্ড অনুমোদন ডায়ালগ: চালানোর আগে কমান্ড, কারণ, ঝুঁকি ও ওয়ার্কিং ডিরেক্টরি স্পষ্ট দেখা যায়; wildcard / $ / ব্র্যাকেট যুক্ত কমান্ড নিজে থেকে চলে না।
+        2026-12-21|139|দেখার মতো|নতুন চ্যাট শেল: বটম-বার Chat · Projects · Settings, ড্রয়ার, AntiGem-ধাঁচের রঙ ও গোল্ড "Aton Gold" থিম।
+    """.trimIndent()
+
+    fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)
+}

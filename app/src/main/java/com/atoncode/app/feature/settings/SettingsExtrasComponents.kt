@@ -1040,9 +1040,11 @@ fun ConnectionSectionCard(
 }
 
 @Composable
-fun AboutSectionCard() {
+fun AboutSectionCard(onOpenWhatsNew: (() -> Unit)? = null) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("about_section"),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
@@ -1070,10 +1072,27 @@ fun AboutSectionCard() {
                 StatusChip(text = "v1.0", tone = StatusChipTone.NEUTRAL, monospace = true)
             }
             Text(
+                text = "Build #${com.atoncode.app.BuildConfig.BUILD_NUMBER} (${com.atoncode.app.BuildConfig.COMMIT_SHA})",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("about_build_number")
+            )
+            Text(
                 text = "On-device AI coding agent. Bring your own API key; your keys stay on this device and are sent only to the provider you choose.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (onOpenWhatsNew != null) {
+                SettingsItemRow(
+                    title = "কী নতুন",
+                    subtitle = "সর্বশেষ পরিবর্তনগুলো দেখুন",
+                    icon = Icons.Rounded.AutoAwesome,
+                    tileTint = AtonTileTint.AMBER,
+                    testTag = "about_whats_new_row",
+                    showDivider = false,
+                    onClick = onOpenWhatsNew
+                )
+            }
         }
     }
 }

@@ -60,6 +60,10 @@ data object SettingsAppRoute
 @Serializable
 data object ThemeGalleryRoute
 
+/** VIS-1: "What's new" list, opened from Settings → App → About. */
+@Serializable
+data object WhatsNewRoute
+
 /** S3: the shell drawer's Chat tab. Renders the most recent chat inline
  *  (AntiGem-style chat-centric home) and falls back to a "new chat" empty state.
  *  The session list itself stays on [SessionsRoute], reachable from the drawer. */

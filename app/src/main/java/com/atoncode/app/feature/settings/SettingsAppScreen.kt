@@ -35,6 +35,7 @@ import com.atoncode.app.core.ui.theme.LocalAtonTokens
 fun SettingsAppScreen(
     viewModel: SettingsViewModel,
     onOpenThemeGallery: () -> Unit = {},
+    onOpenWhatsNew: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -86,7 +87,7 @@ fun SettingsAppScreen(
             }
 
             item(key = "about_section") {
-                AboutSectionCard()
+                AboutSectionCard(onOpenWhatsNew = onOpenWhatsNew)
             }
         }
     }

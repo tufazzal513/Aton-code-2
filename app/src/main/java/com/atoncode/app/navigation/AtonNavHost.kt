@@ -78,6 +78,7 @@ import com.atoncode.app.feature.settings.SettingsScreen
 import com.atoncode.app.feature.settings.SettingsViewModel
 import com.atoncode.app.feature.settings.SettingsWorkspaceScreen
 import com.atoncode.app.feature.settings.ThemeGalleryScreen
+import com.atoncode.app.feature.settings.WhatsNewScreen
 import com.atoncode.app.feature.github.GitHubControlCenterScreen
 import com.atoncode.app.feature.github.GitHubSection
 import com.atoncode.app.feature.github.GitHubViewModel
@@ -124,6 +125,7 @@ private fun isTabSelected(destination: NavDestination?, route: Any): Boolean {
             destination.hasRoute<SettingsWorkspaceRoute>() ||
             destination.hasRoute<SettingsAppRoute>() ||
             destination.hasRoute<ThemeGalleryRoute>() ||
+            destination.hasRoute<WhatsNewRoute>() ||
             destination.hasRoute<ProvidersRoute>()
         BrowserRoute -> destination.hasRoute<BrowserRoute>()
         else -> false
@@ -495,6 +497,13 @@ fun AtonNavHost(
                         SettingsAppScreen(
                             viewModel = vm,
                             onOpenThemeGallery = { navController.navigate(ThemeGalleryRoute) },
+                            onOpenWhatsNew = { navController.navigate(WhatsNewRoute) },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<WhatsNewRoute> {
+                        WhatsNewScreen(
                             onBack = { navController.popBackStack() }
                         )
                     }
