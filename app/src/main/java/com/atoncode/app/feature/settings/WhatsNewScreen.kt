@@ -53,7 +53,7 @@ fun WhatsNewScreen(
         containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
-                title = { Text("New Futures") },
+                title = { Text("New Features") },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
