@@ -1254,3 +1254,18 @@ Push: `5c14ffda` (5 ফাইল, 176,845 B) · CI #136 `49745036437` in progres
 **Forbidden areas:** `targetSdk` 28, settings `Keys`, Room DB version (12)/`aton_code.db`, DataStore `aton_preferences`, signing/keystore, artifact name, theme colours/logo — সব অপরিবর্তিত; নতুন `Color(0x…)` নেই; protected/new DB নেই (5e backup বিদ্যমান `.aton_trash`-এ)।
 **অমীমাংসিত/সীমাবদ্ধতা:** (১) SAF-এ atomic rename নেই — backup+restore best-effort (documented, honest error); (২) version check `lastModified`-ভিত্তিক (same-ms + same-size পরিবর্তন ধরতে নাও পারে); (৩) 5f per-message undo → Step 9; (৪) device-only visual checks (notification icon 24dp, Bengali mono glyph, API 28 UI) এখনো unverified।
 
+## VIS-1 (2026-12-22) — Build identity + What's new screen
+
+| Check | Result | Evidence |
+|---|---|---|
+| `build.gradle.kts` buildConfigField | PASS | `BUILD_NUMBER`/`COMMIT_SHA` from `GITHUB_RUN_NUMBER`/`GITHUB_SHA` (`take(7)`), fallback `"dev"`; `targetSdk` 28, versionCode/Name unchanged; workflow untouched |
+| About shows build | PASS | `SettingsExtrasComponents.kt` `AboutSectionCard(onOpenWhatsNew)` → `Build #N (sha)` with testTag `about_build_number`; `about_section` tag on card |
+| What's new screen | PASS | new `WhatsNewScreen.kt` (`whats_new_screen`, `whats_new_back`, `whats_new_build_<n>`), LazyColumn cards with `#build`, date, tag chip, Bengali text |
+| Bundled data | PASS | new `WhatsNew.kt`: `WhatsNewEntry`, `WhatsNewTag` (`দেখার মতো`, `ভেতরের কাজ`), `WhatsNewParser.parse` (skip blank/`#`/malformed, split limit 4, numeric build desc, non-numeric last), 7 entries (174 দেখার মতো, 169/167/164 ভেতরের কাজ, 153/143/139 দেখার মতো) |
+| Navigation | PASS | `Routes.kt` `WhatsNewRoute`; `AtonNavHost.kt` import `WhatsNewScreen`, `isTabSelected` Settings branch, `onOpenWhatsNew`, `composable<WhatsNewRoute>` |
+| Tests | PASS (static) | new `WhatsNewParserTest.kt` (10 tests: parse, English tag alias, malformed skip, pipe-in-text, sort, non-numeric, bundled data, labels, blank) — not executed locally (no JDK) |
+| Diagnostics | PASS | 8 files OK |
+| Bypass grep | PASS | `grep -rln 'bypass\|Bypass' app/src/test/` = 0 |
+| Push safety (RULE P) | PASS | `59c4af04` 8 files + `8468cc9d` fix; all 9 blob shas equal to local git blob sha; first 3 lines of remote `WhatsNew.kt` = real source |
+| CI | pending at push time | #174 `59c4af04`, #175 `8468cc9d` in_progress |
+
