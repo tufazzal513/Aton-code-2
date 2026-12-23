@@ -188,7 +188,7 @@ fun GitHubHomeScreen(
                 } else {
                     SettingsItemRow(
                         title = "Connect GitHub account",
-                        subtitle = "Device Flow (recommended), Personal Access Token, or verified App Links OAuth",
+                        subtitle = "Device Flow (recommended) or Personal Access Token",
                         icon = Icons.Rounded.Login,
                         tileTint = AtonTileTint.BLUE,
                         showDivider = false,
@@ -404,8 +404,10 @@ fun GitHubLoginScreen(
     var patInput by remember { mutableStateOf("") }
     var showToken by remember { mutableStateOf(false) }
     var oauthClientId by remember { mutableStateOf("") }
-    var appLinkRedirectUri by remember { mutableStateOf("") }
-    var digitalAssetLinksVerified by remember { mutableStateOf(false) }
+    // Browser OAuth is intentionally not offered any more: the app declares no
+    // verified App Link callback, so a browser tab could never return the
+    // result. Device Flow and PAT are the only sign-in routes on screen.
+    val offeredMethods = GitHubAuthMethod.entries.filterNot { it == GitHubAuthMethod.BROWSER_OAUTH }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -431,7 +433,7 @@ fun GitHubLoginScreen(
 
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GitHubAuthMethod.entries.forEach { method ->
+                offeredMethods.forEach { method ->
                     FilterChip(
                         selected = authTab == method,
                         onClick = { authTab = method },
@@ -447,6 +449,15 @@ fun GitHubLoginScreen(
                     )
                 }
             }
+        }
+
+        item {
+            Text(
+                text = "Browser OAuth is disabled: no verified App Link callback is configured, so a browser sign-in could not return to the app. Use Device Flow (recommended) or a Personal Access Token.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("github_oauth_disabled_note")
+            )
         }
 
         when (authTab) {
@@ -486,68 +497,17 @@ fun GitHubLoginScreen(
                 }
             }
 
+            // Not offered on screen (see offeredMethods); kept only so the
+            // `when` over GitHubAuthMethod stays exhaustive. No inputs, no
+            // launch button — a browser tab here could never come back.
             GitHubAuthMethod.BROWSER_OAUTH -> item {
-                SettingsCard(title = "Browser OAuth 2.0 + PKCE (verified App Links)") {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "Insecure custom URI schemes (atoncode://) are disabled to prevent intent hijacking. Configure a verified HTTPS Android App Link callback (e.g. https://auth.yourdomain.com/github/oauth/callback) backed by /.well-known/assetlinks.json. Uses S256 PKCE + CSRF state with no embedded client secret.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = oauthClientId,
-                            onValueChange = { oauthClientId = it },
-                            label = { Text("GitHub OAuth / App Client ID") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            textStyle = AtonMonoTypography.small,
-                            modifier = Modifier.fillMaxWidth().testTag("github_oauth_client_id_input")
-                        )
-                        OutlinedTextField(
-                            value = appLinkRedirectUri,
-                            onValueChange = { appLinkRedirectUri = it },
-                            label = { Text("Verified HTTPS App Link redirect URI") },
-                            placeholder = { Text("https://auth.yourdomain.com/github/oauth/callback") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            textStyle = AtonMonoTypography.small,
-                            modifier = Modifier.fillMaxWidth().testTag("github_oauth_redirect_input")
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Checkbox(
-                                checked = digitalAssetLinksVerified,
-                                onCheckedChange = { digitalAssetLinksVerified = it },
-                                modifier = Modifier.testTag("github_oauth_assetlinks_checkbox")
-                            )
-                            Text(
-                                "Digital Asset Links (.well-known/assetlinks.json) verified for this domain",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                val sess = viewModel.startBrowserOAuth(
-                                    clientId = oauthClientId,
-                                    redirectUri = appLinkRedirectUri,
-                                    digitalAssetLinksVerified = digitalAssetLinksVerified
-                                )
-                                if (sess != null) {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sess.authorizeUrl)))
-                                    }
-                                }
-                            },
-                            enabled = oauthClientId.isNotBlank() && appLinkRedirectUri.isNotBlank() && digitalAssetLinksVerified && !state.isLoading,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_oauth_launch_btn")
-                        ) {
-                            Text("Authorize via verified App Link")
-                        }
-                    }
+                SettingsCard(title = "Browser OAuth is not available") {
+                    Text(
+                        text = "This build has no verified HTTPS App Link callback registered, so GitHub could not redirect back into the app. Sign in with Device Flow (recommended) or a Personal Access Token instead.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
                 }
             }
 
