@@ -1,21 +1,7 @@
 <resources>
     <string name="app_name">ATON CODE</string>
-    <string name="app_tagline">Your AI. Your Code. Your Device.</string>
-    <string name="nav_sessions">Sessions</string>
-    <string name="nav_projects">Projects</string>
-    <string name="nav_settings">Settings</string>
-    <string name="new_session">New Session</string>
-    <string name="search_sessions_hint">Search sessions…</string>
-    <string name="search_projects_hint">Search projects…</string>
-    <string name="onboarding_heading">What do you want to build today?</string>
-    <string name="onboarding_subtitle">Your AI coding agent is ready to help.</string>
-    <string name="mode_build">BUILD</string>
-    <string name="mode_plan">PLAN</string>
-    <string name="mode_build_desc">AI can make approved changes to project files.</string>
-    <string name="mode_plan_desc">AI analyzes the project and creates a plan without modifying files.</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_start">Start</string>
-    <string name="action_save">Save</string>
     <string name="action_delete">Delete</string>
     <string name="action_rename">Rename</string>
     <string name="sessions_title">Sessions</string>
