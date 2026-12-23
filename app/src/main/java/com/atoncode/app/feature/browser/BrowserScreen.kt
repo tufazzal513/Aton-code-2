@@ -175,6 +175,21 @@ fun BrowserScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            uiState.errorText?.let { message ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("browser_error_banner")
+                ) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -201,7 +216,10 @@ fun BrowserScreen(
 
 /** Resolves and loads a URL inside the live WebView, if there is one. */
 private fun loadInWebView(webView: WebView?, url: String) {
-    webView?.loadUrl(url)
+    val decision = BrowserUrlPolicy.decide(url)
+    if (decision is BrowserUrlDecision.Allowed) {
+        webView?.loadUrl(decision.url)
+    }
 }
 
 @Composable
@@ -339,6 +357,15 @@ private fun BrowserWebView(
                 settings.domStorageEnabled = true
                 settings.useWideViewPort = true
                 settings.loadWithOverviewMode = true
+                // Phase B security hardening: the preview browser only loads
+                // http(s) pages, so local file/content access and mixed content
+                // stay off, popups cannot open new windows, and Safe Browsing
+                // stays enabled where the platform WebView supports it.
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.setSupportMultipleWindows(false)
+                settings.safeBrowsingEnabled = true
             }
         }
         // Re-attach the listener objects only when the ViewModel changes.
@@ -361,6 +388,18 @@ private fun BrowserWebView(
                 }
             }
             webView.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val target = request.url?.toString().orEmpty()
+                    val decision = BrowserUrlPolicy.decide(target)
+                    return when (decision) {
+                        is BrowserUrlDecision.Allowed -> false
+                        is BrowserUrlDecision.Blocked -> {
+                            viewModel.onNavigationBlocked(target)
+                            true
+                        }
+                    }
+                }
+
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     viewModel.onPageStarted(url.orEmpty())
                 }
@@ -403,7 +442,8 @@ private fun BrowserWebView(
         // Load the initial/current URL once, when the WebView is first created.
         androidx.compose.runtime.LaunchedEffect(webView) {
             val initial = viewModel.uiState.value.currentUrl
-            if (initial.isNotBlank()) webView.loadUrl(initial)
+            val decision = BrowserUrlPolicy.decide(initial)
+            if (decision is BrowserUrlDecision.Allowed) webView.loadUrl(decision.url)
         }
     }
 }
@@ -496,3 +536,5 @@ private fun BrowserConsoleStrip(
         }
     }
 }
+
+

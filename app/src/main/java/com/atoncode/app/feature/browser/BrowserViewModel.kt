@@ -45,12 +45,14 @@ class BrowserViewModel(
 ) : ViewModel() {
 
     private val console = BrowserConsole()
-    private val initialResolved = normalizeUrl(initialUrl)
+    private val initialDecision = BrowserUrlPolicy.decide(initialUrl)
+    private val initialResolved = (initialDecision as? BrowserUrlDecision.Allowed)?.url.orEmpty()
 
     private val _uiState = MutableStateFlow(
         BrowserUiState(
             addressText = initialResolved,
-            currentUrl = initialResolved
+            currentUrl = initialResolved,
+            errorText = (initialDecision as? BrowserUrlDecision.Blocked)?.reason
         )
     )
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -61,16 +63,39 @@ class BrowserViewModel(
 
     /** Resolve the address bar into a page to load; returns the URL or null. */
     fun submitAddress(): String? {
-        val resolved = normalizeUrl(_uiState.value.addressText)
-        if (resolved.isBlank()) return null
-        _uiState.update { it.copy(currentUrl = resolved, addressText = resolved, errorText = null) }
-        return resolved
+        return when (val decision = BrowserUrlPolicy.decide(_uiState.value.addressText)) {
+            is BrowserUrlDecision.Allowed -> {
+                _uiState.update {
+                    it.copy(currentUrl = decision.url, addressText = decision.url, errorText = null)
+                }
+                decision.url
+            }
+
+            is BrowserUrlDecision.Blocked -> {
+                _uiState.update { it.copy(errorText = decision.reason) }
+                null
+            }
+        }
     }
 
     fun loadUrl(url: String) {
-        val resolved = normalizeUrl(url)
-        if (resolved.isBlank()) return
-        _uiState.update { it.copy(currentUrl = resolved, addressText = resolved, errorText = null) }
+        when (val decision = BrowserUrlPolicy.decide(url)) {
+            is BrowserUrlDecision.Allowed -> _uiState.update {
+                it.copy(currentUrl = decision.url, addressText = decision.url, errorText = null)
+            }
+
+            is BrowserUrlDecision.Blocked -> _uiState.update { it.copy(errorText = decision.reason) }
+        }
+    }
+
+    /** A page link or redirect was refused by [BrowserUrlPolicy]. */
+    fun onNavigationBlocked(url: String) {
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                errorText = "Blocked navigation: only http(s) pages are allowed (" + url.take(120) + ")."
+            )
+        }
     }
 
     fun onPageStarted(url: String) {
@@ -123,29 +148,6 @@ class BrowserViewModel(
     fun clearConsole() {
         console.clear()
         _uiState.update { it.copy(consoleEntries = console.snapshot) }
-    }
-
-    companion object {
-        /**
-         * Accepts a full URL, a bare host, a local absolute path, or a
-         * `content://` / `file://` URI. Bare hosts default to https.
-         */
-        fun normalizeUrl(raw: String?): String {
-            val trimmed = raw?.trim().orEmpty()
-            if (trimmed.isEmpty()) return ""
-            val lower = trimmed.lowercase()
-            return when {
-                lower.startsWith("http://") ||
-                    lower.startsWith("https://") ||
-                    lower.startsWith("file://") ||
-                    lower.startsWith("content://") ||
-                    lower.startsWith("about:") -> trimmed
-
-                trimmed.startsWith("/") -> "file://$trimmed"
-                trimmed.contains("://") -> trimmed
-                else -> "https://$trimmed"
-            }
-        }
     }
 
     class Factory(private val initialUrl: String?) : ViewModelProvider.Factory {
