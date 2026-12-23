@@ -10,8 +10,10 @@ package com.atoncode.app.feature.settings.registry
  *  * `preferenceKeys` maps every DataStore key to exactly one entry, so a
  *    search hit can scroll to the row that owns the key (`focusKey`).
  *  * Only names and keywords are searchable — never stored values.
- *  * The 22-key-to-62-entry mapping is verified by a unit test, so silently
- *    renaming a DataStore key fails CI instead of losing user settings.
+ *  * Every DataStore key is owned by exactly one entry, verified by a unit
+ *    test, so renaming a key fails CI instead of losing user settings.
+ *  * Every destination and focusKey is verified against the real screens by
+ *    SettingsDestinationRealityTest, so no result can land on nothing.
  */
 object SettingsRegistry {
 
@@ -104,8 +106,8 @@ object SettingsRegistry {
                 "english", "auto", "reply language"
             ),
             iconKey = "language",
-            destination = SettingsDestination.SubPage(SettingsSubPage.GENERAL),
-            focusKey = "ai_language_section",
+            destination = SettingsDestination.SubPage(SettingsSubPage.AI),
+            focusKey = "reasoning_section",
             preferenceKeys = listOf("ai_response_language")
         ),
         SettingEntry(
@@ -118,7 +120,7 @@ object SettingsRegistry {
                 "tts", "speak", "completion", "onboarding"
             ),
             iconKey = "notifications",
-            destination = SettingsDestination.SubPage(SettingsSubPage.GENERAL),
+            destination = SettingsDestination.SubPage(SettingsSubPage.AGENT),
             focusKey = "background_work_section",
             preferenceKeys = listOf(
                 "background_work_enabled", "background_notifications",
@@ -193,8 +195,7 @@ object SettingsRegistry {
             section = SettingsSection.AI,
             keywords = listOf("mcp", "servers", "server", "tools", "tool", "http", "resources", "prompts"),
             iconKey = "hub",
-            destination = SettingsDestination.Dialog(SettingsDialogTarget.MCP),
-            focusKey = "mcp_section"
+            destination = SettingsDestination.Dialog(SettingsDialogTarget.MCP)
         ),
         SettingEntry(
             id = "ai.websearch",
@@ -215,12 +216,12 @@ object SettingsRegistry {
         SettingEntry(
             id = "ai.tool_calling",
             title = "Tool calling",
-            summary = "Native or structured tool calls per model",
+            summary = "Per-model native or structured tool calls — picked in the chat model picker",
             section = SettingsSection.AI,
             keywords = listOf("tool calling", "tool use", "structured", "native", "function calling", "json mode"),
             iconKey = "hub",
             destination = SettingsDestination.SubPage(SettingsSubPage.AI),
-            focusKey = "reasoning_section",
+            focusKey = "providers_section",
             preferenceKeys = listOf("tool_calling_mode_by_model_json")
         ),
 
@@ -236,7 +237,6 @@ object SettingsRegistry {
             ),
             iconKey = "shield",
             destination = SettingsDestination.Dialog(SettingsDialogTarget.PERMISSIONS),
-            focusKey = "auto_approve_section",
             preferenceKeys = listOf("permission_mode")
         ),
         SettingEntry(
@@ -250,7 +250,7 @@ object SettingsRegistry {
                 "shell tool", "workspace shell tool", "run_command"
             ),
             iconKey = "code",
-            destination = SettingsDestination.SubPage(SettingsSubPage.DEVELOP),
+            destination = SettingsDestination.SubPage(SettingsSubPage.AGENT),
             focusKey = "commands_exec_section",
             preferenceKeys = listOf("auto_approve_commands", "command_timeout_seconds", "shell_tool_enabled")
         ),
@@ -310,7 +310,7 @@ object SettingsRegistry {
                 "git", "owner", "branch", "account", "client id", "sign in"
             ),
             iconKey = "github",
-            destination = SettingsDestination.SubPage(SettingsSubPage.GITHUB),
+            destination = SettingsDestination.SubPage(SettingsSubPage.WORKSPACE),
             focusKey = "github_section",
             preferenceKeys = listOf(
                 "github_selected_account_id", "github_selected_owner",
@@ -330,7 +330,7 @@ object SettingsRegistry {
                 "permissions", "disconnect", "migration", "onboarding"
             ),
             iconKey = "storage",
-            destination = SettingsDestination.SubPage(SettingsSubPage.STORAGE),
+            destination = SettingsDestination.SubPage(SettingsSubPage.WORKSPACE),
             focusKey = "storage_section",
             preferenceKeys = listOf(
                 "custom_saf_workspace_uri", "storage_onboarding_dismissed",
@@ -374,16 +374,6 @@ object SettingsRegistry {
 
         // ----------------------------------------------------------------- SYSTEM
         SettingEntry(
-            id = "system.diagnostics",
-            title = "Diagnostics",
-            summary = "Probe the shell environment and diagnostics",
-            section = SettingsSection.SYSTEM,
-            keywords = listOf("diagnostics", "troubleshoot", "probe", "log", "error", "environment", "paths"),
-            iconKey = "bug",
-            destination = SettingsDestination.SubPage(SettingsSubPage.SYSTEM),
-            focusKey = "native_prefix_section"
-        ),
-        SettingEntry(
             id = "system.agent",
             title = "Agent defaults",
             summary = "Default agent mode, effort and context limit",
@@ -417,7 +407,7 @@ object SettingsRegistry {
             section = SettingsSection.SYSTEM,
             keywords = listOf("about", "version", "build", "update", "app info"),
             iconKey = "info",
-            destination = SettingsDestination.SubPage(SettingsSubPage.SYSTEM),
+            destination = SettingsDestination.SubPage(SettingsSubPage.APP),
             focusKey = "about_section"
         )
     )

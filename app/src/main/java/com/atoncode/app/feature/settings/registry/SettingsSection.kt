@@ -41,21 +41,24 @@ enum class SettingsSection(
     SYSTEM(
         key = "system",
         title = "System",
-        summary = "Diagnostics, privacy, licences, about",
+        summary = "Agent defaults, privacy, licences, about",
         iconKey = "settings"
     )
 }
 
-/** Sub-pages a setting can open. Mapped to real navigation routes in the UI layer. */
+/**
+ * Where a search result lands. Every value is backed by something real:
+ *  * [APP] -> SettingsAppScreen (theme, language, about)
+ *  * [WORKSPACE] -> SettingsWorkspaceScreen (storage, editor, GitHub card)
+ *  * [AI] -> SettingsScreen, the "AI" group (providers, auto-switch, reasoning, skills)
+ *  * [AGENT] -> SettingsScreen, the "Agent" group (permissions, MCP, commands, background)
+ * SettingsDestinationRealityTest checks each one against the real screens.
+ */
 enum class SettingsSubPage {
-    GENERAL,
     APP,
-    AI,
-    DEVELOP,
-    SYSTEM,
     WORKSPACE,
-    GITHUB,
-    STORAGE
+    AI,
+    AGENT
 }
 
 /** Dialogs / bottom sheets a setting can open. */

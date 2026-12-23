@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
@@ -33,8 +32,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -48,8 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,7 +77,6 @@ import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.mcp.McpTransportType
 import com.atoncode.app.core.ui.components.AtonTileTint
-import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
@@ -96,6 +90,15 @@ import com.atoncode.app.feature.providers.ConnectedProviderCard
 import com.atoncode.app.feature.providers.CustomProviderDialog
 import com.atoncode.app.feature.providers.FallbackModelChoice
 import com.atoncode.app.feature.providers.ProviderKeysDialog
+import com.atoncode.app.feature.settings.registry.SettingEntry
+import com.atoncode.app.feature.settings.registry.SettingsDestination
+import com.atoncode.app.feature.settings.registry.SettingsDialogTarget
+import com.atoncode.app.feature.settings.registry.SettingsNoResults
+import com.atoncode.app.feature.settings.registry.SettingsRegistry
+import com.atoncode.app.feature.settings.registry.SettingsResultRow
+import com.atoncode.app.feature.settings.registry.SettingsResultsHeader
+import com.atoncode.app.feature.settings.registry.SettingsSearchField
+import com.atoncode.app.feature.settings.registry.SettingsSubPage
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 
@@ -148,7 +151,8 @@ fun SettingsScreen(
     // S2-10: the settings home used to be one long scroll of 17 cards. Now the
     // cards live under four collapsible group headers (AI / Agent / Workspace /
     // App), AntiGem style: open one group at a time so the page reads clean.
-    // A search term force-opens every group so matches are never hidden.
+    // A search term replaces the groups with a flat list of registry results,
+    // so collapsed groups can never hide a match.
     var expandedGroup by remember { mutableStateOf<String?>(null) }
     var pendingScrollSection by remember { mutableStateOf<String?>(null) }
 
@@ -248,126 +252,115 @@ fun SettingsScreen(
     }
 
     val trimmedQuery = searchQuery.trim()
-    fun matches(vararg terms: String): Boolean {
-        if (trimmedQuery.isEmpty()) return true
-        return terms.any { it.contains(trimmedQuery, ignoreCase = true) }
+
+    // Search is registry-driven (SettingsRegistry): a result is a fixed entry
+    // with a real destination — never a provider/skill/MCP/command name. Those
+    // dynamic names are user data, so they are deliberately not indexed.
+    val searchResults: List<SettingEntry> = remember(trimmedQuery) {
+        if (trimmedQuery.isEmpty()) emptyList() else SettingsRegistry.search(trimmedQuery)
     }
 
-    val showProviders = matches(
-        "providers", "api keys", "models", "fetch models", "custom endpoint",
-        "export", "import", "share", "backup",
-        *connectedProviders.map { it.name }.toTypedArray()
-    )
-    val showAutoSwitch = matches("auto-switch", "auto switch", "fallback", "limit", "quota")
-    val showReasoning = matches(
-        "reasoning", "effort", "max output tokens", "temperature",
-        "context", "sliding", "token budget", "ai response language",
-        "language", "bengali", "english", "auto"
-    )
-    val showSkills = matches(
-        "skills", "reusable instructions", "markdown skill",
-        *uiState.skills.map { it.name }.toTypedArray(),
-        *uiState.projectSkills.map { it.name }.toTypedArray()
-    )
-    val showAutoApprove = matches("auto-approve", "permissions", "full project access", "risky")
-    val showPermissionRules = matches("permission rules", "wildcard", "allow", "ask", "deny")
-    val showMcp = matches(
-        "mcp", "servers", "tools", "http",
-        *uiState.mcpServers.map { it.name }.toTypedArray()
-    )
-    val showCustomCommands = matches(
-        "custom commands", "slash commands", "command",
-        *uiState.customCommands.map { it.name }.toTypedArray(),
-        *uiState.projectCustomCommands.map { it.name }.toTypedArray()
-    )
-    val showBackgroundWork = matches("background work", "voice", "notifications", "battery", "tts")
-    val showCommandsExec = matches("commands", "execution", "timeout", "auto-approve commands")
-    val showStorage = matches("storage", "workspace", "folder", "files", "saf")
-    val showEditorFiles = matches(
-        "editor", "files", "code", "font size", "tab size", "spaces",
-        "word wrap", "line numbers", "autosave", "brackets", "whitespace",
-        "hidden files", "ignored", "tree"
-    )
-    val showGitHub = matches("github", "pat", "token", "device flow", "repositories", "git")
-    val showConnection = matches("connection", "project folder", "disconnect")
-    val showAppearance = matches("appearance", "theme", "dark", "light", "system", "app language")
-    val showAbout = matches("about", "version", "privacy", "keystore", "open-source")
+    // Resolve a search result to an action. Every branch opens something real:
+    // a dialog hosted here, one of the two sub-screens, or this screen's own
+    // group scrolled to `focusKey`.
+    fun openResult(entry: SettingEntry) {
+        when (val destination = entry.destination) {
+            is SettingsDestination.Dialog -> {
+                activeDialog = when (destination.dialog) {
+                    SettingsDialogTarget.AGENT -> ActiveSettingsDialog.AGENT
+                    SettingsDialogTarget.WEB_SEARCH -> ActiveSettingsDialog.WEB_SEARCH
+                    SettingsDialogTarget.MCP -> ActiveSettingsDialog.MCP
+                    SettingsDialogTarget.PERMISSIONS -> ActiveSettingsDialog.PERMISSIONS
+                    SettingsDialogTarget.BACKGROUND_TASKS -> ActiveSettingsDialog.BACKGROUND_TASKS
+                    SettingsDialogTarget.CLEAR_HISTORY -> ActiveSettingsDialog.CLEAR_HISTORY
+                    SettingsDialogTarget.PRIVACY -> ActiveSettingsDialog.PRIVACY
+                    SettingsDialogTarget.LICENSES -> ActiveSettingsDialog.LICENSES
+                }
+                searchQuery = ""
+            }
+            is SettingsDestination.SubPage -> when (destination.page) {
+                SettingsSubPage.APP -> {
+                    searchQuery = ""
+                    onOpenApp()
+                }
+                SettingsSubPage.WORKSPACE -> {
+                    searchQuery = ""
+                    onOpenWorkspace()
+                }
+                SettingsSubPage.AI -> {
+                    searchQuery = ""
+                    expandedGroup = "AI"
+                    pendingScrollSection = entry.focusKey
+                }
+                SettingsSubPage.AGENT -> {
+                    searchQuery = ""
+                    expandedGroup = "Agent"
+                    pendingScrollSection = entry.focusKey
+                }
+            }
+            is SettingsDestination.External -> Unit
+        }
+    }
 
-    val showAiHeader = showProviders || showAutoSwitch || showReasoning || showSkills
-    val showAgentHeader = showAutoApprove || showPermissionRules ||
-        showMcp ||
-        showCustomCommands || showBackgroundWork || showCommandsExec
-    val showWorkspaceHeader = showStorage || showEditorFiles || showGitHub || showConnection
-    val showAppHeader = showAppearance || showAbout
-    val hasAnyMatches = showAiHeader || showAgentHeader || showWorkspaceHeader || showAppHeader
+    // A group's rows are only laid out when it is open; search replaces the
+    // group list entirely with flat results, so collapsed groups cannot hide a
+    // match.
+    fun groupOpen(name: String): Boolean = expandedGroup == name
 
-    // A group's rows are only laid out when it is open (or while searching, so a
-    // match can never be hidden behind a collapsed header).
-    fun groupOpen(name: String): Boolean = trimmedQuery.isNotEmpty() || expandedGroup == name
-
-    val sectionIndices = remember(
-        trimmedQuery, expandedGroup,
-        showProviders, showAutoSwitch, showReasoning, showSkills,
-        showAutoApprove, showPermissionRules, showMcp,
-        showCustomCommands, showBackgroundWork, showCommandsExec,
-        showStorage, showEditorFiles, showGitHub, showConnection, showAppearance, showAbout
-    ) {
+    // Keyed by the exact strings the registry puts in SettingEntry.focusKey
+    // (which are also the LazyColumn item keys), so a search hit scrolls to its
+    // own card instead of nowhere. SettingsDestinationRealityTest guards that.
+    val sectionIndices = remember(trimmedQuery, expandedGroup) {
         val map = mutableMapOf<String, Int>()
         var idx = 0
         idx++ // search bar
-        if (trimmedQuery.isEmpty()) idx++ // 3-tile status strip
-        if (showAiHeader) {
+        // The group list is only laid out while browsing; while searching the
+        // flat result list replaces it, so its indices stay empty.
+        if (trimmedQuery.isEmpty()) {
+            idx++ // status strip
             idx++ // AI header
             if (groupOpen("AI")) {
-                if (showProviders) { map["providers"] = idx; idx++ }
-                if (showAutoSwitch) { map["auto_switch"] = idx; idx++ }
-                if (showReasoning) { map["reasoning"] = idx; idx++ }
-                if (showSkills) { map["skills"] = idx; idx++ }
+                map["providers_section"] = idx; idx++
+                map["auto_switch_section"] = idx; idx++
+                map["reasoning_section"] = idx; idx++
+                map["skills_section"] = idx; idx++
             }
-        }
-        if (showAgentHeader) {
             idx++ // Agent header
             if (groupOpen("Agent")) {
-                if (showAutoApprove) { map["auto_approve"] = idx; idx++ }
-                if (showPermissionRules) { map["permission_rules"] = idx; idx++ }
-                if (showMcp) { map["mcp"] = idx; idx++ }
-                if (showCustomCommands) { map["custom_commands"] = idx; idx++ }
-                if (showBackgroundWork) { map["background_work"] = idx; idx++ }
-                if (showCommandsExec) { map["commands_exec"] = idx; idx++ }
+                map["auto_approve_section"] = idx; idx++
+                map["permission_rules_section"] = idx; idx++
+                map["mcp_section"] = idx; idx++
+                map["custom_commands_section"] = idx; idx++
+                map["background_work_section"] = idx; idx++
+                map["commands_exec_section"] = idx; idx++
             }
-        }
-        if (showWorkspaceHeader) {
             idx++ // Workspace header
             if (groupOpen("Workspace")) {
-                // One row for the whole Workspace group now (S2-10 step 3): all
-                // four cards moved to SettingsWorkspaceScreen, so every search
-                // key maps to that single link row.
-                if (showStorage || showEditorFiles || showGitHub || showConnection) {
-                    map["storage"] = idx
-                    map["editor_files"] = idx
-                    map["github"] = idx
-                    map["connection"] = idx
-                    idx++
-                }
+                // One link row for the whole Workspace group (S2-10 step 3):
+                // all four cards live in SettingsWorkspaceScreen.
+                map["workspace_link_section"] = idx
+                map["storage_section"] = idx
+                map["editor_files_section"] = idx
+                map["github_section"] = idx
+                map["connection_section"] = idx
+                idx++
             }
-        }
-        if (showAppHeader) {
             idx++ // App header
             if (groupOpen("App")) {
-                // One row for the whole App group now (S2-10 step 4).
-                if (showAppearance || showAbout) {
-                    map["appearance"] = idx
-                    map["about"] = idx
-                    idx++
-                }
+                // One link row for the whole App group (S2-10 step 4).
+                map["app_link_section"] = idx
+                map["appearance_section"] = idx
+                map["about_section"] = idx
+                idx++
             }
         }
         map
     }
 
     // Open the owning group, then scroll to the requested card once it is laid
-    // out (used by the status strip tiles).
-    LaunchedEffect(pendingScrollSection, expandedGroup) {
+    // out (used by the status strip tiles and search results).
+    LaunchedEffect(pendingScrollSection, expandedGroup, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty()) return@LaunchedEffect
         val target = pendingScrollSection ?: return@LaunchedEffect
         sectionIndices[target]?.let { index ->
             listState.animateScrollToItem(index)
@@ -421,44 +414,38 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Inline search bar
             item(key = "settings_search") {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search settings") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier.testTag("settings_search_clear")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search"
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_search_input")
+                SettingsSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it }
                 )
+            }
+
+            // Registry-driven search: flat, ranked results replace the groups.
+            if (trimmedQuery.isNotEmpty()) {
+                if (searchResults.isEmpty()) {
+                    item(key = "settings_empty_search") {
+                        SettingsNoResults(query = trimmedQuery)
+                    }
+                } else {
+                    item(key = "settings_results_header") {
+                        SettingsResultsHeader(
+                            text = if (searchResults.size == 1) {
+                                "1 setting"
+                            } else {
+                                "${searchResults.size} settings"
+                            }
+                        )
+                    }
+                    searchResults.forEach { entry ->
+                        item(key = "result_${entry.id}") {
+                            SettingsResultRow(
+                                entry = entry,
+                                onClick = { openResult(entry) }
+                            )
+                        }
+                    }
+                }
             }
 
             // 3-tile quick status strip
@@ -477,7 +464,7 @@ fun SettingsScreen(
                             subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             onClick = {
                                 expandedGroup = "AI"
-                                pendingScrollSection = "providers"
+                                pendingScrollSection = "providers_section"
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -493,7 +480,7 @@ fun SettingsScreen(
                             },
                             onClick = {
                                 expandedGroup = "Workspace"
-                                pendingScrollSection = "github"
+                                pendingScrollSection = "github_section"
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -503,31 +490,18 @@ fun SettingsScreen(
                 }
             }
 
-            if (!hasAnyMatches) {
-                item(key = "settings_empty_search") {
-                    EmptyState(
-                        icon = Icons.Rounded.SearchOff,
-                        title = "No matching settings",
-                        subtitle = "Try another keyword like providers, GitHub, or language.",
-                        actionLabel = "Clear search",
-                        onAction = { searchQuery = "" },
-                        testTag = "settings_search_empty"
-                    )
-                }
-            }
-
+            // The group list is the browsing view; search shows flat results.
+            if (trimmedQuery.isEmpty()) {
             // GROUP 1: AI
-            if (showAiHeader) {
-                item(key = "section_ai") {
-                    SettingsGroupHeader(
-                        title = "AI",
-                        expanded = groupOpen("AI"),
-                        onToggle = { expandedGroup = if (expandedGroup == "AI") null else "AI" }
-                    )
-                }
+            item(key = "section_ai") {
+                SettingsGroupHeader(
+                    title = "AI",
+                    expanded = groupOpen("AI"),
+                    onToggle = { expandedGroup = if (expandedGroup == "AI") null else "AI" }
+                )
             }
 
-            if (showProviders && groupOpen("AI")) {
+            if (groupOpen("AI")) {
                 item(key = "providers_section") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -792,7 +766,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showAutoSwitch && groupOpen("AI")) {
+            if (groupOpen("AI")) {
                 item(key = "auto_switch_section") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -964,7 +938,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showReasoning && groupOpen("AI")) {
+            if (groupOpen("AI")) {
                 item(key = "reasoning_section") {
                     ReasoningEffortCard(
                         currentEffort = prefs.reasoningEffort,
@@ -983,7 +957,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showSkills && groupOpen("AI")) {
+            if (groupOpen("AI")) {
                 item(key = "skills_section") {
                     val mergedSkills = remember(uiState.skills, uiState.projectSkills) {
                         uiState.skills + uiState.projectSkills
@@ -1004,17 +978,15 @@ fun SettingsScreen(
             }
 
             // GROUP 2: AGENT
-            if (showAgentHeader) {
-                item(key = "section_agent") {
-                    SettingsGroupHeader(
-                        title = "Agent",
-                        expanded = groupOpen("Agent"),
-                        onToggle = { expandedGroup = if (expandedGroup == "Agent") null else "Agent" }
-                    )
-                }
+            item(key = "section_agent") {
+                SettingsGroupHeader(
+                    title = "Agent",
+                    expanded = groupOpen("Agent"),
+                    onToggle = { expandedGroup = if (expandedGroup == "Agent") null else "Agent" }
+                )
             }
 
-            if (showAutoApprove && groupOpen("Agent")) {
+            if (groupOpen("Agent")) {
                 item(key = "auto_approve_section") {
                     AutoApprovePermissionsCard(
                         checked = prefs.permissionMode == PermissionMode.FULL_PROJECT_ACCESS,
@@ -1027,7 +999,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showPermissionRules && groupOpen("Agent")) {
+            if (groupOpen("Agent")) {
                 item(key = "permission_rules_section") {
                     val mergedRules = remember(uiState.projectPermissionRules, uiState.permissionRules) {
                         uiState.projectPermissionRules + uiState.permissionRules
@@ -1040,7 +1012,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showMcp && groupOpen("Agent")) {
+            if (groupOpen("Agent")) {
                 item(key = "mcp_section") {
                     McpServersSectionCard(
                         servers = uiState.mcpServers,
@@ -1065,7 +1037,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showCustomCommands && groupOpen("Agent")) {
+            if (groupOpen("Agent")) {
                 item(key = "custom_commands_section") {
                     val mergedCommands = remember(uiState.customCommands, uiState.projectCustomCommands) {
                         uiState.customCommands + uiState.projectCustomCommands
@@ -1085,7 +1057,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showBackgroundWork && groupOpen("Agent")) {
+            if (groupOpen("Agent")) {
                 item(key = "background_work_section") {
                     BackgroundWorkAndVoiceCard(
                         voiceCompletionEnabled = prefs.voiceCompletionEnabled,
@@ -1103,7 +1075,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (showCommandsExec && groupOpen("Agent")) {
+            if (groupOpen("Agent")) {
                 item(key = "commands_exec_section") {
                     CommandsExecutionSectionCard(
                         autoApproveCommands = prefs.autoApproveCommands,
@@ -1117,21 +1089,17 @@ fun SettingsScreen(
             }
 
             // GROUP 3: WORKSPACE
-            if (showWorkspaceHeader) {
-                item(key = "section_workspace") {
-                    SettingsGroupHeader(
-                        title = "Workspace",
-                        expanded = groupOpen("Workspace"),
-                        onToggle = { expandedGroup = if (expandedGroup == "Workspace") null else "Workspace" }
-                    )
-                }
+            item(key = "section_workspace") {
+                SettingsGroupHeader(
+                    title = "Workspace",
+                    expanded = groupOpen("Workspace"),
+                    onToggle = { expandedGroup = if (expandedGroup == "Workspace") null else "Workspace" }
+                )
             }
 
             // GROUP 3: WORKSPACE — four cards moved to SettingsWorkspaceScreen
             // (S2-10 step 3). One row here, like the terminal group.
-            if ((showStorage || showEditorFiles || showGitHub || showConnection) &&
-                groupOpen("Workspace")
-            ) {
+            if (groupOpen("Workspace")) {
                 item(key = "workspace_link_section") {
                     val githubLogin = uiState.gitHubActiveAccount?.login
                     val subtitle = if (githubLogin != null) {
@@ -1160,17 +1128,15 @@ fun SettingsScreen(
             }
 
             // GROUP 4: APP
-            if (showAppHeader) {
-                item(key = "section_app") {
-                    SettingsGroupHeader(
-                        title = "App",
-                        expanded = groupOpen("App"),
-                        onToggle = { expandedGroup = if (expandedGroup == "App") null else "App" }
-                    )
-                }
+            item(key = "section_app") {
+                SettingsGroupHeader(
+                    title = "App",
+                    expanded = groupOpen("App"),
+                    onToggle = { expandedGroup = if (expandedGroup == "App") null else "App" }
+                )
             }
 
-            if ((showAppearance || showAbout) && groupOpen("App")) {
+            if (groupOpen("App")) {
                 item(key = "app_link_section") {
                     Surface(
                         modifier = Modifier
@@ -1191,6 +1157,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            } // end of browse view (trimmedQuery.isEmpty())
         }
     }
 

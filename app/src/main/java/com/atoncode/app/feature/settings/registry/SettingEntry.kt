@@ -38,7 +38,7 @@ data class SettingEntry(
     val section: SettingsSection,
     val keywords: List<String> = emptyList(),
     val iconKey: String = "settings",
-    val destination: SettingsDestination = SettingsDestination.SubPage(SettingsSubPage.GENERAL),
+    val destination: SettingsDestination = SettingsDestination.SubPage(SettingsSubPage.AI),
     val focusKey: String? = null,
     val preferenceKeys: List<String> = emptyList()
 ) {
