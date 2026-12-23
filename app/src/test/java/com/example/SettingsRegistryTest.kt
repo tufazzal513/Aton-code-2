@@ -4,6 +4,7 @@ import com.atoncode.app.feature.settings.registry.SettingEntry
 import com.atoncode.app.feature.settings.registry.SettingsDestination
 import com.atoncode.app.feature.settings.registry.SettingsRegistry
 import com.atoncode.app.feature.settings.registry.SettingsSection
+import com.atoncode.app.feature.settings.registry.SettingsSubPage
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -193,6 +194,27 @@ class SettingsRegistryTest {
                 !suspicious.containsMatchIn(entry.searchableText)
             )
         }
+    }
+
+    @Test
+    fun `providers backup entry points at the real providers card`() {
+        // The backup/restore buttons live on the AI providers card
+        // (testTag row key "providers_section"). The entry used to declare a
+        // DATA sub-page that no screen implements, so a deep link landed nowhere.
+        val entry = SettingsRegistry.byId("data.backup")
+        assertNotNull("data.backup entry must stay resolvable", entry)
+        assertEquals(SettingsSection.DATA, entry?.section)
+        val destination = entry?.destination as? SettingsDestination.SubPage
+        assertEquals(SettingsSubPage.AI, destination?.page)
+        assertEquals("providers_section", entry?.focusKey)
+        assertTrue(
+            "summary must name providers so search and UI copy match reality",
+            entry?.summary?.contains("provider", ignoreCase = true) == true
+        )
+        assertTrue(
+            "backup search must still find the entry",
+            SettingsRegistry.search("backup").any { it.id == "data.backup" }
+        )
     }
 
     @Test

@@ -339,15 +339,18 @@ object SettingsRegistry {
         ),
         SettingEntry(
             id = "data.backup",
-            title = "Backup & restore",
-            summary = "Export or import providers, share a backup, paste JSON",
+            title = "Providers backup & restore",
+            summary = "Export, share or import provider settings as JSON from the AI providers card",
             section = SettingsSection.DATA,
             keywords = listOf(
                 "backup", "restore", "export", "import", "share", "json",
                 "providers backup", "paste", "transfer"
             ),
             iconKey = "backup",
-            destination = SettingsDestination.SubPage(SettingsSubPage.DATA),
+            // The backup buttons live on the AI providers card
+            // (`providers_section`), so the deep link opens that card instead
+            // of the non-existent DATA sub-page that used to be declared here.
+            destination = SettingsDestination.SubPage(SettingsSubPage.AI),
             focusKey = "providers_section"
         ),
         SettingEntry(

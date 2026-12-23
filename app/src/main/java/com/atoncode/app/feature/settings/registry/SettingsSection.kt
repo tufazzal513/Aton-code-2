@@ -52,7 +52,6 @@ enum class SettingsSubPage {
     APP,
     AI,
     DEVELOP,
-    DATA,
     SYSTEM,
     WORKSPACE,
     GITHUB,
