@@ -71,7 +71,7 @@ import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolExecutionStatus
-import com.atoncode.app.feature.chat.isCommandExecutionTool
+import com.atoncode.app.core.ui.chatmodel.isCommandExecutionTool
 
 @Composable
 fun CodeBlock(
@@ -144,7 +144,7 @@ fun GroupedToolExecutionsBlock(
     if (executions.isEmpty()) return
 
     val segments = remember(executions) {
-        com.atoncode.app.feature.chat.partitionTurnToolSegments(executions)
+        com.atoncode.app.core.ui.chatmodel.partitionTurnToolSegments(executions)
     }
 
     Column(
@@ -153,7 +153,7 @@ fun GroupedToolExecutionsBlock(
     ) {
         segments.forEachIndexed { segIdx, segment ->
             when (segment) {
-                is com.atoncode.app.feature.chat.TurnToolSegment.CommandSegment -> {
+                is com.atoncode.app.core.ui.chatmodel.TurnToolSegment.CommandSegment -> {
                     val commandExecution = segment.execution
                     CommandExecutionCard(
                         execution = commandExecution,
@@ -163,7 +163,7 @@ fun GroupedToolExecutionsBlock(
                         }
                     )
                 }
-                is com.atoncode.app.feature.chat.TurnToolSegment.QuestionSegment -> {
+                is com.atoncode.app.core.ui.chatmodel.TurnToolSegment.QuestionSegment -> {
                     val qExec = segment.execution
                     val isWaiting = qExec.status != ToolExecutionStatus.COMPLETED.name &&
                         qExec.resultText.isBlank()
@@ -173,7 +173,7 @@ fun GroupedToolExecutionsBlock(
                         }
                         QuestionCard(
                             prompt = prompt,
-                            options = options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS),
+                            options = options.take(com.atoncode.app.core.ui.chatmodel.MAX_QUESTION_OPTION_CHIPS),
                             onSelectOption = { chosen -> onAnswerQuestion(qExec.id, chosen) },
                             onSubmitCustomAnswer = { custom -> onAnswerQuestion(qExec.id, custom) },
                             onSkip = { onAnswerQuestion(qExec.id, "The user dismissed the question.") }
@@ -182,7 +182,7 @@ fun GroupedToolExecutionsBlock(
                         AnsweredQuestionSummaryRow(execution = qExec)
                     }
                 }
-                is com.atoncode.app.feature.chat.TurnToolSegment.ToolGroupSegment -> {
+                is com.atoncode.app.core.ui.chatmodel.TurnToolSegment.ToolGroupSegment -> {
                     val isTrailingActive = isRunningGroup && segIdx == segments.lastIndex
                     ToolGroupSegmentView(
                         segment = segment,
@@ -199,7 +199,7 @@ fun GroupedToolExecutionsBlock(
 
 @Composable
 private fun ToolGroupSegmentView(
-    segment: com.atoncode.app.feature.chat.TurnToolSegment.ToolGroupSegment,
+    segment: com.atoncode.app.core.ui.chatmodel.TurnToolSegment.ToolGroupSegment,
     isRunningTrailingGroup: Boolean,
     onAnswerQuestion: ((questionId: String, answer: String) -> Unit)? = null,
     onOpenFileInEditor: ((relativePath: String, lineNumber: Int?) -> Unit)? = null,
@@ -278,7 +278,7 @@ private fun ToolGroupSegmentView(
 
                     AnimatedVisibility(visible = groupExpanded) {
                         val (visibleItems, totalItemsCount) = remember(collapsedItems, showAllRows) {
-                            com.atoncode.app.feature.chat.visibleRecentRows(collapsedItems, showAllRows)
+                            com.atoncode.app.core.ui.chatmodel.visibleRecentRows(collapsedItems, showAllRows)
                         }
                         Column(modifier = Modifier.fillMaxWidth()) {
                             HorizontalDivider(
@@ -453,7 +453,7 @@ fun CommandExecutionCard(
         }
     }
     val (displayOutputText, _) = remember(fullOutputText) {
-        com.atoncode.app.feature.chat.truncateOutputForDisplay(fullOutputText)
+        com.atoncode.app.core.ui.chatmodel.truncateOutputForDisplay(fullOutputText)
     }
     val (parsedStdout, parsedStderr) = remember(displayOutputText) {
         splitShellOutputStreams(displayOutputText)
@@ -632,7 +632,7 @@ fun CommandExecutionCard(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 if (onRerunCommand != null &&
-                    com.atoncode.app.feature.chat.isRerunnableShellCommand(execution)
+                    com.atoncode.app.core.ui.chatmodel.isRerunnableShellCommand(execution)
                 ) {
                     TextButton(
                         onClick = onRerunCommand,
@@ -714,7 +714,7 @@ fun ToolExecutionCard(
         }
         QuestionCard(
             prompt = prompt,
-            options = options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS),
+            options = options.take(com.atoncode.app.core.ui.chatmodel.MAX_QUESTION_OPTION_CHIPS),
             onSelectOption = { chosen -> onAnswerQuestion(chosen) },
             onSubmitCustomAnswer = { custom -> onAnswerQuestion(custom) },
             onSkip = { onAnswerQuestion("The user dismissed the question.") },
@@ -752,7 +752,7 @@ fun ToolExecutionCard(
         prettyPrintJsonOrRaw(execution.argumentsJson)
     }
     val (displayResultText, _) = remember(execution.resultText) {
-        com.atoncode.app.feature.chat.truncateOutputForDisplay(execution.resultText)
+        com.atoncode.app.core.ui.chatmodel.truncateOutputForDisplay(execution.resultText)
     }
     val shellCommandInfo = remember(execution.toolName, execution.argumentsJson, execution.targetPath) {
         if (isCommandExecutionTool(execution.toolName)) {
@@ -775,7 +775,7 @@ fun ToolExecutionCard(
     val targetOrSummary = remember(execution.targetPath, execution.summary, shellCommandInfo, execution.argumentsJson, repeatCount) {
         val base = when {
             shellCommandInfo != null -> shellCommandInfo.first
-            else -> com.atoncode.app.feature.chat.formatMergedToolTarget(execution)
+            else -> com.atoncode.app.core.ui.chatmodel.formatMergedToolTarget(execution)
         }
         if (repeatCount > 1 && base.isNotBlank()) "$base x$repeatCount" else base
     }
@@ -1103,7 +1103,7 @@ fun QuestionCard(
     var customAnswer by remember { mutableStateOf("") }
     val themeTokens = LocalAtonTokens.current
     val visibleOptions = remember(options) {
-        options.take(com.atoncode.app.feature.chat.MAX_QUESTION_OPTION_CHIPS)
+        options.take(com.atoncode.app.core.ui.chatmodel.MAX_QUESTION_OPTION_CHIPS)
     }
 
     Surface(

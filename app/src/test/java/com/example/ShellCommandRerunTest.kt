@@ -2,8 +2,8 @@ package com.example
 
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.domain.model.ToolExecutionStatus
-import com.atoncode.app.feature.chat.isRerunnableShellCommand
-import com.atoncode.app.feature.chat.shellCommandTextForRerun
+import com.atoncode.app.core.ui.chatmodel.isRerunnableShellCommand
+import com.atoncode.app.core.ui.chatmodel.shellCommandTextForRerun
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

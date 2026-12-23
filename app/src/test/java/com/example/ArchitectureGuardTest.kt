@@ -27,11 +27,11 @@ import org.junit.Test
  */
 class ArchitectureGuardTest {
 
-    /** `core -> feature`: baseline violation fixed in Wave 1 part 2. */
-    private val coreToFeatureAllowed = mapOf(
-        "core/ui/components/AtonChatComponents.kt" to
-            "baseline: shared chat tool-grouping helpers still live in feature/chat"
-    )
+    /**
+     * `core -> feature`: empty. Wave 1 moved `ChatToolGrouping.kt` into
+     * `core/ui/chatmodel/`, so `core` no longer depends on any feature package.
+     */
+    private val coreToFeatureAllowed = emptyMap<String, String>()
 
     /** `core -> data`: 11 imports across 7 files, fixed later behind interfaces. */
     private val coreToDataAllowed = mapOf(

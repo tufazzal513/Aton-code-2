@@ -1,4 +1,4 @@
-package com.atoncode.app.feature.chat
+package com.atoncode.app.core.ui.chatmodel
 
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.domain.model.ToolExecutionStatus

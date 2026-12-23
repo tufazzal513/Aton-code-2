@@ -21,6 +21,7 @@ import com.atoncode.app.core.database.PermissionRuleEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.database.ToolExecutionEntity
+import com.atoncode.app.core.ui.chatmodel.isRerunnableShellCommand
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.data.repository.SessionStreamUpdate

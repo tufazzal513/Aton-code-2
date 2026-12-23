@@ -1,12 +1,12 @@
 package com.example
 
 import com.atoncode.app.core.database.ToolExecutionEntity
-import com.atoncode.app.feature.chat.TurnToolSegment
-import com.atoncode.app.feature.chat.formatMergedToolTarget
-import com.atoncode.app.feature.chat.isCommandExecutionTool
-import com.atoncode.app.feature.chat.isQuestionTool
-import com.atoncode.app.feature.chat.partitionTurnToolSegments
-import com.atoncode.app.feature.chat.truncateOutputForDisplay
+import com.atoncode.app.core.ui.chatmodel.TurnToolSegment
+import com.atoncode.app.core.ui.chatmodel.formatMergedToolTarget
+import com.atoncode.app.core.ui.chatmodel.isCommandExecutionTool
+import com.atoncode.app.core.ui.chatmodel.isQuestionTool
+import com.atoncode.app.core.ui.chatmodel.partitionTurnToolSegments
+import com.atoncode.app.core.ui.chatmodel.truncateOutputForDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
