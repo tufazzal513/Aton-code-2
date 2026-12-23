@@ -17,8 +17,8 @@ import com.atoncode.app.core.mcp.McpServerManager
 import com.atoncode.app.core.search.WebSearchRepository
 import com.atoncode.app.core.skills.SkillExecutionContext
 import com.atoncode.app.core.skills.SkillRepository
-import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.PermissionMode

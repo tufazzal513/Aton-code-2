@@ -11,9 +11,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.EditorAutosaveMode
 import com.atoncode.app.domain.model.EditorColorScheme
+import com.atoncode.app.domain.model.FallbackModelTarget
 import com.atoncode.app.domain.model.PermissionMode
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.TerminalApprovalMode
@@ -42,31 +44,6 @@ data class PersistedProjectTabsState(
 )
 
 private val Context.atonDataStore: DataStore<Preferences> by preferencesDataStore(name = "aton_preferences")
-
-@Serializable
-data class FallbackModelTarget(
-    val providerId: String,
-    val providerName: String,
-    val modelId: String
-)
-
-enum class AiResponseLanguage(val code: String, val label: String) {
-    AUTO("auto", "Auto"),
-    ENGLISH("en", "English"),
-    BENGALI("bn", "বাংলা");
-
-    companion object {
-        fun fromStored(raw: String?): AiResponseLanguage {
-            val clean = raw?.trim()?.lowercase().orEmpty()
-            return when (clean) {
-                "en", "english" -> ENGLISH
-                "bn", "bengali", "bangla", "বাংলা" -> BENGALI
-                "auto", "" -> AUTO
-                else -> entries.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: AUTO
-            }
-        }
-    }
-}
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,

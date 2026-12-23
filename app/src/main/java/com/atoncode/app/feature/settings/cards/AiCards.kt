@@ -71,7 +71,7 @@ import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.data.preferences.AiResponseLanguage
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.ReasoningEffort
 import java.util.Locale

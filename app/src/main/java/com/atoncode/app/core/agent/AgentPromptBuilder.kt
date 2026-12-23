@@ -1,7 +1,7 @@
 package com.atoncode.app.core.agent
 
-import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.PermissionMode
 
 /**

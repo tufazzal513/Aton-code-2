@@ -33,13 +33,13 @@ class ArchitectureGuardTest {
      */
     private val coreToFeatureAllowed = emptyMap<String, String>()
 
-    /** `core -> data`: 11 imports across 7 files, fixed later behind interfaces. */
+    /**
+     * `core -> data`: 6 imports across 3 files, fixed later behind interfaces.
+     * Step 3 part 2a moved `AiResponseLanguage` and `FallbackModelTarget` into
+     * `domain/model/`, so the four `core/agent` entries are gone.
+     */
     private val coreToDataAllowed = mapOf(
         "core/agent/AgentExecutionRepository.kt" to "baseline: UserPreferencesRepository + ChatStore/RoomChatStore",
-        "core/agent/AgentLoopController.kt" to "baseline: AiResponseLanguage + FallbackModelTarget enums",
-        "core/agent/AgentModels.kt" to "baseline: AiResponseLanguage enum",
-        "core/agent/AgentPromptBuilder.kt" to "baseline: AiResponseLanguage enum",
-        "core/agent/AgentRunManager.kt" to "baseline: AiResponseLanguage enum",
         "core/search/WebSearchRepository.kt" to "baseline: UserPreferences + UserPreferencesRepository",
         "core/github/GitHubRepository.kt" to "baseline: UserPreferencesRepository"
     )

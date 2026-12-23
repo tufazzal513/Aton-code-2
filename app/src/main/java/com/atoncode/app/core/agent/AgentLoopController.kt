@@ -20,12 +20,12 @@ import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
-import com.atoncode.app.data.preferences.AiResponseLanguage
-import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ContextStrategy
+import com.atoncode.app.domain.model.FallbackModelTarget
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ToolCallingMode
 import kotlinx.coroutines.CancellationException

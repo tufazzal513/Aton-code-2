@@ -33,9 +33,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import com.atoncode.app.core.agent.AgentPromptBuilder
-import com.atoncode.app.data.preferences.AiResponseLanguage
-import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferencesRepository
+import com.atoncode.app.domain.model.AiResponseLanguage
+import com.atoncode.app.domain.model.FallbackModelTarget
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject

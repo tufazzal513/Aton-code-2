@@ -43,10 +43,11 @@ import com.atoncode.app.core.mcp.McpServerRepository
 import com.atoncode.app.core.search.WebSearchRepository
 import com.atoncode.app.core.security.SecureKeyStore
 import com.atoncode.app.core.skills.SkillRepository
-import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ApiProtocol
+import com.atoncode.app.domain.model.FallbackModelTarget
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ContextStrategy
 import androidx.room.withTransaction
@@ -243,7 +244,7 @@ class AtonRepository(
         },
         aiResponseLanguageProvider = {
             preferencesRepository?.aiResponseLanguageFlow?.first()
-                ?: com.atoncode.app.data.preferences.AiResponseLanguage.AUTO
+                ?: AiResponseLanguage.AUTO
         }
     )
 

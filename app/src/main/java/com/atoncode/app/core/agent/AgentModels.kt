@@ -7,8 +7,8 @@ import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.files.ProtectedPaths
 import com.atoncode.app.core.files.ProjectStorageOperations
 import com.atoncode.app.core.skills.ActivatedSkillPrompt
-import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.domain.model.AgentMode
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.CommandRiskLevel
 import com.atoncode.app.domain.model.PermissionCategory
 import com.atoncode.app.domain.model.PermissionDecision

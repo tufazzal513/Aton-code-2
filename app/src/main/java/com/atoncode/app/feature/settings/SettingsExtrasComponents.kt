@@ -117,8 +117,8 @@ import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.data.preferences.AiResponseLanguage
 import com.atoncode.app.data.preferences.UserPreferences
+import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ContextStrategy
 import com.atoncode.app.domain.model.EditorAutosaveMode
 import com.atoncode.app.domain.model.PermissionDecision

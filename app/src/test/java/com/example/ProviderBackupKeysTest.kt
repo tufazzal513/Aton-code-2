@@ -6,10 +6,10 @@ import com.atoncode.app.core.database.ModelEntity
 import com.atoncode.app.core.database.ProviderDao
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.security.SecureKeyStore
-import com.atoncode.app.data.preferences.FallbackModelTarget
 import com.atoncode.app.data.repository.AtonRepository
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
+import com.atoncode.app.domain.model.FallbackModelTarget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
