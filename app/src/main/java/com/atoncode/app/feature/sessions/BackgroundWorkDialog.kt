@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,31 +52,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.atoncode.app.core.background.AgentBackgroundNotificationHelper
+import com.atoncode.app.core.background.BackgroundPermissionStatus
+import com.atoncode.app.core.background.readBackgroundPermissionStatus
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.R
-
-data class BackgroundPermissionStatus(
-    val notificationsGranted: Boolean,
-    val batteryUnrestricted: Boolean,
-    val allFilesAccessGranted: Boolean = true
-) {
-    val allDetectableGranted: Boolean
-        get() = notificationsGranted && batteryUnrestricted
-}
-
-fun readBackgroundPermissionStatus(context: Context): BackgroundPermissionStatus {
-    val notifications = AgentBackgroundNotificationHelper.hasNotificationPermission(context)
-    val battery = runCatching {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
-    }.getOrDefault(true)
-    return BackgroundPermissionStatus(
-        notificationsGranted = notifications,
-        batteryUnrestricted = battery,
-        allFilesAccessGranted = true
-    )
-}
 
 @SuppressLint("BatteryLife")
 @Composable

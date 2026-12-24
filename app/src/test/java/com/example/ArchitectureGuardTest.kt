@@ -42,7 +42,7 @@ class ArchitectureGuardTest {
      */
     private val coreToDataAllowed = emptyMap<String, String>()
 
-    /** `feature.<x> -> feature.<y>` (x != y): 12 files. */
+    /** `feature.<x> -> feature.<y>` (x != y): 11 files. Step 3 part 3a moved `BackgroundPermissionStatus` + `readBackgroundPermissionStatus` to `core/background/`, removing `settings -> sessions`. */
     private val featureToFeatureAllowed = mapOf(
         "feature/chat/CodeBlockRenderer.kt" to "baseline: editor syntax highlighter",
         "feature/editor/CodeDiffDialog.kt" to "baseline: chat UnifiedDiffBox",
@@ -54,7 +54,6 @@ class ArchitectureGuardTest {
         "feature/projects/ProjectEditorChrome.kt" to "baseline: chat MarkdownRenderer + editor tab state",
         "feature/projects/ProjectIdeDialogs.kt" to "baseline: editor dialogs + snapshots",
         "feature/projects/ProjectsViewModel.kt" to "baseline: editor managers",
-        "feature/settings/SettingsExtrasComponents.kt" to "baseline: sessions permission helper",
         "feature/settings/SettingsScreen.kt" to "baseline: providers dialogs/bottom sheets"
     )
 

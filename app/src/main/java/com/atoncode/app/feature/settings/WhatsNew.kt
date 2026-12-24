@@ -58,6 +58,7 @@ object WhatsNewData {
     val RAW: String = """
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
+        2026-12-24|204|ভেতরের কাজ|ব্যাকগ্রাউন্ড-অনুমতি স্ট্যাটাস (`BackgroundPermissionStatus`, `readBackgroundPermissionStatus`) এখন `core/background`-এ; সেটিংস আর সেশন ফিচার আর একে অন্যের প্যাকেজ আমদানি করে না (feature→feature allow-list ১২ → ১১ ফাইল); অনুমতি-স্ট্যাটাস ও ব্যাকগ্রাউন্ড চেকের আচরণ আগের মতোই।
         2026-12-24|203|ভেতরের কাজ|`ChatStore` ইন্টারফেস এখন `core/agent/ChatStore.kt`-এ আর Room-ভিত্তিক `RoomAgentStore` ক্লাস `data/repository/RoomAgentStore.kt`-এ সরানো হয়েছে; ফলে `core` আর `data` প্যাকেজের উপর নির্ভর করে না — ArchitectureGuardTest-এর core→data allow-list এখন সম্পূর্ণ খালি (`emptyMap()`); চ্যাট ও এজেন্টের আচরণ আগের মতোই।
         2026-12-24|202|ভেতরের কাজ|`WebSearchRepository` আর `GitHubRepository` এখন `core`-এর ছোট কন্ট্র্যাক্ট (`WebSearchPreferencesSource`, `GitHubPreferencesSource`) দিয়ে প্রেফারেন্স পড়ে-লেখে, বাস্তবায়ন করে `UserPreferencesRepository`; তাই `core` আর `data.preferences`-এর উপর সরাসরি নির্ভর করে না (ArchitectureGuardTest-এর core→data allow-list ৩ → ১ ফাইল); ওয়েব সার্চ ও GitHub-এর আচরণ আগের মতোই।
         2026-12-23|201|ভেতরের কাজ|`AiResponseLanguage` আর `FallbackModelTarget` এখন pure Kotlin `domain/model`-এ সরানো হয়েছে — তাই `core` আর `data.preferences`-এর উপর নির্ভর করে না (ArchitectureGuardTest-এর core→data allow-list ৭ → ৩ ফাইল); আচরণ ও ডেটা ফরম্যাট আগের মতোই।

@@ -124,7 +124,7 @@ import com.atoncode.app.domain.model.EditorAutosaveMode
 import com.atoncode.app.domain.model.PermissionDecision
 import com.atoncode.app.domain.model.ReasoningEffort
 import com.atoncode.app.domain.model.ThemeMode
-import com.atoncode.app.feature.sessions.readBackgroundPermissionStatus
+import com.atoncode.app.core.background.readBackgroundPermissionStatus
 import java.util.Locale
 import kotlin.math.roundToInt
 

@@ -88,6 +88,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atoncode.app.core.background.readBackgroundPermissionStatus
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.SectionLabel
