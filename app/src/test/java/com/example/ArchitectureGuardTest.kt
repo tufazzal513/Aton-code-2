@@ -42,10 +42,9 @@ class ArchitectureGuardTest {
      */
     private val coreToDataAllowed = emptyMap<String, String>()
 
-    /** `feature.<x> -> feature.<y>` (x != y): 11 files. Step 3 part 3a moved `BackgroundPermissionStatus` + `readBackgroundPermissionStatus` to `core/background/`, removing `settings -> sessions`. */
+    /** `feature.<x> -> feature.<y>` (x != y): 10 files. Step 3 part 3a moved `BackgroundPermissionStatus` + `readBackgroundPermissionStatus` to `core/background/`, removing `settings -> sessions`; part 3b moved `UnifiedDiffBox` to `core/ui/components/UnifiedDiffBox.kt`, removing `editor -> chat`. */
     private val featureToFeatureAllowed = mapOf(
         "feature/chat/CodeBlockRenderer.kt" to "baseline: editor syntax highlighter",
-        "feature/editor/CodeDiffDialog.kt" to "baseline: chat UnifiedDiffBox",
         "feature/editor/CodeEditorView.kt" to "baseline: projects editor bars",
         "feature/projects/IdeBottomPanels.kt" to "baseline: editor diagnostics",
         "feature/projects/IdeProjectDiagnostics.kt" to "baseline: editor diagnostics + language",

@@ -21,7 +21,7 @@ import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
-import com.atoncode.app.feature.chat.UnifiedDiffBox
+import com.atoncode.app.core.ui.components.UnifiedDiffBox
 
 @Composable
 fun CodeDiffDialog(
