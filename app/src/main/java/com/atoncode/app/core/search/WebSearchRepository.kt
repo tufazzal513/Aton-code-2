@@ -2,15 +2,12 @@ package com.atoncode.app.core.search
 
 import com.atoncode.app.core.network.RemoteEndpointValidator
 import com.atoncode.app.core.security.SecureKeyStore
-import com.atoncode.app.data.preferences.UserPreferences
-import com.atoncode.app.data.preferences.UserPreferencesRepository
-import kotlinx.coroutines.flow.first
 
 /**
  * Coordinates Web Search preferences, Keystore-encrypted API keys, and outbound search requests.
  */
 class WebSearchRepository(
-    private val preferencesRepository: UserPreferencesRepository,
+    private val preferencesSource: WebSearchPreferencesSource,
     private val keyStore: SecureKeyStore,
     private val client: WebSearchClient = WebSearchClient()
 ) {
@@ -19,24 +16,24 @@ class WebSearchRepository(
     }
 
     suspend fun currentConfig(): WebSearchConfig {
-        val prefs = preferencesRepository.preferencesFlow.first()
+        val prefs = preferencesSource.readWebSearchPreferences()
         return configFromPreferences(prefs)
     }
 
-    fun configFromPreferences(prefs: UserPreferences): WebSearchConfig {
-        val type = WebSearchProviderType.fromLabel(prefs.webSearchProvider)
+    fun configFromPreferences(prefs: WebSearchPreferences): WebSearchConfig {
+        val type = WebSearchProviderType.fromLabel(prefs.provider)
         val rawKey = keyStore.retrieveSecret(WEB_SEARCH_KEY_ID)
-        val effectiveUrl = prefs.webSearchApiUrl.trim().ifBlank { type.defaultEndpoint }
+        val effectiveUrl = prefs.apiUrl.trim().ifBlank { type.defaultEndpoint }
         val allowLocal = RemoteEndpointValidator.isPrivateOrLoopbackHostLiteral(
             runCatching { java.net.URI(effectiveUrl).host.orEmpty() }.getOrDefault("")
         )
         return WebSearchConfig(
-            enabled = prefs.webSearchEnabled,
+            enabled = prefs.enabled,
             providerType = type,
-            providerLabel = prefs.webSearchProvider.ifBlank { type.displayName },
+            providerLabel = prefs.provider.ifBlank { type.displayName },
             apiUrl = effectiveUrl,
             apiKey = rawKey,
-            maxResults = prefs.webSearchMaxResults,
+            maxResults = prefs.maxResults,
             allowLocalNetwork = allowLocal && type == WebSearchProviderType.SEARXNG
         )
     }
@@ -67,8 +64,8 @@ class WebSearchRepository(
             error("Search endpoint URL is required when Web Search is enabled.")
         }
 
-        val currentPrefs = preferencesRepository.preferencesFlow.first()
-        var nextPreview = currentPrefs.webSearchApiKeyPreview
+        val currentPrefs = preferencesSource.readWebSearchPreferences()
+        var nextPreview = currentPrefs.apiKeyPreview
         val trimmedKey = newRawApiKey?.trim().orEmpty()
         if (clearApiKey) {
             keyStore.deleteSecret(WEB_SEARCH_KEY_ID)
@@ -80,7 +77,7 @@ class WebSearchRepository(
             nextPreview = keyStore.maskKey(trimmedKey)
         }
 
-        preferencesRepository.setWebSearchConfig(
+        preferencesSource.setWebSearchConfig(
             enabled = enabled,
             provider = provider.trim().ifBlank { type.displayName },
             apiUrl = normalizedUrl,

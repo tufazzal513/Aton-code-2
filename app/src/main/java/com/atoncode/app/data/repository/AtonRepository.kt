@@ -123,7 +123,7 @@ class AtonRepository(
         reservedBuiltInToolNames = { agentRunManager.toolRegistry.builtInToolNames() }
     )
     val webSearchRepository: WebSearchRepository? = preferencesRepository?.let {
-        WebSearchRepository(preferencesRepository = it, keyStore = keyStore)
+        WebSearchRepository(preferencesSource = it, keyStore = keyStore)
     }
     val backgroundCoordinator: BackgroundExecutionCoordinator? = backgroundPlatformBridge?.let { bridge ->
         BackgroundExecutionCoordinator(
@@ -137,7 +137,7 @@ class AtonRepository(
         com.atoncode.app.core.github.GitHubRepository(
             db = db,
             keyStore = keyStore,
-            preferencesRepository = preferencesRepository
+            preferencesSource = preferencesRepository
         )
 
     private val _workspaceStorageStatus = MutableStateFlow(WorkspaceStorageStatus())

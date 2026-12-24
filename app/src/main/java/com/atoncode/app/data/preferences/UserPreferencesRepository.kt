@@ -10,6 +10,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.atoncode.app.core.github.GitHubPreferences
+import com.atoncode.app.core.github.GitHubPreferencesSource
+import com.atoncode.app.core.search.WebSearchPreferences
+import com.atoncode.app.core.search.WebSearchPreferencesSource
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.ContextStrategy
@@ -24,6 +28,7 @@ import com.atoncode.app.domain.model.ToolCallingMode
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -117,7 +122,7 @@ data class UserPreferences(
 class UserPreferencesRepository internal constructor(
     private val customDataStore: DataStore<Preferences>?,
     private val context: Context?
-) {
+) : WebSearchPreferencesSource, GitHubPreferencesSource {
     constructor(context: Context) : this(customDataStore = null, context = context)
     internal constructor(dataStore: DataStore<Preferences>) : this(customDataStore = dataStore, context = null)
 
@@ -286,6 +291,28 @@ class UserPreferencesRepository internal constructor(
         AiResponseLanguage.fromStored(prefs[Keys.AI_RESPONSE_LANGUAGE])
     }
 
+    /** Narrow contract used by `core/search/WebSearchRepository`. */
+    override suspend fun readWebSearchPreferences(): WebSearchPreferences {
+        val prefs = preferencesFlow.first()
+        return WebSearchPreferences(
+            enabled = prefs.webSearchEnabled,
+            provider = prefs.webSearchProvider,
+            apiUrl = prefs.webSearchApiUrl,
+            apiKeyPreview = prefs.webSearchApiKeyPreview,
+            maxResults = prefs.webSearchMaxResults
+        )
+    }
+
+    /** Narrow contract used by `core/github/GitHubRepository`. */
+    override suspend fun readGitHubPreferences(): GitHubPreferences {
+        val prefs = preferencesFlow.first()
+        return GitHubPreferences(
+            permissionMode = prefs.githubPermissionMode,
+            selectedOwner = prefs.githubSelectedOwner,
+            selectedRepo = prefs.githubSelectedRepo
+        )
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -335,12 +362,12 @@ class UserPreferencesRepository internal constructor(
         dataStore.edit { it[Keys.VOICE_COMPLETION_ENABLED] = enabled }
     }
 
-    suspend fun setWebSearchConfig(
+    override suspend fun setWebSearchConfig(
         enabled: Boolean,
         provider: String,
         apiUrl: String,
-        apiKeyPreview: String? = null,
-        maxResults: Int = 5
+        apiKeyPreview: String?,
+        maxResults: Int
     ) {
         dataStore.edit {
             it[Keys.WEB_SEARCH_ENABLED] = enabled
@@ -408,11 +435,11 @@ class UserPreferencesRepository internal constructor(
         dataStore.edit { it[Keys.TERMINAL_FONT_SIZE] = sizeSp.coerceIn(10, 22) }
     }
 
-    suspend fun setGitHubSelection(
-        accountId: String? = null,
+    override suspend fun setGitHubSelection(
+        accountId: String?,
         owner: String,
         repo: String,
-        branch: String = ""
+        branch: String
     ) {
         dataStore.edit {
             if (accountId != null) it[Keys.GITHUB_ACCOUNT_ID] = accountId
@@ -422,7 +449,7 @@ class UserPreferencesRepository internal constructor(
         }
     }
 
-    suspend fun clearGitHubSelection() {
+    override suspend fun clearGitHubSelection() {
         dataStore.edit {
             it[Keys.GITHUB_ACCOUNT_ID] = ""
             it[Keys.GITHUB_SELECTED_OWNER] = ""
@@ -431,7 +458,7 @@ class UserPreferencesRepository internal constructor(
         }
     }
 
-    suspend fun setGitHubPermissionMode(modeName: String) {
+    override suspend fun setGitHubPermissionMode(modeName: String) {
         dataStore.edit { it[Keys.GITHUB_PERMISSION_MODE] = modeName }
     }
 

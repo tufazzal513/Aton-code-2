@@ -58,6 +58,7 @@ object WhatsNewData {
     val RAW: String = """
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
+        2026-12-24|202|ভেতরের কাজ|`WebSearchRepository` আর `GitHubRepository` এখন `core`-এর ছোট কন্ট্র্যাক্ট (`WebSearchPreferencesSource`, `GitHubPreferencesSource`) দিয়ে প্রেফারেন্স পড়ে-লেখে, বাস্তবায়ন করে `UserPreferencesRepository`; তাই `core` আর `data.preferences`-এর উপর সরাসরি নির্ভর করে না (ArchitectureGuardTest-এর core→data allow-list ৩ → ১ ফাইল); ওয়েব সার্চ ও GitHub-এর আচরণ আগের মতোই।
         2026-12-23|201|ভেতরের কাজ|`AiResponseLanguage` আর `FallbackModelTarget` এখন pure Kotlin `domain/model`-এ সরানো হয়েছে — তাই `core` আর `data.preferences`-এর উপর নির্ভর করে না (ArchitectureGuardTest-এর core→data allow-list ৭ → ৩ ফাইল); আচরণ ও ডেটা ফরম্যাট আগের মতোই।
         2026-12-23|200|ভেতরের কাজ|চ্যাটের টুল-গ্রুপিং হেল্পারগুলো এখন shared `core/ui/chatmodel`-এ সরানো হয়েছে, তাই `core` আর কোনো ফিচার প্যাকেজের উপর নির্ভর করে না (ArchitectureGuardTest-এর core→feature allow-list এখন খালি); ব্যবহারে কোনো পরিবর্তন নেই।
         2026-12-23|199|দেখার মতো|GitHub সাইন-ইন স্ক্রিনে এখন শুধু Device Flow (প্রস্তাবিত) আর Personal Access Token — "Browser OAuth" ট্যাবটি সরানো হয়েছে কারণ অ্যাপে কোনো যাচাইকৃত App Link কলব্যাক নেই, তাই ব্রাউজার থেকে লগইন আর ফিরে আসত না; স্ক্রিনে ছোট নোটে কারণ লেখা আছে।
