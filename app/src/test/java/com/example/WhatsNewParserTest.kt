@@ -83,24 +83,22 @@ class WhatsNewParserTest {
     }
 
     @Test
-    fun `bundled data is non empty uses both tags and is sorted newest first`() {
+    fun `bundled data holds exactly one entry for the current build`() {
+        // User rule 2026-12-24: What's new shows ONLY the current build's
+        // changes. Every push REPLACES this single entry; old notes stay in
+        // git history. The parser itself still supports many lines (tests above),
+        // so only the bundled data is pinned to one entry here.
         val entries: List<WhatsNewEntry> = WhatsNewData.entries()
-        assertTrue("bundled What's new data must not be empty", entries.isNotEmpty())
+        assertEquals("bundled What's new data must hold exactly one entry", 1, entries.size)
+        val e = entries[0]
+        assertTrue("build number must be numeric", e.buildNumber.toIntOrNull() != null)
+        assertTrue("date must be present", e.date.isNotBlank())
+        assertTrue("text must be present", e.text.isNotBlank())
+        assertFalse("tag label must not be blank", e.tag.label.isBlank())
         assertTrue(
-            "bundled data must contain at least one দেখার মতো entry",
-            entries.any { it.tag == WhatsNewTag.VISIBLE }
+            "tag must be one of the two Bengali tags",
+            e.tag == WhatsNewTag.VISIBLE || e.tag == WhatsNewTag.INTERNAL
         )
-        assertTrue(
-            "bundled data must contain at least one ভেতরের কাজ entry",
-            entries.any { it.tag == WhatsNewTag.INTERNAL }
-        )
-        val numeric = entries.mapNotNull { it.buildNumber.toIntOrNull() }
-        assertEquals("numeric builds must be sorted descending", numeric.sortedDescending(), numeric)
-        entries.forEach { e ->
-            assertTrue("date must be present", e.date.isNotBlank())
-            assertTrue("text must be present", e.text.isNotBlank())
-            assertFalse("tag label must not be blank", e.tag.label.isBlank())
-        }
     }
 
     @Test

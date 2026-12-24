@@ -78,7 +78,7 @@ fun WhatsNewScreen(
         ) {
             item(key = "whats_new_intro") {
                 Text(
-                    text = "প্রতিটি আপডেটের পরিবর্তন এখানে দেখা যায় — নতুনটি উপরে।",
+                    text = "এই বিল্ডে কী বদলেছে সেটি এখানে দেখা যায়। পুরনো বিল্ডের নোট গিট ইতিহাসে থাকে।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
