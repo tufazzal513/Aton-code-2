@@ -27,7 +27,7 @@ import com.atoncode.app.core.database.ProviderConnectionEntity
 import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.data.repository.ChatRepository
-import com.atoncode.app.data.repository.ChatStore
+import com.atoncode.app.core.agent.ChatStore
 import com.atoncode.app.data.repository.SessionStreamUpdate
 import com.atoncode.app.domain.model.AgentMode
 import com.atoncode.app.domain.model.ApiProtocol

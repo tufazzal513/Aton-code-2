@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import com.atoncode.app.core.agent.AgentPromptBuilder
+import com.atoncode.app.core.agent.ChatStore
 import com.atoncode.app.data.preferences.UserPreferencesRepository
 import com.atoncode.app.domain.model.AiResponseLanguage
 import com.atoncode.app.domain.model.FallbackModelTarget
@@ -59,26 +60,6 @@ sealed interface SessionStreamUpdate {
     data class UsageReported(val usage: TokenUsage) : SessionStreamUpdate
     data class Finished(val message: MessageEntity, val usage: TokenUsage?) : SessionStreamUpdate
     data class Failed(val errorMessage: String) : SessionStreamUpdate
-}
-
-interface ChatStore {
-    suspend fun getSession(sessionId: String): SessionEntity?
-    suspend fun upsertSession(session: SessionEntity)
-    suspend fun recordSessionTokenUsage(sessionId: String, inputTokens: Int, outputTokens: Int, totalTokens: Int)
-    suspend fun getMessagesForSession(sessionId: String): List<MessageEntity>
-    suspend fun getMessageById(messageId: String): MessageEntity?
-    suspend fun upsertMessage(message: MessageEntity)
-    suspend fun updateStreamingContent(messageId: String, content: String, status: String)
-    suspend fun deleteMessageById(messageId: String)
-    suspend fun deleteMessagesAfter(sessionId: String, afterTimestamp: Long)
-    suspend fun getProvider(providerId: String): ProviderEntity?
-    suspend fun upsertProvider(provider: ProviderEntity)
-    suspend fun getEnabledKeysForProvider(providerId: String): List<ApiKeyMetadataEntity>
-    suspend fun upsertApiKeyMetadata(key: ApiKeyMetadataEntity)
-    suspend fun getModelsForProvider(providerId: String): List<ModelEntity>
-    suspend fun upsertProviderConnection(connection: ProviderConnectionEntity)
-    suspend fun getFallbackOrder(): List<FallbackModelTarget> = emptyList()
-    suspend fun getAiResponseLanguage(): AiResponseLanguage = AiResponseLanguage.AUTO
 }
 
 class RoomChatStore(
