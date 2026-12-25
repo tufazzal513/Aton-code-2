@@ -60,6 +60,7 @@ object CommandRiskClassifier {
      * [AgentCommandPolicy.PRODUCT_SHELL] plus the approval dialog.
      */
     private val appPrivatePaths = listOf(
+        "com.atoncode.agent",
         "com.atoncode.app",
         "/data/data",
         "/data/user",

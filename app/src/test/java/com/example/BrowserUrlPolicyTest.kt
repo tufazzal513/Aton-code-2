@@ -52,6 +52,7 @@ class BrowserUrlPolicyTest {
     fun `file content and script schemes are blocked`() {
         blocked("file:///sdcard/secret.txt")
         blocked("file:///data/data/com.atoncode.app/shared_prefs/aton_secure_key_vault.xml")
+        blocked("file:///data/data/com.atoncode.agent/shared_prefs/aton_secure_key_vault.xml")
         blocked("content://com.android.providers.media.documents/document/1")
         blocked("javascript:alert(1)")
         blocked("data:text/html,<script>alert(1)</script>")

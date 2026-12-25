@@ -43,7 +43,13 @@ class Phase6CommandSafetyTest {
         assertTrue(WorkingDirectoryValidator.validateDirectory(File("/system/bin"), listOf(fakeFiles)).isFailure)
         assertFalse(WorkingDirectoryValidator.isProtectedPathString(fakeFiles.absolutePath))
         assertTrue(WorkingDirectoryValidator.isProtectedPathString("/data/user/0/com.atoncode.app/shared_prefs"))
+        assertTrue(WorkingDirectoryValidator.isProtectedPathString("/data/user/0/com.atoncode.agent/shared_prefs"))
         assertTrue(WorkingDirectoryValidator.isProtectedPathString("/data/user/0/com.other.app/files"))
+
+        // PART A (2026-12-25): the workspace of the NEW app id is still allowed.
+        val newIdFiles = File(fakeAppUserRoot, "data/user/0/com.atoncode.agent/files/terminal_workspace").apply { mkdirs() }
+        assertTrue(WorkingDirectoryValidator.validateDirectory(newIdFiles, listOf(newIdFiles)).isSuccess)
+        assertFalse(WorkingDirectoryValidator.isProtectedPathString(newIdFiles.absolutePath))
     }
 
     @Test

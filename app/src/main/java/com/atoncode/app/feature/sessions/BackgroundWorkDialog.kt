@@ -55,7 +55,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.atoncode.app.core.background.BackgroundPermissionStatus
 import com.atoncode.app.core.background.readBackgroundPermissionStatus
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.R
+import com.atoncode.agent.R
 
 @SuppressLint("BatteryLife")
 @Composable

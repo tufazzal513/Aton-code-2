@@ -46,7 +46,7 @@ data class CommandPolicyVerdict(
  * - Shells, wrappers, privilege tools, network/download tools, package managers,
  *   interpreters and build runtimes are hard-blocked. They are not on the phone
  *   anyway, and STEP 6 explicitly forbids downloading or running binaries.
- * - App-private locations (`com.atoncode.app`, `/data/data`, `/data/user`,
+ * - App-private locations (`com.atoncode.agent`, `com.atoncode.app`, `/data/data`, `/data/user`,
  *   `/data/user_de`, `databases`, `shared_prefs`, `no_backup`, `code_cache`, `lib`,
  *   `oat`, `aton_trash`, `write_backup_`, `/proc/self`) are hard-blocked as text
  *   tokens by [CommandRiskClassifier]. IMPORTANT — this block is best-effort text

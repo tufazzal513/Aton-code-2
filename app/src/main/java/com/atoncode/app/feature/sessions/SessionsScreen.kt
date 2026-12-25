@@ -96,7 +96,7 @@ import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.R
+import com.atoncode.agent.R
 
 private fun launchStorageSettings(context: Context, primary: Intent, fallback: Intent) {
     runCatching { context.startActivity(primary) }

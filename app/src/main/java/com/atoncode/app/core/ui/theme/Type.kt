@@ -6,7 +6,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.atoncode.app.R
+import com.atoncode.agent.R
 
 val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Normal),

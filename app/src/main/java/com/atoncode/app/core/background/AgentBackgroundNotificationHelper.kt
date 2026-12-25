@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.atoncode.app.MainActivity
-import com.atoncode.app.R
+import com.atoncode.agent.R
 
 /**
  * Manages notification channels, permission checks, foreground execution progress notifications,

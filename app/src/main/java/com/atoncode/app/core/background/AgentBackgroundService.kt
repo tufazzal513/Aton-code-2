@@ -15,9 +15,9 @@ import com.atoncode.app.AtonCodeApplication
 class AgentBackgroundService : Service() {
 
     companion object {
-        const val ACTION_START_OR_UPDATE = "com.atoncode.app.action.START_OR_UPDATE_AGENT_FGS"
-        const val ACTION_STOP_TASK = "com.atoncode.app.action.STOP_AGENT_FGS"
-        const val ACTION_STOP_SERVICE = "com.atoncode.app.action.STOP_SERVICE"
+        const val ACTION_START_OR_UPDATE = "com.atoncode.agent.action.START_OR_UPDATE_AGENT_FGS"
+        const val ACTION_STOP_TASK = "com.atoncode.agent.action.STOP_AGENT_FGS"
+        const val ACTION_STOP_SERVICE = "com.atoncode.agent.action.STOP_SERVICE"
 
         const val EXTRA_BG_TASK_ID = "extra_bg_task_id"
         const val EXTRA_SESSION_ID = "extra_session_id"

@@ -71,7 +71,7 @@ import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.theme.AtonDimens
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
-import com.atoncode.app.BuildConfig
+import com.atoncode.agent.BuildConfig
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

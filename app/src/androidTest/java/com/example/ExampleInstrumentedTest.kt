@@ -1,6 +1,6 @@
 package com.example
 
-import com.atoncode.app.BuildConfig
+import com.atoncode.agent.BuildConfig
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*

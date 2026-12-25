@@ -141,6 +141,11 @@ class AgentCommandPolicyTest {
         assertEquals(CommandPolicyDecision.BLOCK, evaluate("cat ../outside.txt", root).decision)
         assertEquals(CommandPolicyDecision.BLOCK, evaluate("cat /system/build.prop", root).decision)
         assertEquals(CommandPolicyDecision.BLOCK, evaluate("cat /data/data/com.other.app/files/x", root).decision)
+        // PART A (2026-12-25): the new app id is blocked too, and the old one stays blocked.
+        val newId = evaluate("cat /data/data/com.atoncode.agent/shared_prefs/x.xml", root)
+        assertEquals(CommandPolicyDecision.BLOCK, newId.decision)
+        assertTrue(newId.reason.contains("App-private path blocked"))
+        assertEquals(CommandPolicyDecision.BLOCK, evaluate("cat /data/data/com.atoncode.app/shared_prefs/x.xml", root).decision)
     }
 
     @Test

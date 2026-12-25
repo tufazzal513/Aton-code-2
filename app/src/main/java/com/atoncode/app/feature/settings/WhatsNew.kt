@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-24|206|দেখার মতো|"New Features" (Settings > About) স্ক্রিনে এখন শুধু চলতি বিল্ডের পরিবর্তন দেখায় — পুরনো বিল্ডের নোটগুলো এখান থেকে সরানো হয়েছে (ইতিহাস git-এ থাকে); About কার্ডে Build নম্বর আগের মতোই দেখা যায়।
+        2026-12-25|207|ভেতরের কাজ|অ্যাপের নতুন আইডি (com.atoncode.agent) চালু হয়েছে — এটি ফোনে আলাদা নতুন অ্যাপ হিসেবে বসবে, পুরনো অ্যাপের চ্যাট ও প্রজেক্ট এখানে আসবে না (পুরনো অ্যাপ আগে প্রোভাইডার এক্সপোর্ট করে রাখুন)।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

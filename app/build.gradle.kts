@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-  namespace = "com.atoncode.app"
+  namespace = "com.atoncode.agent"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.atoncode.app"
+    applicationId = "com.atoncode.agent"
     minSdk = 26
     // Deliberately pinned at 28 (v2 keeps this value on purpose; do not change).
     // It was originally chosen for the removed in-app Linux runtime: on Android 10+

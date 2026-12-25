@@ -34,7 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.atoncode.app.R
+import com.atoncode.agent.R
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
@@ -230,3 +230,5 @@ fun AtonLogoImage(
         modifier = modifier.size(size)
     )
 }
+
+

@@ -1072,7 +1072,7 @@ fun AboutSectionCard(onOpenWhatsNew: (() -> Unit)? = null) {
                 StatusChip(text = "v1.0", tone = StatusChipTone.NEUTRAL, monospace = true)
             }
             Text(
-                text = "Build #${com.atoncode.app.BuildConfig.BUILD_NUMBER} (${com.atoncode.app.BuildConfig.COMMIT_SHA})",
+                text = "Build #${com.atoncode.agent.BuildConfig.BUILD_NUMBER} (${com.atoncode.agent.BuildConfig.COMMIT_SHA})",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("about_build_number")
