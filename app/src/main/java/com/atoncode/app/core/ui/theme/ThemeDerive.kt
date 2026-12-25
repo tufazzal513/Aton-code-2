@@ -270,16 +270,40 @@ object ThemeDerive {
      * than secondary without ever dropping below the readability floor.
      */
     private fun quieter(secondary: Color, bg: Color): Color {
-        // Keep a small safety margin above AA so 16-bit colour rounding can
+        // Keep a small safety margin above AA so 8-bit colour rounding can
         // never tip the muted tone back below the floor.
         val floor = Contrast.AA_TEXT + 0.01
         var amount = 0.18f
         while (amount >= 0.001f) {
             val candidate = mix(secondary, bg, amount)
-            if (Contrast.passes(candidate, bg, floor)) return candidate
+            if (candidate != secondary && Contrast.passes(candidate, bg, floor)) return candidate
             amount /= 2f
         }
-        return Contrast.ensureContrast(secondary, bg, Contrast.AA_TEXT)
+        // A secondary that only just clears AA (light #64748B on #F8FAFC is
+        // 4.55:1) has no room for a proportional step once Compose stores the
+        // colour at 8-bit precision: a bigger mix drops below AA and a smaller
+        // mix rounds back to secondary. Nudge one channel at a time toward the
+        // background and keep the quietest candidate that still clears AA.
+        val bgLuminance = Contrast.relativeLuminance(bg)
+        var best: Color? = null
+        var bestDistance = kotlin.math.abs(Contrast.relativeLuminance(secondary) - bgLuminance)
+        val channels = floatArrayOf(secondary.red, secondary.green, secondary.blue)
+        val targets = floatArrayOf(bg.red, bg.green, bg.blue)
+        for (channel in 0..2) {
+            val direction = if (targets[channel] > channels[channel]) 1f else -1f
+            for (step in 1..8) {
+                val values = channels.copyOf()
+                values[channel] = (channels[channel] + direction * step / 255f).coerceIn(0f, 1f)
+                val candidate = Color(values[0], values[1], values[2], 1f)
+                if (!Contrast.passes(candidate, bg, Contrast.AA_TEXT)) break
+                val distance = kotlin.math.abs(Contrast.relativeLuminance(candidate) - bgLuminance)
+                if (candidate != secondary && distance < bestDistance) {
+                    bestDistance = distance
+                    best = candidate
+                }
+            }
+        }
+        return best ?: secondary
     }
 
     /** Mixes [a] toward [b]; [amount] 0 = a, 1 = b. */
