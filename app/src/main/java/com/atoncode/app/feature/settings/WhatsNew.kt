@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-25|217|দেখার মতো|সেটিংস ডায়ালগ, সেশন তালিকা ও শেয়ার করা কার্ড-বোতাম এখন গাইডের রঙে — সব বোতাম, ব্যাজ ও ডিফ বক্স একই থিম রঙ অনুসরণ করে।
+        2026-12-25|218|দেখার মতো|সেটিংস ডায়ালগ, সেশন তালিকা ও শেয়ার করা কার্ড-বোতাম এখন গাইডের রঙে — সব বোতাম, ব্যাজ ও ডিফ বক্স একই থিম রঙ অনুসরণ করে।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

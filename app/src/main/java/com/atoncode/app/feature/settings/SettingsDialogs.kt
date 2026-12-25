@@ -73,7 +73,7 @@ fun AgentSettingsDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = themeTokens.surface.cardLow,
+                                containerColor = themeTokens.surface.surface,
                                 selectedContainerColor = themeTokens.accent.primaryContainer,
                                 selectedLabelColor = themeTokens.accent.onPrimaryContainer
                             ),
@@ -90,7 +90,7 @@ fun AgentSettingsDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = themeTokens.surface.cardLow,
+                                containerColor = themeTokens.surface.surface,
                                 selectedContainerColor = themeTokens.accent.primaryContainer,
                                 selectedLabelColor = themeTokens.accent.onPrimaryContainer
                             ),
@@ -154,7 +154,7 @@ fun DefaultModelDialog(
                                     if (p.defaultModelId.isNotBlank()) modelInput = p.defaultModelId
                                 },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (selected) themeTokens.accent.primaryContainer else themeTokens.surface.cardLow
+                            color = if (selected) themeTokens.accent.primaryContainer else themeTokens.surface.surface
                         ) {
                             Text(
                                 text = p.name,
@@ -217,7 +217,7 @@ fun PermissionsManagerDialog(
                 item {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = themeTokens.surface.cardLow,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -252,7 +252,7 @@ fun PermissionsManagerDialog(
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = themeTokens.surface.cardLow,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
