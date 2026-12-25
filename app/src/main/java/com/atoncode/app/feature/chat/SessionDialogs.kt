@@ -79,7 +79,7 @@ fun AgentModePickerDialog(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -93,7 +93,7 @@ fun AgentModePickerDialog(
                 text = "Choose agent",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
 
             OutlinedTextField(
@@ -118,7 +118,7 @@ fun AgentModePickerDialog(
                             onDismiss()
                         },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (selected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = if (selected) themeTokens.status.infoContainer else themeTokens.surface.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("choose_agent_${mode.name.lowercase()}")
@@ -134,20 +134,20 @@ fun AgentModePickerDialog(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) themeTokens.accent.accentText else themeTokens.text.primary
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                             }
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = themeTokens.accent.accentText,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -165,6 +165,7 @@ fun CopyFromProjectChatDialog(
     onDismiss: () -> Unit,
     onStart: (sourceFolder: String, whatToCopy: String) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var sourceFolder by remember { mutableStateOf(initialSourceFolder) }
     var whatToCopy by remember { mutableStateOf("") }
 
@@ -179,7 +180,7 @@ fun CopyFromProjectChatDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = {
             Text(
                 text = "Copy from another project",
@@ -219,7 +220,7 @@ fun CopyFromProjectChatDialog(
                 Text(
                     text = "The agent studies this project (read-only), then rebuilds the features, UI and logic inside the current project, following the current project's structure, naming, theme and dependencies.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
             }
         },
@@ -269,7 +270,7 @@ fun ProviderModelPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Provider, Key & Model", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -277,7 +278,7 @@ fun ProviderModelPickerDialog(
                     Text(
                         text = "No enabled providers configured. Add and enable a provider in Settings first.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 } else {
                     LazyColumn(
@@ -300,7 +301,7 @@ fun ProviderModelPickerDialog(
                                         }
                                     },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                                color = if (isSelected) themeTokens.status.infoContainer else themeTokens.surface.surfaceVariant
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -312,12 +313,12 @@ fun ProviderModelPickerDialog(
                                     Text(
                                         p.name,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        color = if (isSelected) themeTokens.accent.accentText else themeTokens.text.primary
                                     )
                                     Text(
                                         p.connectionStatus,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = themeTokens.text.secondary
                                     )
                                 }
                             }
@@ -339,8 +340,8 @@ fun ProviderModelPickerDialog(
                                 shape = RoundedCornerShape(8.dp),
                                 border = null,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                    containerColor = themeTokens.surface.surfaceVariant,
+                                    selectedContainerColor = themeTokens.accent.primaryContainer
                                 )
                             )
                             providerKeys.forEach { k ->
@@ -351,8 +352,8 @@ fun ProviderModelPickerDialog(
                                     shape = RoundedCornerShape(8.dp),
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                        containerColor = themeTokens.surface.surfaceVariant,
+                                        selectedContainerColor = themeTokens.accent.primaryContainer
                                     )
                                 )
                             }
@@ -375,8 +376,8 @@ fun ProviderModelPickerDialog(
                                     shape = RoundedCornerShape(8.dp),
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                        containerColor = themeTokens.surface.surfaceVariant,
+                                        selectedContainerColor = themeTokens.accent.primaryContainer
                                     )
                                 )
                             }
@@ -449,7 +450,7 @@ fun ChatContextDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Conversation context", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
@@ -463,7 +464,7 @@ fun ChatContextDialog(
                         "Model context window: not reported by provider · History: $totalMessages messages"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
 
                 Text("Context strategy", style = MaterialTheme.typography.titleSmall)
@@ -474,7 +475,7 @@ fun ChatContextDialog(
                             .fillMaxWidth()
                             .clickable { onSetStrategy(strategy) },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                        color = if (selected) themeTokens.status.infoContainer else themeTokens.surface.surfaceVariant
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -485,19 +486,19 @@ fun ChatContextDialog(
                                 Text(
                                     strategy.label,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) themeTokens.accent.accentText else themeTokens.text.primary
                                 )
                                 Text(
                                     strategy.description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                             }
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = themeTokens.accent.accentText,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -563,7 +564,7 @@ fun ChatContextDialog(
                     Text(
                         text = "Applies to OpenAI-compatible providers. Set 0 for server default.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
 
@@ -587,7 +588,7 @@ fun ChatContextDialog(
                     Text(
                         text = "Uses your active AI provider to create a summary note without deleting history.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             }
@@ -611,7 +612,7 @@ fun PermissionModePickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Permission mode", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -626,7 +627,7 @@ fun PermissionModePickerDialog(
                             }
                             .testTag("permission_mode_option_${mode.name.lowercase()}"),
                         shape = RoundedCornerShape(16.dp),
-                        color = if (selected) themeTokens.status.infoContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                        color = if (selected) themeTokens.status.infoContainer else themeTokens.surface.surfaceVariant
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -637,19 +638,19 @@ fun PermissionModePickerDialog(
                                 Text(
                                     mode.label,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) themeTokens.accent.accentText else themeTokens.text.primary
                                 )
                                 Text(
                                     mode.description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                             }
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = themeTokens.accent.accentText,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -669,10 +670,11 @@ fun SelectTextDialog(
     text: String,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Select text", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
@@ -685,7 +687,7 @@ fun SelectTextDialog(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = themeTokens.text.primary
                     )
                 }
             }
@@ -705,12 +707,13 @@ fun EditMessageDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var draft by remember(initialText) { mutableStateOf(initialText) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Edit message", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -727,7 +730,7 @@ fun EditMessageDialog(
                 Text(
                     text = "Saving re-runs from this message and removes replies after it.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
             }
         },

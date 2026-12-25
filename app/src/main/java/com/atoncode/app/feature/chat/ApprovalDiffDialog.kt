@@ -62,12 +62,12 @@ fun ApprovalDiffDialog(
     AlertDialog(
         onDismissRequest = { onDecision(PermissionDecision.DENY) },
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         icon = {
             Icon(
                 imageVector = if (request.isSensitivePath || request.isBulkOperation) Icons.Rounded.WarningAmber else Icons.Rounded.Security,
                 contentDescription = null,
-                tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else themeTokens.status.warning
+                tint = if (request.isSensitivePath) themeTokens.status.danger else themeTokens.status.warning
             )
         },
         title = {
@@ -91,19 +91,19 @@ fun ApprovalDiffDialog(
                 Text(
                     text = "Tool: ${request.toolName}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
 
                 if (request.isSensitivePath) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = themeTokens.status.dangerContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "Protected or sensitive path detected (.env, keystore, credentials, or .git). Explicit confirmation required.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = themeTokens.status.onDangerContainer,
                             modifier = Modifier.padding(8.dp)
                         )
                     }
@@ -128,7 +128,7 @@ fun ApprovalDiffDialog(
                     Text(
                         text = "Targets: ${request.targetPaths.joinToString(", ")}",
                         style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.primary
+                        color = themeTokens.accent.accentText
                     )
                 }
 
@@ -141,26 +141,26 @@ fun ApprovalDiffDialog(
                             text = "Command: $redactedCommand",
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = AtonLegibleMonoFontFamily,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = themeTokens.text.primary
                         )
                         val cwd = request.workingDirectory?.takeIf { it.isNotBlank() }
                         Text(
                             text = "Working directory: ${cwd ?: CommandApprovalDetails.UNKNOWN_WORKING_DIRECTORY}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         val risk = request.riskLevel?.label ?: "Risk unknown"
                         val categoryLabel = request.commandCategory?.label ?: ""
                         Text(
                             text = "Risk: ${risk}${if (categoryLabel.isNotBlank()) " · $categoryLabel" else ""}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (request.riskLevel == CommandRiskLevel.HIGH_RISK || request.riskLevel == CommandRiskLevel.BLOCKED) MaterialTheme.colorScheme.error else themeTokens.status.warning
+                            color = if (request.riskLevel == CommandRiskLevel.HIGH_RISK || request.riskLevel == CommandRiskLevel.BLOCKED) themeTokens.status.danger else themeTokens.status.warning
                         )
                         if (request.isSensitivePath) {
                             Text(
                                 text = "Sensitive path: this command touches credentials or protected project files.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = themeTokens.status.danger
                             )
                         }
                         val reason = request.policyReason?.trim().orEmpty()
@@ -168,7 +168,7 @@ fun ApprovalDiffDialog(
                             Text(
                                 text = "Why: $reason",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                         val highlights = CommandApprovalDetails.warningHighlights(CommandPolicyVerdict(
@@ -183,7 +183,7 @@ fun ApprovalDiffDialog(
                             Text(
                                 text = "⚠️ $highlight",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = themeTokens.status.danger
                             )
                         }
                     }
@@ -200,7 +200,7 @@ fun ApprovalDiffDialog(
                     onClick = { onDecision(PermissionDecision.DENY) },
                     modifier = Modifier.testTag("approval_deny_button")
                 ) {
-                    Text("Deny", color = MaterialTheme.colorScheme.error)
+                    Text("Deny", color = themeTokens.status.danger)
                 }
                 TextButton(
                     onClick = { onDecision(PermissionDecision.ALLOW_ONCE) },
@@ -266,9 +266,9 @@ fun InlineApprovalCard(
             .testTag("inline_approval_card"),
         shape = RoundedCornerShape(16.dp),
         color = if (request.isSensitivePath) {
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+            themeTokens.status.dangerContainer.copy(alpha = 0.25f)
         } else {
-            MaterialTheme.colorScheme.surface
+            themeTokens.surface.card
         }
     ) {
         Column(
@@ -292,7 +292,7 @@ fun InlineApprovalCard(
                             else -> Icons.Rounded.Security
                         },
                         contentDescription = null,
-                        tint = if (request.isSensitivePath) MaterialTheme.colorScheme.error else themeTokens.status.warning,
+                        tint = if (request.isSensitivePath) themeTokens.status.danger else themeTokens.status.warning,
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
@@ -300,12 +300,12 @@ fun InlineApprovalCard(
                             text = "Approve ${request.category.label}?",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = themeTokens.text.primary
                         )
                         Text(
                             text = "Tool: ${request.toolName}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                 }
@@ -340,7 +340,7 @@ fun InlineApprovalCard(
             Text(
                 text = request.actionSummary,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
 
             // STEP 6c — command approval contract for the inline card too.
@@ -351,12 +351,12 @@ fun InlineApprovalCard(
                         text = "Command: $inlineRedacted",
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = AtonLegibleMonoFontFamily,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = themeTokens.text.primary
                     )
                     Text(
                         text = "Working directory: ${request.workingDirectory ?: CommandApprovalDetails.UNKNOWN_WORKING_DIRECTORY}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     Text(
                         text = "Risk: ${request.riskLevel?.label ?: "Risk unknown"}",
@@ -367,7 +367,7 @@ fun InlineApprovalCard(
                         Text(
                             text = "Sensitive path: credentials or protected project files may be touched.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = themeTokens.status.danger
                         )
                     }
                     val inlineReason = request.policyReason?.trim().orEmpty()
@@ -375,7 +375,7 @@ fun InlineApprovalCard(
                         Text(
                             text = "Why: $inlineReason",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                     val inlineHighlights = CommandApprovalDetails.warningHighlights(CommandPolicyVerdict(
@@ -390,7 +390,7 @@ fun InlineApprovalCard(
                         Text(
                             text = "⚠️ $inlineHighlight",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = themeTokens.status.danger
                         )
                     }
                 }
@@ -399,13 +399,13 @@ fun InlineApprovalCard(
             if (request.isSensitivePath) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = themeTokens.status.dangerContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Protected or sensitive path detected (.env, keystore, credentials, or .git). Explicit confirmation required.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = themeTokens.status.onDangerContainer,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -430,7 +430,7 @@ fun InlineApprovalCard(
                 Text(
                     text = "Targets: ${request.targetPaths.joinToString(", ")}",
                     style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.primary
+                    color = themeTokens.fill.primary
                 )
             }
 
@@ -448,7 +448,7 @@ fun InlineApprovalCard(
             ) {
                 TextButton(
                     onClick = { onDecision(PermissionDecision.DENY) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.textButtonColors(contentColor = themeTokens.status.danger),
                     modifier = Modifier.testTag("approval_deny_button")
                 ) {
                     Text("Reject")

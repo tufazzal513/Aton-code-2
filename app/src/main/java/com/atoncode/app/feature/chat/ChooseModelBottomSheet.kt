@@ -86,7 +86,7 @@ fun ChooseModelBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.testTag("choose_model_bottom_sheet")
     ) {
@@ -112,7 +112,7 @@ fun ChooseModelBottomSheet(
                         text = "Choose model",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = themeTokens.text.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -135,7 +135,7 @@ fun ChooseModelBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Manage models and providers",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = themeTokens.text.secondary
                         )
                     }
                 }
@@ -152,14 +152,14 @@ fun ChooseModelBottomSheet(
                 ) {
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = themeTokens.accent.primaryContainer,
                         modifier = Modifier.size(56.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Key,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = themeTokens.accent.primary,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -168,13 +168,13 @@ fun ChooseModelBottomSheet(
                         text = "No enabled providers",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = themeTokens.text.primary,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         text = "Configure and enable a provider with a valid base URL and API key in Settings to select models here.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -201,7 +201,7 @@ fun ChooseModelBottomSheet(
                 Text(
                     text = "Tap a provider to use the model you used last with it",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
 
                 LazyRow(
@@ -216,9 +216,9 @@ fun ChooseModelBottomSheet(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = if (isActiveProvider) {
-                                MaterialTheme.colorScheme.primary
+                                themeTokens.fill.primary
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
+                                themeTokens.surface.surfaceVariant
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -235,9 +235,9 @@ fun ChooseModelBottomSheet(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isActiveProvider) {
-                                        MaterialTheme.colorScheme.onPrimary
+                                        themeTokens.fill.onPrimary
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        themeTokens.text.secondary
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -255,7 +255,7 @@ fun ChooseModelBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = themeTokens.text.secondary
                         )
                     },
                     trailingIcon = {
@@ -274,10 +274,10 @@ fun ChooseModelBottomSheet(
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedContainerColor = themeTokens.surface.surfaceVariant,
+                        unfocusedContainerColor = themeTokens.surface.surfaceVariant,
                         unfocusedBorderColor = themeTokens.line.border,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary
+                        focusedBorderColor = themeTokens.accent.primary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -295,7 +295,7 @@ fun ChooseModelBottomSheet(
                         Text(
                             text = "Tool calling",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -306,9 +306,9 @@ fun ChooseModelBottomSheet(
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (active) {
-                                        MaterialTheme.colorScheme.primaryContainer
+                                        themeTokens.accent.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                        themeTokens.surface.surfaceVariant
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 36.dp)
@@ -325,9 +325,9 @@ fun ChooseModelBottomSheet(
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (active) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                                themeTokens.accent.onPrimaryContainer
                                             } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                themeTokens.text.secondary
                                             }
                                         )
                                     }
@@ -353,7 +353,7 @@ fun ChooseModelBottomSheet(
                                 "No models match \"$searchQuery\""
                             },
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = themeTokens.text.primary
                         )
                         Text(
                             text = if (searchQuery.isBlank()) {
@@ -362,7 +362,7 @@ fun ChooseModelBottomSheet(
                                 "Try a different model ID or provider name."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -393,7 +393,7 @@ fun ChooseModelBottomSheet(
                                         if (isSelected) {
                                             themeTokens.status.infoContainer.copy(alpha = 0.55f)
                                         } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                            themeTokens.surface.surfaceHigh
                                         }
                                     )
                                     .clickable { onSelectModel(entry) }
@@ -417,9 +417,9 @@ fun ChooseModelBottomSheet(
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                             ),
                                             color = if (isSelected) {
-                                                MaterialTheme.colorScheme.onSurface
+                                                themeTokens.text.primary
                                             } else {
-                                                MaterialTheme.colorScheme.onSurface
+                                                themeTokens.text.primary
                                             },
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -427,7 +427,7 @@ fun ChooseModelBottomSheet(
                                         Text(
                                             text = entry.providerName,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = themeTokens.text.secondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -440,14 +440,14 @@ fun ChooseModelBottomSheet(
                                             Text(
                                                 text = contextLabel,
                                                 style = AtonMonoTypography.small,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = themeTokens.text.secondary
                                             )
                                         }
                                         if (isSelected) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Check,
                                                 contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = themeTokens.accent.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }

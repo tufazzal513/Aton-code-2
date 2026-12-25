@@ -96,7 +96,7 @@ fun ChatComposer(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.background,
+        color = themeTokens.surface.background,
         tonalElevation = 0.dp
     ) {
         Column(
@@ -121,8 +121,8 @@ fun ChatComposer(
                 NoticeBanner(
                     text = warning,
                     icon = Icons.Rounded.Info,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = themeTokens.status.dangerContainer,
+                    contentColor = themeTokens.status.onDangerContainer,
                     onDismiss = onDismissAttachmentWarning,
                     testTag = "attachment_warning_banner"
                 )
@@ -131,7 +131,7 @@ fun ChatComposer(
             if (pendingAttachments.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = themeTokens.surface.surfaceVariant,
                     modifier = Modifier
                         .padding(bottom = 8.dp)
                         .testTag("attached_images_pill")
@@ -150,7 +150,7 @@ fun ChatComposer(
                         Text(
                             text = "${pendingAttachments.size} image${if (pendingAttachments.size == 1) "" else "s"}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = themeTokens.text.primary
                         )
                         IconButton(
                             onClick = { pendingAttachments.forEach { onRemoveAttachment(it.id) } },
@@ -160,7 +160,7 @@ fun ChatComposer(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Remove attached images",
                                 modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = themeTokens.text.secondary
                             )
                         }
                     }
@@ -178,7 +178,7 @@ fun ChatComposer(
                             .padding(bottom = 6.dp)
                             .testTag("active_slash_command_preview"),
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        color = themeTokens.accent.primaryContainer.copy(alpha = 0.45f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -188,12 +188,12 @@ fun ChatComposer(
                             Text(
                                 text = exactMatch.name,
                                 style = AtonMonoTypography.medium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = themeTokens.accent.accentText
                             )
                             Text(
                                 text = exactMatch.description.ifBlank { "Custom slash command ready" },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = themeTokens.text.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -210,7 +210,7 @@ fun ChatComposer(
                                 .fillMaxWidth()
                                 .padding(bottom = 6.dp),
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            color = themeTokens.surface.surfaceHigh
                         ) {
                             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                 matches.take(5).forEach { cmd ->
@@ -226,13 +226,13 @@ fun ChatComposer(
                                         Text(
                                             text = cmd.name,
                                             style = AtonMonoTypography.medium,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = themeTokens.accent.accentText
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = cmd.description,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = themeTokens.text.secondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -271,7 +271,7 @@ fun ChatComposer(
                             .padding(bottom = 6.dp)
                             .testTag("at_mention_popup"),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = themeTokens.surface.surfaceHigh
                     ) {
                         LazyColumn(
                             modifier = Modifier
@@ -295,13 +295,13 @@ fun ChatComposer(
                                     Icon(
                                         imageVector = Icons.Rounded.Description,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = themeTokens.accent.accentText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = path,
                                         style = AtonMonoTypography.small,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = themeTokens.text.primary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -327,7 +327,7 @@ fun ChatComposer(
                         val isPlan = agentMode == AgentMode.PLAN
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isPlan) themeTokens.status.planContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            color = if (isPlan) themeTokens.status.planContainer else themeTokens.surface.surfaceVariant,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = !isStreaming, onClick = onOpenAgentModePicker)
@@ -341,12 +341,12 @@ fun ChatComposer(
                                 Text(
                                     text = if (isPlan) "Plan" else "Act",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isPlan) themeTokens.status.plan else MaterialTheme.colorScheme.onSurface
+                                    color = if (isPlan) themeTokens.status.plan else themeTokens.text.primary
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Choose agent mode",
-                                    tint = if (isPlan) themeTokens.status.plan else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (isPlan) themeTokens.status.plan else themeTokens.text.secondary,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -356,7 +356,7 @@ fun ChatComposer(
                     if (onOpenPermissionModePicker != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = themeTokens.surface.surfaceVariant,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onOpenPermissionModePicker)
@@ -370,13 +370,13 @@ fun ChatComposer(
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = themeTokens.text.secondary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = permissionMode.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = themeTokens.text.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -411,7 +411,7 @@ fun ChatComposer(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Add attachment or project context",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = themeTokens.text.secondary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -456,7 +456,7 @@ fun ChatComposer(
                     if (onOpenModelPicker != null) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = themeTokens.surface.surfaceHigh,
                             modifier = Modifier
                                 .widthIn(max = 128.dp)
                                 .clip(RoundedCornerShape(16.dp))
@@ -474,7 +474,7 @@ fun ChatComposer(
                                 Text(
                                     text = if (modelLabel.isBlank()) "choose model" else modelLabel,
                                     style = AtonMonoTypography.small,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = themeTokens.text.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -483,7 +483,7 @@ fun ChatComposer(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Choose model",
                                     modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = themeTokens.text.secondary
                                 )
                             }
                         }
@@ -509,9 +509,9 @@ fun ChatComposer(
                             value = inputText,
                             onValueChange = onInputChange,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = themeTokens.text.primary
                             ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            cursorBrush = SolidColor(themeTokens.accent.primary),
                             maxLines = 5,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -524,7 +524,7 @@ fun ChatComposer(
                     if (isStreaming) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.errorContainer,
+                            color = themeTokens.status.dangerContainer,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
@@ -535,7 +535,7 @@ fun ChatComposer(
                                 Icon(
                                     imageVector = Icons.Rounded.Stop,
                                     contentDescription = "Stop generation",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    tint = themeTokens.status.onDangerContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -543,7 +543,7 @@ fun ChatComposer(
                     } else {
                         Surface(
                             shape = CircleShape,
-                            color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (canSend) themeTokens.fill.primary else themeTokens.surface.surfaceHigh,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
@@ -554,7 +554,7 @@ fun ChatComposer(
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowUpward,
                                     contentDescription = "Send prompt",
-                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else themeTokens.text.muted,
+                                    tint = if (canSend) themeTokens.fill.onPrimary else themeTokens.text.muted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
