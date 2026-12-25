@@ -35,7 +35,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.atoncode.app.core.ui.theme.AtonChatType
 import com.atoncode.app.core.ui.theme.AtonLegibleMonoFontFamily
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
@@ -68,10 +68,10 @@ fun MarkdownRenderer(
             when (block) {
                 is MarkdownBlock.Heading -> {
                     val style = when (block.level) {
-                        1 -> MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        2 -> MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        3 -> MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        else -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
+                        1 -> AtonChatType.heading1
+                        2 -> AtonChatType.heading2
+                        3 -> AtonChatType.heading3
+                        else -> AtonChatType.heading4
                     }
                     MarkdownInlineText(
                         text = block.text,
@@ -86,7 +86,7 @@ fun MarkdownRenderer(
                 is MarkdownBlock.Paragraph -> {
                     MarkdownInlineText(
                         text = block.text,
-                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                        style = AtonChatType.answer.copy(color = textColor),
                         linkColor = primaryColor,
                         inlineCodeBg = codeBg,
                         inlineCodeColor = codeColor,
@@ -123,7 +123,7 @@ fun MarkdownRenderer(
                             block.lines.forEach { qLine ->
                                 MarkdownInlineText(
                                     text = qLine,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                    style = AtonChatType.quote.copy(
                                         color = themeTokens.text.secondary,
                                         fontStyle = FontStyle.Italic
                                     ),
@@ -147,7 +147,7 @@ fun MarkdownRenderer(
                             ) {
                                 Text(
                                     text = item.marker,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                    style = AtonChatType.answer.copy(
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (item.marker == "•") themeTokens.text.secondary else primaryColor
                                     ),
@@ -156,7 +156,7 @@ fun MarkdownRenderer(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 MarkdownInlineText(
                                     text = item.text,
-                                    style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                                    style = AtonChatType.answer.copy(color = textColor),
                                     linkColor = primaryColor,
                                     inlineCodeBg = codeBg,
                                     inlineCodeColor = codeColor,
@@ -268,7 +268,7 @@ private fun MarkdownTable(
                     val cellText = headers.getOrNull(c).orEmpty()
                     Text(
                         text = buildAnnotatedMarkdownString(cellText, linkColor, inlineCodeBg, inlineCodeColor),
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = AtonChatType.table.copy(
                             color = textColor,
                             fontWeight = FontWeight.SemiBold
                         ),
@@ -291,7 +291,7 @@ private fun MarkdownTable(
                         val cellText = row.getOrNull(c).orEmpty()
                         MarkdownInlineText(
                             text = cellText,
-                            style = MaterialTheme.typography.bodySmall.copy(color = textColor),
+                            style = AtonChatType.tableSmall.copy(color = textColor),
                             linkColor = linkColor,
                             inlineCodeBg = inlineCodeBg,
                             inlineCodeColor = inlineCodeColor,
@@ -345,7 +345,7 @@ private fun buildAnnotatedMarkdownString(
                         fontFamily = AtonLegibleMonoFontFamily,
                         color = inlineCodeColor,
                         background = inlineCodeBg,
-                        fontSize = 12.5.sp
+                        fontSize = AtonChatType.codeSmall.fontSize
                     )
                 )
                 append(" ${span.text} ")

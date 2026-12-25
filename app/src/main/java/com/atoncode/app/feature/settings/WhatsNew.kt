@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-25|215|দেখার মতো|সেটিংস হোম ও Appearance পাতা এখন গাইডের রঙে — সেটিংস কার্ড, সার্চ বক্স, স্ট্যাটাস স্ট্রিপ, থিম কার্ড ও সব সেটিংস বোতাম থিমের রঙ থেকে আসে।
+        2026-12-25|216|দেখার মতো|লেখার আকার ও লাইনের ব্যবধান এখন গাইডের মাপে — চ্যাটের উত্তর, তালিকা, টেবিল, শিরোনাম ও কোড ব্লক আরও পরিষ্কার ও সমান।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

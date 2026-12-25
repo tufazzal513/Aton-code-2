@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.atoncode.app.core.ui.theme.AtonChatType
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.feature.editor.CodeLanguage
 import com.atoncode.app.feature.editor.SyntaxHighlighter
@@ -105,7 +106,7 @@ fun CodeBlockRenderer(
                     )
                     Text(
                         text = headerLabel,
-                        style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
+                        style = AtonChatType.codeLabel,
                         color = themeTokens.syntax.comment
                     )
                     if (!isClosed) {
@@ -163,7 +164,7 @@ fun CodeBlockRenderer(
             SelectionContainer {
                 Text(
                     text = highlighted,
-                    style = com.atoncode.app.core.ui.theme.AtonMonoTypography.medium,
+                    style = AtonChatType.code,
                     color = themeTokens.code.onBackground,
                     softWrap = wrapLines,
                     modifier = textModifier

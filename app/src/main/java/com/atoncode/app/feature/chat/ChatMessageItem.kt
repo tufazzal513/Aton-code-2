@@ -69,6 +69,7 @@ import com.atoncode.app.core.database.MessageEntity
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.database.ToolExecutionEntity
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
+import com.atoncode.app.core.ui.theme.AtonChatType
 import com.atoncode.app.core.ui.theme.AtonDimens
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.agent.BuildConfig
@@ -216,7 +217,7 @@ fun ChatMessageItem(
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             text = message.content,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = AtonChatType.userText,
                             color = themeTokens.chat.onUserBubble
                         )
 
@@ -520,7 +521,7 @@ fun ChatMessageItem(
                             AnimatedVisibility(visible = showReasoning) {
                                 Text(
                                     text = reasoningToShow,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                    style = AtonChatType.thinking.copy(fontStyle = FontStyle.Italic),
                                     color = themeTokens.chat.onThinking,
                                     modifier = Modifier
                                         .fillMaxWidth()
