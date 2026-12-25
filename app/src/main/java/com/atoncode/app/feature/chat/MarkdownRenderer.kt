@@ -44,7 +44,7 @@ private const val LINK_TAG = "ATON_SAFE_URL"
 @Composable
 fun MarkdownRenderer(
     markdown: String,
-    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    textColor: Color = Color.Unspecified,
     onCodeCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -53,6 +53,7 @@ fun MarkdownRenderer(
             .getOrElse { if (markdown.isEmpty()) emptyList() else listOf(MarkdownBlock.Paragraph(markdown)) }
     }
     val themeTokens = LocalAtonTokens.current
+    val resolvedTextColor = if (textColor == Color.Unspecified) themeTokens.text.primary else textColor
     val uriHandler = LocalUriHandler.current
     // L3 chat: guide tokens — links/accents use accentText (dark #818CF8), inline code
     // sits on the guide code surface (#0E131F) with the guide syntax text colour.
@@ -75,7 +76,7 @@ fun MarkdownRenderer(
                     }
                     MarkdownInlineText(
                         text = block.text,
-                        style = style.copy(color = textColor),
+                        style = style.copy(color = resolvedTextColor),
                         linkColor = primaryColor,
                         inlineCodeBg = codeBg,
                         inlineCodeColor = codeColor,
@@ -86,7 +87,7 @@ fun MarkdownRenderer(
                 is MarkdownBlock.Paragraph -> {
                     MarkdownInlineText(
                         text = block.text,
-                        style = AtonChatType.answer.copy(color = textColor),
+                        style = AtonChatType.answer.copy(color = resolvedTextColor),
                         linkColor = primaryColor,
                         inlineCodeBg = codeBg,
                         inlineCodeColor = codeColor,
@@ -156,7 +157,7 @@ fun MarkdownRenderer(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 MarkdownInlineText(
                                     text = item.text,
-                                    style = AtonChatType.answer.copy(color = textColor),
+                                    style = AtonChatType.answer.copy(color = resolvedTextColor),
                                     linkColor = primaryColor,
                                     inlineCodeBg = codeBg,
                                     inlineCodeColor = codeColor,
@@ -172,7 +173,7 @@ fun MarkdownRenderer(
                     MarkdownTable(
                         headers = block.headers,
                         rows = block.rows,
-                        textColor = textColor,
+                        textColor = resolvedTextColor,
                         linkColor = primaryColor,
                         inlineCodeBg = codeBg,
                         inlineCodeColor = codeColor,

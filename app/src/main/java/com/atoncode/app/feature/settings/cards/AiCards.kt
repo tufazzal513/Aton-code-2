@@ -460,6 +460,7 @@ fun AddMcpServerSimpleDialog(
     onAdd: (name: String, url: String, headers: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var headers by remember { mutableStateOf("") }
@@ -520,7 +521,11 @@ fun AddMcpServerSimpleDialog(
                 },
                 enabled = name.isNotBlank() && url.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("mcp_dialog_add_btn")
+                modifier = Modifier.testTag("mcp_dialog_add_btn"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) {
                 Text("Add")
             }
@@ -657,6 +662,7 @@ fun SkillSimpleDialog(
     onSave: (id: String?, name: String, description: String, instructions: String, enabled: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var name by remember(editingSkill?.id) { mutableStateOf(editingSkill?.name.orEmpty()) }
     var description by remember(editingSkill?.id) { mutableStateOf(editingSkill?.description.orEmpty()) }
     var instructions by remember(editingSkill?.id) { mutableStateOf(editingSkill?.instructions.orEmpty()) }
@@ -721,7 +727,11 @@ fun SkillSimpleDialog(
                 },
                 enabled = name.isNotBlank() && instructions.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("skill_dialog_save_btn")
+                modifier = Modifier.testTag("skill_dialog_save_btn"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) {
                 Text("Save")
             }

@@ -40,7 +40,7 @@ fun UnifiedDiffBox(
         diff.unifiedDiff.lines().take(120).forEach { line ->
             val color: Color = when {
                 line.startsWith("+") && !line.startsWith("+++") -> themeTokens.status.success
-                line.startsWith("-") && !line.startsWith("---") -> MaterialTheme.colorScheme.error
+                line.startsWith("-") && !line.startsWith("---") -> themeTokens.status.danger
                 line.startsWith("@@") -> themeTokens.status.plan
                 else -> Color.Unspecified
             }
@@ -68,12 +68,12 @@ fun UnifiedDiffBox(
                 Text(
                     text = diff.operationType,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = themeTokens.accent.primary
                 )
                 Text(
                     text = "+${diff.addedLines}  -${diff.removedLines}  ~${diff.modifiedLines}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
             }
             Spacer(modifier = Modifier.size(4.dp))

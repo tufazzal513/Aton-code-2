@@ -77,10 +77,11 @@ fun SectionLabel(
     text: String,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = themeTokens.text.secondary,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp)
     )
 }
@@ -107,19 +108,19 @@ fun StatusChip(
             themeTokens.status.warning
         )
         StatusChipTone.ERROR -> Triple(
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.error,
-            MaterialTheme.colorScheme.error
+            themeTokens.status.dangerContainer,
+            themeTokens.status.danger,
+            themeTokens.status.danger
         )
         StatusChipTone.INFO -> Triple(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primary
+            themeTokens.accent.primaryContainer,
+            themeTokens.accent.primary,
+            themeTokens.accent.primary
         )
         StatusChipTone.NEUTRAL -> Triple(
-            MaterialTheme.colorScheme.surfaceContainer,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant
+            themeTokens.surface.card,
+            themeTokens.text.secondary,
+            themeTokens.text.secondary
         )
     }
 
@@ -164,12 +165,12 @@ fun StatusChip(
 fun resolveTileTintColors(tint: AtonTileTint): Pair<Color, Color> {
     val themeTokens = LocalAtonTokens.current
     return when (tint) {
-        AtonTileTint.BLUE -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+        AtonTileTint.BLUE -> themeTokens.accent.primaryContainer to themeTokens.accent.primary
         AtonTileTint.CYAN -> themeTokens.status.infoContainer to themeTokens.status.info
         AtonTileTint.PURPLE -> themeTokens.status.planContainer to themeTokens.status.plan
         AtonTileTint.GREEN -> themeTokens.status.successContainer to themeTokens.status.success
         AtonTileTint.AMBER -> themeTokens.status.warningContainer to themeTokens.status.warning
-        AtonTileTint.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainer to MaterialTheme.colorScheme.onSurfaceVariant
+        AtonTileTint.NEUTRAL -> themeTokens.surface.card to themeTokens.text.secondary
     }
 }
 
@@ -232,6 +233,7 @@ fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     Column(modifier = modifier.fillMaxWidth()) {
         if (!title.isNullOrBlank()) {
             SectionLabel(text = title)
@@ -239,7 +241,7 @@ fun SettingsCard(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = themeTokens.surface.surface
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 content()
@@ -253,7 +255,7 @@ fun SettingsItemRow(
     title: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
+    iconTint: Color = LocalAtonTokens.current.accent.primary,
     tileTint: AtonTileTint? = null,
     trailingText: String? = null,
     trailingContent: (@Composable () -> Unit)? = null,
@@ -261,6 +263,7 @@ fun SettingsItemRow(
     testTag: String = "settings_row_${title.lowercase().replace(" ", "_")}",
     onClick: (() -> Unit)? = null
 ) {
+    val themeTokens = LocalAtonTokens.current
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -285,7 +288,7 @@ fun SettingsItemRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = themeTokens.text.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -294,7 +297,7 @@ fun SettingsItemRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -308,7 +311,7 @@ fun SettingsItemRow(
                 Text(
                     text = trailingText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = themeTokens.text.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -318,7 +321,7 @@ fun SettingsItemRow(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = themeTokens.text.secondary,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -327,7 +330,7 @@ fun SettingsItemRow(
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                color = themeTokens.line.border.copy(alpha = 0.55f)
             )
         }
     }
@@ -339,7 +342,7 @@ fun connectionStatusColor(status: ConnectionStatus): Color {
     return when (status) {
         ConnectionStatus.CONNECTED -> themeTokens.status.success
         ConnectionStatus.CONFIGURED,
-        ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.primary
+        ConnectionStatus.CONNECTING -> themeTokens.accent.primary
         ConnectionStatus.RATE_LIMITED,
         ConnectionStatus.QUOTA_EXCEEDED -> themeTokens.status.warning
         ConnectionStatus.INVALID_API_KEY,
@@ -347,7 +350,7 @@ fun connectionStatusColor(status: ConnectionStatus): Color {
         ConnectionStatus.NETWORK_ERROR,
         ConnectionStatus.ENDPOINT_ERROR,
         ConnectionStatus.UNSUPPORTED_PROTOCOL,
-        ConnectionStatus.ERROR -> MaterialTheme.colorScheme.error
+        ConnectionStatus.ERROR -> themeTokens.status.danger
         ConnectionStatus.UNCONFIGURED -> themeTokens.text.muted
     }
 }
@@ -398,10 +401,10 @@ fun ProviderBrandBadge(
         "lmstudio" -> Triple("LM", Color(0xFF06B6D4), Icons.Rounded.Storage)
         else -> when {
             isLocal -> Triple("LC", Color(0xFF06B6D4), Icons.Rounded.Storage)
-            isCustom -> Triple("CU", MaterialTheme.colorScheme.tertiary, Icons.Rounded.Tune)
+            isCustom -> Triple("CU", themeTokens.accent.tertiary, Icons.Rounded.Tune)
             else -> Triple(
                 name.trim().take(2).uppercase().ifEmpty { "AI" },
-                MaterialTheme.colorScheme.primary,
+                themeTokens.accent.primary,
                 Icons.Rounded.Memory
             )
         }
@@ -453,7 +456,7 @@ fun ProviderCard(
             .clickable(onClick = onClick)
             .testTag("provider_card_${provider.id}"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = themeTokens.surface.surface
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -476,7 +479,7 @@ fun ProviderCard(
                         Text(
                             text = provider.name,
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (provider.isEnabled) MaterialTheme.colorScheme.onSurface else themeTokens.text.muted,
+                            color = if (provider.isEnabled) themeTokens.text.primary else themeTokens.text.muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -494,7 +497,7 @@ fun ProviderCard(
                         Text(
                             text = if (activeModel.isNotBlank()) activeModel else provider.baseUrl.removePrefix("https://").removePrefix("http://"),
                             style = AtonMonoTypography.small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -502,7 +505,7 @@ fun ProviderCard(
                         Text(
                             text = "• $keyCount key${if (keyCount == 1) "" else "s"}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             maxLines = 1
                         )
                     }
@@ -517,7 +520,7 @@ fun ProviderCard(
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(
                     thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    color = themeTokens.line.border.copy(alpha = 0.55f)
                 )
                 Row(
                     modifier = Modifier
@@ -529,7 +532,7 @@ fun ProviderCard(
                     Text(
                         text = if (provider.isEnabled) "Active" else "Disabled",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onRemove != null) {
@@ -542,7 +545,7 @@ fun ProviderCard(
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Remove ${provider.name}",
-                                    tint = MaterialTheme.colorScheme.error
+                                    tint = themeTokens.status.danger
                                 )
                             }
                         }
@@ -614,7 +617,7 @@ fun ProjectCard(
             .clickable(onClick = onClick)
             .testTag("project_card_${project.id}"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = themeTokens.surface.surface
     ) {
         Row(
             modifier = Modifier
@@ -644,7 +647,7 @@ fun ProjectCard(
                     Text(
                         text = project.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = themeTokens.text.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -659,7 +662,7 @@ fun ProjectCard(
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "More actions for ${project.name}",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = themeTokens.text.secondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -669,7 +672,7 @@ fun ProjectCard(
                     Text(
                         text = shortPath,
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -722,7 +725,7 @@ fun ProjectCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = themeTokens.accent.primaryContainer,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onStartSession)
@@ -731,7 +734,7 @@ fun ProjectCard(
                             Text(
                                 text = "Code",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = themeTokens.accent.primary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -750,6 +753,7 @@ fun ModelSelector(
     modifier: Modifier = Modifier,
     testTag: String = "model_selector"
 ) {
+    val themeTokens = LocalAtonTokens.current
     Surface(
         modifier = modifier
             .heightIn(min = 36.dp)
@@ -757,7 +761,7 @@ fun ModelSelector(
             .clickable(onClick = onClick)
             .testTag(testTag),
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = themeTokens.surface.card
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -766,14 +770,14 @@ fun ModelSelector(
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = themeTokens.accent.primary,
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = if (modelId.isNotBlank()) "$providerName · $modelId" else "$providerName · Select model",
                 style = AtonMonoTypography.medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = themeTokens.text.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
@@ -782,7 +786,7 @@ fun ModelSelector(
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = "Select model",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = themeTokens.text.secondary,
                 modifier = Modifier.size(16.dp)
             )
         }

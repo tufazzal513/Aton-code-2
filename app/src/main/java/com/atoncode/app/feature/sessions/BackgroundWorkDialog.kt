@@ -63,6 +63,7 @@ fun BackgroundWorkDialog(
     onLater: () -> Unit,
     onCompleted: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var status by remember { mutableStateOf(readBackgroundPermissionStatus(context)) }
@@ -144,7 +145,7 @@ fun BackgroundWorkDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = themeTokens.surface.surfaceHigh,
             tonalElevation = 6.dp
         ) {
             Column(
@@ -153,7 +154,7 @@ fun BackgroundWorkDialog(
                 Text(
                     text = stringResource(R.string.bg_work_dialog_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = themeTokens.text.primary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -167,7 +168,7 @@ fun BackgroundWorkDialog(
                     Text(
                         text = stringResource(R.string.bg_work_dialog_intro),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
 
                     BackgroundPermissionRow(
@@ -210,7 +211,7 @@ fun BackgroundWorkDialog(
                         onClick = onLater,
                         modifier = Modifier.testTag("background_work_later_button")
                     ) {
-                        Text("Later", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Later", color = themeTokens.text.secondary)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     androidx.compose.material3.Button(
@@ -221,6 +222,10 @@ fun BackgroundWorkDialog(
                                 else -> onCompleted()
                             }
                         },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("background_work_allow_next_button")
                     ) {
@@ -251,13 +256,13 @@ private fun BackgroundPermissionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = themeTokens.text.secondary
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -286,8 +291,8 @@ private fun BackgroundPermissionRow(
                 shape = RoundedCornerShape(50),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = themeTokens.accent.primaryContainer,
+                    contentColor = themeTokens.accent.onPrimaryContainer
                 ),
                 modifier = Modifier.testTag(testTag)
             ) {

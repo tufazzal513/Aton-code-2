@@ -90,6 +90,7 @@ fun SecondaryButton(
     testTag: String = "secondary_button",
     leadingIcon: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val themeTokens = LocalAtonTokens.current
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
@@ -98,10 +99,10 @@ fun SecondaryButton(
             .testTag(testTag),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            containerColor = themeTokens.surface.surfaceHigh,
+            contentColor = themeTokens.text.primary,
+            disabledContainerColor = themeTokens.surface.surfaceVariant.copy(alpha = 0.5f),
+            disabledContentColor = themeTokens.text.secondary.copy(alpha = 0.6f)
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -118,8 +119,9 @@ fun AtonLogoMark(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val accent = MaterialTheme.colorScheme.secondary
+    val themeTokens = LocalAtonTokens.current
+    val primary = themeTokens.accent.primary
+    val accent = themeTokens.accent.secondary
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -184,9 +186,10 @@ fun AtonLogoBadge(
     modifier: Modifier = Modifier,
     size: Dp = 96.dp
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val accent = MaterialTheme.colorScheme.secondary
-    val bgColor = MaterialTheme.colorScheme.background
+    val themeTokens = LocalAtonTokens.current
+    val primary = themeTokens.accent.primary
+    val accent = themeTokens.accent.secondary
+    val bgColor = themeTokens.surface.background
     Box(
         modifier = modifier
             .size(size)

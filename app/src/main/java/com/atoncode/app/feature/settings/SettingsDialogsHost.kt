@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 /**
  * Dialogs that used to be written inline inside `SettingsScreen`'s 1700-line
@@ -36,10 +37,11 @@ internal fun ClearHistoryConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Clear session history?", style = MaterialTheme.typography.titleLarge) },
         text = { Text("Deletes all AI coding sessions and chat messages. Your API keys, providers, and project folders remain intact.") },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -48,8 +50,8 @@ internal fun ClearHistoryConfirmDialog(
                 onClick = onConfirm,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
+                    containerColor = themeTokens.fill.destructive,
+                    contentColor = themeTokens.fill.onDestructive
                 )
             ) { Text("Clear all") }
         }
@@ -59,10 +61,11 @@ internal fun ClearHistoryConfirmDialog(
 /** Explains where keys live and where prompts go. */
 @Composable
 internal fun PrivacyDialog(onDismiss: () -> Unit) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Privacy & security", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text("ATON CODE requires no account and routes zero traffic through an application-owned AI proxy. API keys are encrypted locally using Android Keystore AES-256-GCM. When you send a prompt, your device communicates directly with your selected AI provider, which receives the prompt and any project context or files you approve.")
@@ -70,7 +73,11 @@ internal fun PrivacyDialog(onDismiss: () -> Unit) {
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Close") }
         }
     )
@@ -79,10 +86,11 @@ internal fun PrivacyDialog(onDismiss: () -> Unit) {
 /** Third-party library credits. */
 @Composable
 internal fun LicensesDialog(onDismiss: () -> Unit) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Open-source licenses", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
@@ -96,7 +104,11 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Close") }
         }
     )
@@ -109,10 +121,11 @@ internal fun DeleteProviderConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Remove $providerName?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text("Removes its saved API keys and disconnects this provider from your active list.")
@@ -127,8 +140,8 @@ internal fun DeleteProviderConfirmDialog(
                 onClick = onConfirm,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
+                    containerColor = themeTokens.fill.destructive,
+                    contentColor = themeTokens.fill.onDestructive
                 )
             ) {
                 Text("Remove")
@@ -143,10 +156,11 @@ internal fun ExportWithKeysConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Export with keys?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text("This file will contain your API keys in plain text. Keep it private.")
@@ -161,8 +175,8 @@ internal fun ExportWithKeysConfirmDialog(
                 onClick = onConfirm,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
+                    containerColor = themeTokens.fill.destructive,
+                    contentColor = themeTokens.fill.onDestructive
                 ),
                 modifier = Modifier.testTag("export_with_keys_confirm_btn")
             ) {
@@ -181,11 +195,12 @@ internal fun PasteBackupJsonDialog(
     onImport: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var pastedJson by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Paste providers JSON", style = MaterialTheme.typography.titleLarge) },
         text = {
             OutlinedTextField(
@@ -212,7 +227,11 @@ internal fun PasteBackupJsonDialog(
                 onClick = { onImport(pastedJson.trim()) },
                 enabled = pastedJson.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("settings_paste_json_confirm_btn")
+                modifier = Modifier.testTag("settings_paste_json_confirm_btn"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) {
                 Text("Import")
             }

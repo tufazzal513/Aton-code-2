@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -75,6 +76,7 @@ import com.atoncode.app.core.skills.SkillLoader
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.data.preferences.UserPreferences
 import kotlin.math.roundToInt
 
@@ -85,6 +87,7 @@ fun CustomCommandsDialog(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var editingId by remember { mutableStateOf<String?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -95,7 +98,7 @@ fun CustomCommandsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -147,13 +150,13 @@ fun CustomCommandsDialog(
                         val preview = CommandTemplateParser.expand(prompt, sampleArg, "Project", "Build")
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = themeTokens.surface.surface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = "Preview: ${preview.take(180)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = themeTokens.text.secondary,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -167,7 +170,11 @@ fun CustomCommandsDialog(
                                     editingId = null; name = ""; desc = ""; prompt = ""; showForm = false
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) { Text(if (editingId == null) "Create command" else "Save changes") }
                     }
                 }
@@ -175,7 +182,7 @@ fun CustomCommandsDialog(
                     items(commands, key = { it.id }) { cmd ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = themeTokens.surface.surface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -186,12 +193,12 @@ fun CustomCommandsDialog(
                                     Text(
                                         text = cmd.name,
                                         style = AtonMonoTypography.medium,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = themeTokens.accent.primary
                                     )
                                     Text(
                                         cmd.description.ifBlank { cmd.promptInstructions },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = themeTokens.text.secondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -210,7 +217,7 @@ fun CustomCommandsDialog(
                                     onCheckedChange = { onSave(cmd.id, cmd.name, cmd.description, cmd.promptInstructions, it) }
                                 )
                                 IconButton(onClick = { onDelete(cmd.id) }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete command", tint = MaterialTheme.colorScheme.error)
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete command", tint = themeTokens.status.danger)
                                 }
                             }
                         }
@@ -221,7 +228,11 @@ fun CustomCommandsDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Close") }
         }
     )
@@ -244,6 +255,7 @@ fun SkillsManagerDialog(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     val context = LocalContext.current
     var showForm by remember { mutableStateOf(false) }
     var importMode by remember { mutableStateOf(false) }
@@ -273,7 +285,7 @@ fun SkillsManagerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -310,7 +322,7 @@ fun SkillsManagerDialog(
                     Text(
                         "Paste Markdown skill (supports YAML frontmatter: name, description, priority, triggers, budget) or pick a .md file.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     OutlinedTextField(
                         value = markdownInput,
@@ -334,7 +346,11 @@ fun SkillsManagerDialog(
                                     importMode = false
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) { Text("Import") }
                     }
                 } else if (showForm) {
@@ -382,7 +398,11 @@ fun SkillsManagerDialog(
                                     editingId = null; name = ""; desc = ""; instructions = ""; triggersText = ""; showForm = false
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) { Text("Save skill") }
                     }
                 }
@@ -391,7 +411,7 @@ fun SkillsManagerDialog(
                     Text(
                         "No skills created yet. Tap + to create a skill or the upload icon to import Markdown.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 } else {
                     LazyColumn(modifier = Modifier.height(220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -399,7 +419,7 @@ fun SkillsManagerDialog(
                             val parsedTriggers = remember(skill.triggersJson) { SkillLoader.parseTriggersJson(skill.triggersJson) }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -425,7 +445,7 @@ fun SkillsManagerDialog(
                                             Text(
                                                 sub,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = themeTokens.text.secondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -459,7 +479,7 @@ fun SkillsManagerDialog(
                                         }
                                     )
                                     IconButton(onClick = { onDelete(skill.id) }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete skill", tint = MaterialTheme.colorScheme.error)
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete skill", tint = themeTokens.status.danger)
                                     }
                                 }
                             }
@@ -471,7 +491,11 @@ fun SkillsManagerDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Close") }
         }
     )
@@ -503,6 +527,7 @@ fun McpServersDialog(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var showForm by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
@@ -526,7 +551,7 @@ fun McpServersDialog(
         AlertDialog(
             onDismissRequest = { inspectServerId = null; onClearInspectOutput() },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("${inspectedServer.name} capabilities", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -535,7 +560,7 @@ fun McpServersDialog(
                             Text(
                                 "Remote: ${inspectedServer.serverNameRemote.ifBlank { inspectedServer.name }} ${inspectedServer.serverVersion} · Protocol ${inspectedServer.protocolVersion}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                     }
@@ -543,11 +568,11 @@ fun McpServersDialog(
                         item {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                color = themeTokens.accent.primaryContainer.copy(alpha = 0.4f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    Text("Preview output", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text("Preview output", style = MaterialTheme.typography.labelMedium, color = themeTokens.accent.primary)
                                     Text(inspectOutput.take(800), style = AtonMonoTypography.small)
                                 }
                             }
@@ -563,13 +588,13 @@ fun McpServersDialog(
                             val currentOverride = overrides[tool.name] ?: McpToolPermissionOverride.DEFAULT
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(tool.name, style = AtonMonoTypography.medium)
                                     if (tool.description.isNotBlank()) {
-                                        Text(tool.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(tool.description, style = MaterialTheme.typography.bodySmall, color = themeTokens.text.secondary)
                                     }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         McpToolPermissionOverride.entries.forEach { ov ->
@@ -579,9 +604,9 @@ fun McpServersDialog(
                                                 shape = RoundedCornerShape(8.dp),
                                                 border = null,
                                                 colors = FilterChipDefaults.filterChipColors(
-                                                    containerColor = MaterialTheme.colorScheme.surface,
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    containerColor = themeTokens.surface.surface,
+                                                    selectedContainerColor = themeTokens.accent.primaryContainer,
+                                                    selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                                 ),
                                                 label = { Text(ov.label, style = MaterialTheme.typography.labelSmall) }
                                             )
@@ -597,7 +622,7 @@ fun McpServersDialog(
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(res.name.ifBlank { res.uri }, style = MaterialTheme.typography.bodyMedium)
-                                    Text(res.uri, style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(res.uri, style = AtonMonoTypography.small, color = themeTokens.text.secondary)
                                 }
                                 TextButton(onClick = { onReadResource(inspectedServer.id, res.uri) }) { Text("Read") }
                             }
@@ -610,7 +635,7 @@ fun McpServersDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(pr.name, style = MaterialTheme.typography.bodyMedium)
                                     if (pr.description.isNotBlank()) {
-                                        Text(pr.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(pr.description, style = MaterialTheme.typography.labelSmall, color = themeTokens.text.secondary)
                                     }
                                 }
                                 TextButton(onClick = { onPreviewPrompt(inspectedServer.id, pr.name) }) { Text("Preview") }
@@ -622,7 +647,11 @@ fun McpServersDialog(
             confirmButton = {
                 Button(
                     onClick = { inspectServerId = null; onClearInspectOutput() },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Back") }
             }
         )
@@ -632,7 +661,7 @@ fun McpServersDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -671,9 +700,9 @@ fun McpServersDialog(
                                 shape = RoundedCornerShape(8.dp),
                                 border = null,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    containerColor = themeTokens.surface.surface,
+                                    selectedContainerColor = themeTokens.accent.primaryContainer,
+                                    selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                 ),
                                 label = { Text(t.label, style = MaterialTheme.typography.labelSmall) }
                             )
@@ -724,7 +753,11 @@ fun McpServersDialog(
                                     editingId = null; name = ""; endpoint = "https://"; auth = ""; showForm = false
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) { Text(if (editingId == null) "Add server" else "Save") }
                     }
                 }
@@ -733,7 +766,7 @@ fun McpServersDialog(
                     Text(
                         "No MCP servers configured. Supports Streamable HTTP and HTTP+SSE network endpoints cleanly (with Keystore-encrypted auth tokens).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 } else {
                     LazyColumn(modifier = Modifier.height(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -742,7 +775,7 @@ fun McpServersDialog(
                             val connState = snap?.state ?: if (srv.isConnected) McpConnectionState.CONNECTED else McpConnectionState.DISCONNECTED
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -753,21 +786,21 @@ fun McpServersDialog(
                                                 "${connState.label} · ${srv.discoveredToolsCount} tool(s) · ${McpTransportType.fromStored(srv.transport).label}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = when (connState) {
-                                                    McpConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
-                                                    McpConnectionState.ERROR -> MaterialTheme.colorScheme.error
-                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                    McpConnectionState.CONNECTED -> themeTokens.accent.primary
+                                                    McpConnectionState.ERROR -> themeTokens.status.danger
+                                                    else -> themeTokens.text.secondary
                                                 }
                                             )
                                             Text(
                                                 srv.endpoint,
                                                 style = AtonMonoTypography.small,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = themeTokens.text.secondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             val err = snap?.lastError ?: srv.lastError
                                             if (!err.isNullOrBlank()) {
-                                                Text(err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 2)
+                                                Text(err, style = MaterialTheme.typography.labelSmall, color = themeTokens.status.danger, maxLines = 2)
                                             }
                                         }
                                         Switch(
@@ -816,7 +849,7 @@ fun McpServersDialog(
                                             Icon(Icons.Rounded.Edit, contentDescription = "Edit MCP server")
                                         }
                                         IconButton(onClick = { onDelete(srv.id) }) {
-                                            Icon(Icons.Rounded.Delete, contentDescription = "Delete MCP server", tint = MaterialTheme.colorScheme.error)
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Delete MCP server", tint = themeTokens.status.danger)
                                         }
                                     }
                                 }
@@ -829,7 +862,11 @@ fun McpServersDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Close") }
         }
     )
@@ -844,6 +881,7 @@ fun WebSearchConfigDialog(
     onSave: (enabled: Boolean, provider: String, apiUrl: String, newRawApiKey: String?, clearApiKey: Boolean, maxResults: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var enabled by remember { mutableStateOf(prefs.webSearchEnabled) }
     var selectedType by remember { mutableStateOf(WebSearchProviderType.fromLabel(prefs.webSearchProvider)) }
     var provider by remember { mutableStateOf(prefs.webSearchProvider) }
@@ -855,7 +893,7 @@ fun WebSearchConfigDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Web search configuration", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -879,9 +917,9 @@ fun WebSearchConfigDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = themeTokens.surface.surface,
+                                selectedContainerColor = themeTokens.accent.primaryContainer,
+                                selectedLabelColor = themeTokens.accent.onPrimaryContainer
                             ),
                             label = { Text(pt.displayName, style = MaterialTheme.typography.labelSmall) }
                         )
@@ -917,7 +955,7 @@ fun WebSearchConfigDialog(
                 )
                 if (prefs.webSearchApiKeyPreview.isNotBlank() && !clearKey) {
                     TextButton(onClick = { clearKey = true; apiKeyInput = "" }) {
-                        Text("Clear stored API key", color = MaterialTheme.colorScheme.error)
+                        Text("Clear stored API key", color = themeTokens.status.danger)
                     }
                 }
                 Text("Max results per query: ${maxResults.roundToInt()}", style = MaterialTheme.typography.labelMedium)
@@ -935,7 +973,7 @@ fun WebSearchConfigDialog(
                     if (isTesting) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
                 if (!testStatus.isNullOrBlank()) {
-                    Text(testStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(testStatus, style = MaterialTheme.typography.bodySmall, color = themeTokens.accent.primary)
                 }
             }
         },
@@ -946,7 +984,11 @@ fun WebSearchConfigDialog(
                     onSave(enabled, provider.trim(), apiUrl.trim(), apiKeyInput.takeIf { it.isNotBlank() }, clearKey, maxResults.roundToInt())
                     onDismiss()
                 },
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Save") }
         }
     )
@@ -961,10 +1003,11 @@ fun BackgroundTasksDialog(
     onClearCompleted: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Background tasks", style = MaterialTheme.typography.titleLarge)
@@ -978,7 +1021,7 @@ fun BackgroundTasksDialog(
                 if (!hasNotificationPermission) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        color = themeTokens.status.dangerContainer.copy(alpha = 0.7f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -989,7 +1032,7 @@ fun BackgroundTasksDialog(
                             Text(
                                 "Notification permission is off; status shade updates are hidden.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = themeTokens.status.onDangerContainer,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onRequestNotificationPermission) { Text("Allow") }
@@ -1000,7 +1043,7 @@ fun BackgroundTasksDialog(
                     Text(
                         "No background agent tasks recorded yet. When enabled, agent runs use a Foreground Service (dataSync) + WorkManager supervision while observing Android battery & process limits.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 } else {
                     LazyColumn(modifier = Modifier.height(260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1008,7 +1051,7 @@ fun BackgroundTasksDialog(
                             val isActive = t.status == BackgroundTaskStatus.RUNNING || t.status == BackgroundTaskStatus.QUEUED
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1017,18 +1060,18 @@ fun BackgroundTasksDialog(
                                         Text(
                                             if (t.iteration > 0) "${t.status} · step ${t.iteration}" else t.status,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (isActive) themeTokens.accent.primary else themeTokens.text.secondary
                                         )
                                         if (t.progressText.isNotBlank()) {
                                             Text(t.progressText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         if (!t.errorMessage.isNullOrBlank()) {
-                                            Text(t.errorMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 2)
+                                            Text(t.errorMessage, style = MaterialTheme.typography.labelSmall, color = themeTokens.status.danger, maxLines = 2)
                                         }
                                     }
                                     if (isActive) {
                                         IconButton(onClick = { onCancelTask(t.id) }) {
-                                            Icon(Icons.Rounded.Cancel, contentDescription = "Cancel background task", tint = MaterialTheme.colorScheme.error)
+                                            Icon(Icons.Rounded.Cancel, contentDescription = "Cancel background task", tint = themeTokens.status.danger)
                                         }
                                     }
                                 }
@@ -1041,7 +1084,11 @@ fun BackgroundTasksDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) { Text("Close") }
         }
     )

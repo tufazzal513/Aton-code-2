@@ -584,6 +584,7 @@ fun AddPermissionRuleDialog(
     onAdd: (toolKey: String, pattern: String, decision: PermissionDecision) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var selectedTool by remember { mutableStateOf("shell") }
     var pattern by remember { mutableStateOf("") }
     var selectedDecision by remember { mutableStateOf(RuleDecisionChoice.DENY) }
@@ -658,7 +659,11 @@ fun AddPermissionRuleDialog(
                     onDismiss()
                 },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("perm_dialog_add_btn")
+                modifier = Modifier.testTag("perm_dialog_add_btn"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) {
                 Text("Add")
             }
@@ -795,6 +800,7 @@ fun CustomCommandSimpleDialog(
     onSave: (id: String?, name: String, description: String, prompt: String, enabled: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var name by remember(editingCommand?.id) {
         mutableStateOf(editingCommand?.name?.removePrefix("/").orEmpty())
     }
@@ -866,7 +872,11 @@ fun CustomCommandSimpleDialog(
                 },
                 enabled = name.isNotBlank() && prompt.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("cmd_dialog_save_btn")
+                modifier = Modifier.testTag("cmd_dialog_save_btn"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) {
                 Text("Save")
             }
@@ -1491,7 +1501,11 @@ fun GitHubSettingsSectionCard(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .testTag("settings_github_open_btn")
+                            .testTag("settings_github_open_btn"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        ),
                     ) {
                         Text("Open GitHub")
                     }
@@ -1553,7 +1567,11 @@ fun GitHubSettingsSectionCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .testTag("settings_github_pat_connect_btn")
+                        .testTag("settings_github_pat_connect_btn"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) {
                     if (isVerifyingPat) {
                         CircularProgressIndicator(
@@ -1650,7 +1668,11 @@ fun GitHubSettingsSectionCard(
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
-                                        .testTag("settings_github_open_device_url_btn")
+                                        .testTag("settings_github_open_device_url_btn"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = themeTokens.fill.primary,
+                                        contentColor = themeTokens.fill.onPrimary
+                                    ),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.OpenInBrowser,

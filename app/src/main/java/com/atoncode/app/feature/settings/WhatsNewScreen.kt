@@ -80,7 +80,7 @@ fun WhatsNewScreen(
                 Text(
                     text = "এই বিল্ডে কী বদলেছে সেটি এখানে দেখা যায়। পুরনো বিল্ডের নোট গিট ইতিহাসে থাকে।",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
             }
             items(rows, key = { "${it.buildNumber}|${it.date}|${it.text.hashCode()}" }) { entry ->
@@ -92,10 +92,11 @@ fun WhatsNewScreen(
 
 @Composable
 private fun WhatsNewCard(entry: WhatsNewEntry) {
+    val themeTokens = LocalAtonTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = themeTokens.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -105,14 +106,14 @@ private fun WhatsNewCard(entry: WhatsNewEntry) {
                 Text(
                     text = "#${entry.buildNumber}",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = themeTokens.accent.primary,
                     modifier = Modifier.testTag("whats_new_build_${entry.buildNumber}")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = entry.date,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = themeTokens.text.secondary,
                     modifier = Modifier.weight(1f)
                 )
                 StatusChip(
@@ -124,7 +125,7 @@ private fun WhatsNewCard(entry: WhatsNewEntry) {
             Text(
                 text = entry.text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
         }
     }

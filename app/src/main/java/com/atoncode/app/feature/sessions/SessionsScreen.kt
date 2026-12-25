@@ -200,13 +200,13 @@ fun SessionsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showNewSessionDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = themeTokens.accent.primary,
+                contentColor = themeTokens.accent.onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 elevation = FloatingActionButtonDefaults.elevation(
                     defaultElevation = 2.dp,
@@ -252,14 +252,14 @@ fun SessionsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Menu,
                                     contentDescription = "Open navigation drawer",
-                                    tint = MaterialTheme.colorScheme.onBackground
+                                    tint = themeTokens.text.primary
                                 )
                             }
                         }
                         Text(
                             text = stringResource(R.string.sessions_title),
                             style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = themeTokens.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -280,7 +280,7 @@ fun SessionsScreen(
                         Text(
                             text = "live · ${uiState.deviceLabel}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -302,7 +302,7 @@ fun SessionsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search sessions",
-                            tint = if (showSearchBar) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (showSearchBar) themeTokens.accent.primary else themeTokens.text.secondary
                         )
                     }
 
@@ -316,7 +316,7 @@ fun SessionsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "More options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = themeTokens.text.secondary
                             )
                         }
                         DropdownMenu(
@@ -345,14 +345,14 @@ fun SessionsScreen(
                                 text = {
                                     Text(
                                         text = "Clear history",
-                                        color = MaterialTheme.colorScheme.error
+                                        color = themeTokens.status.danger
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
+                                        tint = themeTokens.status.danger
                                     )
                                 },
                                 onClick = {
@@ -371,7 +371,7 @@ fun SessionsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = themeTokens.accent.primary,
                     trackColor = Color.Transparent
                 )
             }
@@ -391,7 +391,7 @@ fun SessionsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = themeTokens.text.secondary
                         )
                     },
                     trailingIcon = {
@@ -413,10 +413,10 @@ fun SessionsScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                        focusedContainerColor = themeTokens.surface.card,
+                        unfocusedContainerColor = themeTokens.surface.card,
+                        focusedBorderColor = themeTokens.accent.primary,
+                        unfocusedBorderColor = themeTokens.line.outline
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -479,7 +479,7 @@ fun SessionsScreen(
                     item(key = "workspace_error_banner") {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
+                            color = themeTokens.status.dangerContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("sessions_workspace_error_banner")
@@ -492,7 +492,7 @@ fun SessionsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.ErrorOutline,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    tint = themeTokens.status.onDangerContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Column(
@@ -503,12 +503,12 @@ fun SessionsScreen(
                                         text = "Workspace folder error",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                        color = themeTokens.status.onDangerContainer
                                     )
                                     Text(
                                         text = storageStatus.workspaceCreationError,
                                         style = AtonMonoTypography.small,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                        color = themeTokens.status.onDangerContainer
                                     )
                                 }
                             }
@@ -521,7 +521,7 @@ fun SessionsScreen(
                         if (showStorageOnboardingCard) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surface,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("sessions_storage_onboarding_card")
@@ -537,19 +537,19 @@ fun SessionsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.FolderOpen,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = themeTokens.accent.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(
                                             text = "Allow all files access",
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = themeTokens.text.primary
                                         )
                                     }
                                     Text(
                                         text = "Store projects directly in /storage/emulated/0/AtonCodeProjects and import any project folder or ZIP on your device. Currently in Limited storage mode.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = themeTokens.text.secondary
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -563,6 +563,10 @@ fun SessionsScreen(
                                                     viewModel.allFilesAccessFallbackIntent()
                                                 )
                                             },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = themeTokens.fill.primary,
+                                                contentColor = themeTokens.fill.onPrimary
+                                            ),
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.testTag("sessions_allow_all_files_btn")
                                         ) {
@@ -602,12 +606,12 @@ fun SessionsScreen(
                                             text = "Limited storage mode",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = themeTokens.text.primary
                                         )
                                         Text(
                                             text = "Using ${storageStatus.workspaceRootPath}. Grant access to read external folders.",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = themeTokens.text.secondary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -634,7 +638,7 @@ fun SessionsScreen(
                     item(key = "legacy_migration_banner") {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            color = themeTokens.surface.surface,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("sessions_legacy_migration_card")
@@ -650,7 +654,7 @@ fun SessionsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.DriveFileMove,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = themeTokens.accent.primary
                                     )
                                     Text(
                                         text = "Move my existing projects",
@@ -665,12 +669,16 @@ fun SessionsScreen(
                                         "Found an older ${storageStatus.legacyFolderPath} folder. Copy its contents safely into AtonCodeProjects?"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         enabled = !uiState.isMigratingLegacy,
                                         onClick = { viewModel.migrateLegacyProjects(deleteOriginals = false) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = themeTokens.fill.primary,
+                                            contentColor = themeTokens.fill.onPrimary
+                                        ),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.testTag("sessions_move_legacy_btn")
                                     ) {
@@ -801,7 +809,7 @@ fun SessionsScreen(
         AlertDialog(
             onDismissRequest = { viewModel.clearMigrationPromptAfterKeepOriginals() },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Projects Copied") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -813,13 +821,13 @@ fun SessionsScreen(
                         Text(
                             text = "Warnings: ${migRes.errors.joinToString("; ")}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = themeTokens.status.danger
                         )
                     }
                     Text(
                         text = "Would you like to delete the old ${storageStatus.legacyFolderPath} folder now?",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             },
@@ -833,8 +841,8 @@ fun SessionsScreen(
                     onClick = { viewModel.migrateLegacyProjects(deleteOriginals = true) },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     )
                 ) {
                     Text("Delete old folder")
@@ -868,7 +876,7 @@ fun SessionsScreen(
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Rename session") },
             text = {
                 OutlinedTextField(
@@ -886,6 +894,10 @@ fun SessionsScreen(
                         viewModel.renameSession(target.id, titleInput)
                         renameTarget = null
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Save") }
             },
@@ -899,7 +911,7 @@ fun SessionsScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Delete session?") },
             text = { Text("This permanently deletes '${target.title}' and its message history.") },
             confirmButton = {
@@ -910,8 +922,8 @@ fun SessionsScreen(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     )
                 ) { Text("Delete") }
             },
@@ -925,7 +937,7 @@ fun SessionsScreen(
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Clear session history?") },
             text = { Text("Deletes all AI coding sessions and chat messages. Your API keys, providers, and project folders remain intact.") },
             confirmButton = {
@@ -936,8 +948,8 @@ fun SessionsScreen(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     ),
                     modifier = Modifier.testTag("sessions_clear_history_confirm_btn")
                 ) {
@@ -961,12 +973,13 @@ private fun SessionFilterChip(
     showActiveDot: Boolean = false,
     testTag: String
 ) {
+    val themeTokens = LocalAtonTokens.current
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            themeTokens.accent.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainer
+            themeTokens.surface.card
         },
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
@@ -983,7 +996,7 @@ private fun SessionFilterChip(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(themeTokens.accent.primary)
                 )
             }
             Text(
@@ -992,9 +1005,9 @@ private fun SessionFilterChip(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
                 color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    themeTokens.accent.onPrimaryContainer
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    themeTokens.text.secondary
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1023,9 +1036,9 @@ private fun SessionCard(
     }
 
     val containerColor = if (isGenerating) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (themeTokens.isDark) 0.30f else 0.55f)
+        themeTokens.accent.primaryContainer.copy(alpha = if (themeTokens.isDark) 0.30f else 0.55f)
     } else {
-        MaterialTheme.colorScheme.surface
+        themeTokens.surface.surface
     }
 
     Surface(
@@ -1054,7 +1067,7 @@ private fun SessionCard(
                         Text(
                             text = session.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = themeTokens.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -1100,14 +1113,14 @@ private fun SessionCard(
                                     text = {
                                         Text(
                                             text = stringResource(R.string.action_delete),
-                                            color = MaterialTheme.colorScheme.error
+                                            color = themeTokens.status.danger
                                         )
                                     },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Rounded.Delete,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
+                                            tint = themeTokens.status.danger
                                         )
                                     },
                                     onClick = {
@@ -1126,7 +1139,7 @@ private fun SessionCard(
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(end = 8.dp)
@@ -1167,7 +1180,7 @@ private fun SessionCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = themeTokens.accent.primary,
                         trackColor = Color.Transparent
                     )
                 }
@@ -1178,6 +1191,7 @@ private fun SessionCard(
 
 @Composable
 private fun WorkingPulseBadge(modifier: Modifier = Modifier) {
+    val themeTokens = LocalAtonTokens.current
     val transition = rememberInfiniteTransition(label = "working_pulse")
     val pulseAlpha by transition.animateFloat(
         initialValue = 0.35f,
@@ -1198,12 +1212,12 @@ private fun WorkingPulseBadge(modifier: Modifier = Modifier) {
                 .size(7.dp)
                 .alpha(pulseAlpha)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(themeTokens.accent.primary)
         )
         Text(
             text = "Working",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = themeTokens.accent.primary,
             maxLines = 1
         )
     }

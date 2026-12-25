@@ -58,6 +58,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.atoncode.app.core.database.ProjectEntity
 import com.atoncode.app.core.files.ProjectPathResolver
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.agent.R
 
 private fun formatPickedTreePath(uri: Uri): String =
@@ -81,6 +82,7 @@ fun NewSessionDialog(
         createReadme: Boolean
     ) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var selectedExisting by remember { mutableStateOf<ProjectEntity?>(null) }
     var projectDropdownExpanded by remember { mutableStateOf(false) }
     var showCreateInline by remember { mutableStateOf(projects.isEmpty()) }
@@ -118,7 +120,7 @@ fun NewSessionDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = themeTokens.surface.surfaceHigh,
             tonalElevation = 6.dp
         ) {
             Column(
@@ -130,7 +132,7 @@ fun NewSessionDialog(
                 Text(
                     text = stringResource(R.string.new_session_dialog_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = themeTokens.text.primary
                 )
 
                 // "Choose existing project" dropdown
@@ -185,7 +187,7 @@ fun NewSessionDialog(
                                         Text(
                                             proj.displayPath,
                                             style = AtonMonoTypography.small,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = themeTokens.text.secondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -206,12 +208,12 @@ fun NewSessionDialog(
                             text = {
                                 Text(
                                     "+ Create project",
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = themeTokens.accent.primary,
                                     fontWeight = FontWeight.Medium
                                 )
                             },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = themeTokens.accent.primary)
                             },
                             onClick = {
                                 selectedExisting = null
@@ -237,8 +239,8 @@ fun NewSessionDialog(
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                            containerColor = themeTokens.surface.card,
+                            contentColor = themeTokens.text.primary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -253,7 +255,7 @@ fun NewSessionDialog(
                 AnimatedVisibility(visible = showCreateInline) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -268,7 +270,7 @@ fun NewSessionDialog(
                                 Text(
                                     text = "Create project",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = themeTokens.accent.primary
                                 )
                                 if (projects.isNotEmpty()) {
                                     TextButton(
@@ -311,7 +313,7 @@ fun NewSessionDialog(
                                         projectFolder.ifBlank { "Custom SAF folder selected" }
                                     },
                                     style = AtonMonoTypography.small,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = themeTokens.text.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -358,7 +360,7 @@ fun NewSessionDialog(
                         text = "Copy from another project (optional)",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = themeTokens.accent.primary,
                         modifier = Modifier
                             .clickable { showCopyDialog = true }
                             .padding(vertical = 4.dp)
@@ -368,7 +370,7 @@ fun NewSessionDialog(
                     if (copySourceFolder.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface
+                            color = themeTokens.surface.surface
                         ) {
                             Row(
                                 modifier = Modifier
@@ -379,7 +381,7 @@ fun NewSessionDialog(
                                 Text(
                                     text = "From: ${extractFolderName(copySourceFolder).ifBlank { copySourceFolder }}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = themeTokens.text.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -415,7 +417,7 @@ fun NewSessionDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.action_cancel),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -430,6 +432,10 @@ fun NewSessionDialog(
                                 createReadme
                             )
                         },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("new_session_start")
                     ) {
@@ -463,6 +469,7 @@ private fun CopyFromProjectSubDialog(
     onDismiss: () -> Unit,
     onApply: (sourceFolder: String, whatToCopy: String) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var sourceFolder by remember { mutableStateOf(initialSourceFolder) }
     var whatToCopy by remember { mutableStateOf(initialWhatToCopy) }
 
@@ -483,7 +490,7 @@ private fun CopyFromProjectSubDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = themeTokens.surface.surfaceHigh,
             tonalElevation = 8.dp
         ) {
             Column(
@@ -493,7 +500,7 @@ private fun CopyFromProjectSubDialog(
                 Text(
                     text = "Copy from another project",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = themeTokens.text.primary
                 )
 
                 FilledTonalButton(
@@ -501,8 +508,8 @@ private fun CopyFromProjectSubDialog(
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = themeTokens.accent.primaryContainer,
+                        contentColor = themeTokens.accent.onPrimaryContainer
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -552,7 +559,7 @@ private fun CopyFromProjectSubDialog(
                 Text(
                     text = "The agent studies this project (read-only), then rebuilds the features, UI and logic inside the current project, following the current project's structure, naming, theme and dependencies.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
 
                 Row(
@@ -566,6 +573,10 @@ private fun CopyFromProjectSubDialog(
                     Button(
                         onClick = { onApply(sourceFolder.trim(), whatToCopy.trim()) },
                         enabled = sourceFolder.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Apply")
