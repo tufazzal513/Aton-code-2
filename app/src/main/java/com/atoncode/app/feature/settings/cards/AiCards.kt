@@ -97,7 +97,7 @@ fun ReasoningEffortCard(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = LocalAtonTokens.current.surface.surface
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -115,19 +115,19 @@ fun ReasoningEffortCard(
                         Text(
                             text = "Reasoning",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = LocalAtonTokens.current.text.primary
                         )
                         Text(
                             text = "Effort, output tokens, temperature, context",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = LocalAtonTokens.current.text.secondary
                         )
                     }
                 }
                 Text(
                     text = "Reasoning effort (default)",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = LocalAtonTokens.current.text.primary
                 )
                 SegmentedPillSelector(
                     options = ReasoningEffort.entries,
@@ -139,7 +139,7 @@ fun ReasoningEffortCard(
                 Text(
                     text = "Applies to reasoning models only (GPT-5/o-series, Gemini, Claude extended thinking). Use /effort low|medium|high in chat to change it for that session only.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
 
                 HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
@@ -151,13 +151,13 @@ fun ReasoningEffortCard(
                     Text(
                         text = "Max output tokens",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = LocalAtonTokens.current.text.primary,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = if (maxOutputTokens <= 0) "Auto" else "$maxOutputTokens",
                         style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
+                        color = LocalAtonTokens.current.accent.accentText
                     )
                 }
                 Row(
@@ -173,9 +173,9 @@ fun ReasoningEffortCard(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = LocalAtonTokens.current.surface.surface,
+                                selectedContainerColor = LocalAtonTokens.current.accent.primaryContainer,
+                                selectedLabelColor = LocalAtonTokens.current.accent.onPrimaryContainer
                             ),
                             label = {
                                 Text(
@@ -195,13 +195,13 @@ fun ReasoningEffortCard(
                     Text(
                         text = "Temperature",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = LocalAtonTokens.current.text.primary,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = String.format(Locale.US, "%.1f", temperature),
                         style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
+                        color = LocalAtonTokens.current.accent.accentText
                     )
                 }
                 Slider(
@@ -224,13 +224,13 @@ fun ReasoningEffortCard(
                     Text(
                         text = "Conversation context",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = LocalAtonTokens.current.text.primary,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "$contextLimit msgs",
                         style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
+                        color = LocalAtonTokens.current.accent.accentText
                     )
                 }
                 Row(
@@ -246,9 +246,9 @@ fun ReasoningEffortCard(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = LocalAtonTokens.current.surface.surface,
+                                selectedContainerColor = LocalAtonTokens.current.accent.primaryContainer,
+                                selectedLabelColor = LocalAtonTokens.current.accent.onPrimaryContainer
                             ),
                             label = {
                                 Text(
@@ -281,7 +281,7 @@ fun ReasoningEffortCard(
                     Text(
                         text = "AI response language",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                 }
                 SegmentedPillSelector(
@@ -294,7 +294,7 @@ fun ReasoningEffortCard(
                 Text(
                     text = "Applies only to AI replies, questions, and summaries; app UI stays unchanged.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
             }
         }
@@ -314,7 +314,7 @@ fun McpServersSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -332,12 +332,12 @@ fun McpServersSectionCard(
                     Text(
                         text = "MCP servers",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "Remote MCP servers (HTTP). Tools become available automatically.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
             }
@@ -346,7 +346,7 @@ fun McpServersSectionCard(
                 Text(
                     text = "No servers yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -367,14 +367,14 @@ fun McpServersSectionCard(
                                 Text(
                                     text = srv.name,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = LocalAtonTokens.current.text.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = srv.endpoint,
                                     style = AtonMonoTypography.small,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = LocalAtonTokens.current.text.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -387,7 +387,7 @@ fun McpServersSectionCard(
                                         Text(
                                             text = err,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error,
+                                            color = LocalAtonTokens.current.status.danger,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -423,7 +423,7 @@ fun McpServersSectionCard(
                                 Icon(
                                     imageVector = Icons.Rounded.Delete,
                                     contentDescription = "Delete MCP server",
-                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                    tint = LocalAtonTokens.current.status.danger.copy(alpha = 0.88f),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -436,8 +436,8 @@ fun McpServersSectionCard(
                 onClick = onAddClick,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                    contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                 ),
                 modifier = Modifier
                     .heightIn(min = 44.dp)
@@ -467,7 +467,7 @@ fun AddMcpServerSimpleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
         title = { Text("MCP server", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -538,7 +538,7 @@ fun SkillsSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -556,12 +556,12 @@ fun SkillsSectionCard(
                     Text(
                         text = "Skills",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "Reusable instructions loaded on demand (.aton/skills & .claude/skills)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
             }
@@ -570,7 +570,7 @@ fun SkillsSectionCard(
                 Text(
                     text = "No skills yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -591,7 +591,7 @@ fun SkillsSectionCard(
                                     Text(
                                         text = skill.name,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = LocalAtonTokens.current.text.primary
                                     )
                                     if (isProject) {
                                         ProjectSourceBadge(testTag = "skill_project_badge_${skill.id}")
@@ -602,7 +602,7 @@ fun SkillsSectionCard(
                                     Text(
                                         text = sub,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = LocalAtonTokens.current.text.secondary,
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -618,7 +618,7 @@ fun SkillsSectionCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = "Delete skill",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        tint = LocalAtonTokens.current.status.danger.copy(alpha = 0.88f),
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -632,8 +632,8 @@ fun SkillsSectionCard(
                 onClick = onAddSkillClick,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                    contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                 ),
                 modifier = Modifier
                     .heightIn(min = 44.dp)
@@ -664,7 +664,7 @@ fun SkillSimpleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
         title = { Text("Skill", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

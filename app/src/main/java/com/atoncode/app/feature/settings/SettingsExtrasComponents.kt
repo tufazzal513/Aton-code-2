@@ -146,7 +146,7 @@ fun AutoApprovePermissionsCard(
             .fillMaxWidth()
             .testTag("settings_auto_approve_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -161,13 +161,13 @@ fun AutoApprovePermissionsCard(
                 Text(
                     text = "Auto-approve all permissions",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = LocalAtonTokens.current.text.primary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Risky: edits and shell commands run without asking",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = LocalAtonTokens.current.status.danger
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -265,7 +265,7 @@ fun BackgroundWorkAndVoiceCard(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = LocalAtonTokens.current.surface.surface
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -282,13 +282,13 @@ fun BackgroundWorkAndVoiceCard(
                     Text(
                         text = "Background work & voice",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                 }
                 Text(
                     text = "These permissions let the agent keep working when the screen is locked or the app is closed.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
 
                 SettingsPermissionRow(
@@ -330,13 +330,13 @@ fun BackgroundWorkAndVoiceCard(
                             Text(
                                 text = "Voice message when a task is done",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = LocalAtonTokens.current.text.primary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Says \"Your task is completed, sir.\" when the agent finishes while the app is in the background or the phone is locked.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = LocalAtonTokens.current.text.secondary
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -355,7 +355,7 @@ fun BackgroundWorkAndVoiceCard(
                         Text(
                             text = "Test voice",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = LocalAtonTokens.current.accent.accentText
                         )
                     }
                 }
@@ -382,13 +382,13 @@ private fun SettingsPermissionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = LocalAtonTokens.current.text.secondary
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -408,8 +408,8 @@ private fun SettingsPermissionRow(
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                    contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                 ),
                 modifier = Modifier
                     .heightIn(min = 42.dp)
@@ -437,7 +437,7 @@ fun PermissionRulesSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -455,12 +455,12 @@ fun PermissionRulesSectionCard(
                     Text(
                         text = "Permission rules",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "Allow, ask, or deny by file pattern or command (* wildcard)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
             }
@@ -469,7 +469,7 @@ fun PermissionRulesSectionCard(
                 Text(
                     text = "No rules yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -504,7 +504,7 @@ fun PermissionRulesSectionCard(
                                     Text(
                                         text = toolLabel,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = LocalAtonTokens.current.text.primary
                                     )
                                     StatusChip(text = decisionLabel, tone = decisionTone)
                                     if (isProject) {
@@ -515,7 +515,7 @@ fun PermissionRulesSectionCard(
                                 Text(
                                     text = patternLabel,
                                     style = AtonMonoTypography.small,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = LocalAtonTokens.current.text.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -530,7 +530,7 @@ fun PermissionRulesSectionCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = "Delete permission rule",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        tint = LocalAtonTokens.current.status.danger.copy(alpha = 0.88f),
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -544,8 +544,8 @@ fun PermissionRulesSectionCard(
                 onClick = onAddRuleClick,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                    contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                 ),
                 modifier = Modifier
                     .heightIn(min = 44.dp)
@@ -601,7 +601,7 @@ fun AddPermissionRuleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
         title = { Text("Permission rule", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -618,9 +618,9 @@ fun AddPermissionRuleDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = LocalAtonTokens.current.surface.surface,
+                                selectedContainerColor = LocalAtonTokens.current.accent.primaryContainer,
+                                selectedLabelColor = LocalAtonTokens.current.accent.onPrimaryContainer
                             ),
                             label = { Text(toolKey, style = AtonMonoTypography.small) },
                             modifier = Modifier.testTag("perm_dialog_chip_$toolKey")
@@ -676,7 +676,7 @@ fun CustomCommandsSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -694,12 +694,12 @@ fun CustomCommandsSectionCard(
                     Text(
                         text = "Custom commands",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "Slash commands for chat. Supports \$ARGUMENTS or \$1 \$2 and .aton/commands/*.md",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
             }
@@ -708,7 +708,7 @@ fun CustomCommandsSectionCard(
                 Text(
                     text = "No custom commands yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -729,7 +729,7 @@ fun CustomCommandsSectionCard(
                                     Text(
                                         text = if (cmd.name.startsWith("/")) cmd.name else "/${cmd.name}",
                                         style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = LocalAtonTokens.current.text.primary
                                     )
                                     if (isProject) {
                                         ProjectSourceBadge(testTag = "custom_cmd_project_badge_${cmd.id}")
@@ -740,7 +740,7 @@ fun CustomCommandsSectionCard(
                                     Text(
                                         text = subtitle,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = LocalAtonTokens.current.text.secondary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -756,7 +756,7 @@ fun CustomCommandsSectionCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = "Delete custom command",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                        tint = LocalAtonTokens.current.status.danger.copy(alpha = 0.88f),
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -770,8 +770,8 @@ fun CustomCommandsSectionCard(
                 onClick = onAddCommandClick,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                    contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                 ),
                 modifier = Modifier
                     .heightIn(min = 44.dp)
@@ -808,7 +808,7 @@ fun CustomCommandSimpleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
         title = { Text("Custom command", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -890,7 +890,7 @@ fun AppearanceSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -907,13 +907,13 @@ fun AppearanceSectionCard(
                 Text(
                     text = "Appearance",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = LocalAtonTokens.current.text.primary
                 )
             }
             Text(
                 text = "Theme",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             SegmentedPillSelector(
                 options = ThemeMode.entries,
@@ -952,7 +952,7 @@ fun AppearanceSectionCard(
             Text(
                 text = "App language",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             SegmentedPillSelector(
                 options = languageOptions.map { it.first },
@@ -973,7 +973,7 @@ fun ConnectionSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -991,12 +991,12 @@ fun ConnectionSectionCard(
                     Text(
                         text = "Connection",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "On-device workspace link",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
             }
@@ -1005,12 +1005,12 @@ fun ConnectionSectionCard(
                 Text(
                     text = "Project folder",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
                 Text(
                     text = projectFolderPath.ifBlank { "No project folder linked yet" },
                     style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = LocalAtonTokens.current.text.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1020,8 +1020,8 @@ fun ConnectionSectionCard(
                 onClick = onDisconnect,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.error
+                    containerColor = LocalAtonTokens.current.status.dangerContainer,
+                    contentColor = LocalAtonTokens.current.status.danger
                 ),
                 modifier = Modifier
                     .heightIn(min = 44.dp)
@@ -1046,7 +1046,7 @@ fun AboutSectionCard(onOpenWhatsNew: (() -> Unit)? = null) {
             .fillMaxWidth()
             .testTag("about_section"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1061,12 +1061,12 @@ fun AboutSectionCard(onOpenWhatsNew: (() -> Unit)? = null) {
                     Text(
                         text = "ATON CODE",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "About this app",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
                 StatusChip(text = "v1.0", tone = StatusChipTone.NEUTRAL, monospace = true)
@@ -1074,13 +1074,13 @@ fun AboutSectionCard(onOpenWhatsNew: (() -> Unit)? = null) {
             Text(
                 text = "Build #${com.atoncode.agent.BuildConfig.BUILD_NUMBER} (${com.atoncode.agent.BuildConfig.COMMIT_SHA})",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalAtonTokens.current.text.secondary,
                 modifier = Modifier.testTag("about_build_number")
             )
             Text(
                 text = "On-device AI coding agent. Bring your own API key; your keys stay on this device and are sent only to the provider you choose.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = LocalAtonTokens.current.text.secondary
             )
             if (onOpenWhatsNew != null) {
                 SettingsItemRow(
@@ -1121,7 +1121,7 @@ fun AdvancedToolsSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1135,13 +1135,13 @@ fun AdvancedToolsSectionCard(
                 Text(
                     text = "Advanced",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = LocalAtonTokens.current.accent.accentText,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = if (expanded) "Collapse Advanced" else "Expand Advanced",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = LocalAtonTokens.current.text.secondary
                 )
             }
 
@@ -1193,7 +1193,7 @@ fun AdvancedToolsSectionCard(
                     title = "Clear Session History",
                     subtitle = "Delete all chat sessions & messages",
                     icon = Icons.Rounded.DeleteForever,
-                    iconTint = MaterialTheme.colorScheme.error,
+                    iconTint = LocalAtonTokens.current.status.danger,
                     onClick = onClearHistory,
                     testTag = "settings_clear_history_row"
                 )
@@ -1223,7 +1223,7 @@ fun StorageWorkspaceSectionCard(
             .fillMaxWidth()
             .testTag("settings_storage_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         val basePath = workspacePath.ifBlank { "/storage/emulated/0/AtonCodeProjects" }
         val subtitleText = when {
@@ -1264,7 +1264,7 @@ fun CommandsExecutionSectionCard(
             .fillMaxWidth()
             .testTag("settings_commands_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1283,13 +1283,13 @@ fun CommandsExecutionSectionCard(
                     Text(
                         text = "Auto-approve commands",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Auto-approve safe, read-only toolbox commands only (pwd, ls, cat, grep, find, wc, head, tail, stat, echo, ...) inside this project. Pipes, redirection, writes, deletes, network, packages, git and any binary executable still ask each time. Auto-runs never cover secrets, always-allowed categories or wildcard rules; the dialog never gets a blanket Always allow, and the command result is reported honestly — exit, timeout or truncation, never a claimed build/test success.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1313,7 +1313,7 @@ fun CommandsExecutionSectionCard(
                     Text(
                         text = "Workspace shell tool",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -1322,7 +1322,7 @@ fun CommandsExecutionSectionCard(
                         else
                             "OFF by default - shell commands never run until you turn this on and approve each run. When ON, every command still goes through this same policy gate.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1338,7 +1338,7 @@ fun CommandsExecutionSectionCard(
             Text(
                 text = "Command timeout",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             Row(
                 modifier = Modifier
@@ -1354,9 +1354,9 @@ fun CommandsExecutionSectionCard(
                         shape = RoundedCornerShape(8.dp),
                         border = null,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = LocalAtonTokens.current.surface.surface,
+                            selectedContainerColor = LocalAtonTokens.current.accent.primaryContainer,
+                            selectedLabelColor = LocalAtonTokens.current.accent.onPrimaryContainer
                         ),
                         label = { Text("${seconds}s", style = AtonMonoTypography.small) },
                         modifier = Modifier.testTag("settings_cmd_timeout_$seconds")
@@ -1400,7 +1400,7 @@ fun GitHubSettingsSectionCard(
             .fillMaxWidth()
             .testTag("settings_github_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1418,12 +1418,12 @@ fun GitHubSettingsSectionCard(
                     Text(
                         text = "GitHub",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = if (activeAccount != null && activeAccount.isConnected) "@${activeAccount.login}" else "Connect account for repos, PRs, Actions",
                         style = if (activeAccount != null && activeAccount.isConnected) AtonMonoTypography.small else MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
                 if (activeAccount != null && activeAccount.isConnected) {
@@ -1441,13 +1441,13 @@ fun GitHubSettingsSectionCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(LocalAtonTokens.current.accent.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = LocalAtonTokens.current.accent.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
                         )
                         if (activeAccount.avatarUrl.isNotBlank()) {
@@ -1467,14 +1467,14 @@ fun GitHubSettingsSectionCard(
                             text = activeAccount.displayName.ifBlank { activeAccount.login },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = LocalAtonTokens.current.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "@${activeAccount.login}",
                             style = AtonMonoTypography.small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = LocalAtonTokens.current.text.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1499,8 +1499,8 @@ fun GitHubSettingsSectionCard(
                         onClick = onDisconnectGitHub,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.error
+                            containerColor = LocalAtonTokens.current.status.dangerContainer,
+                            contentColor = LocalAtonTokens.current.status.danger
                         ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -1513,7 +1513,7 @@ fun GitHubSettingsSectionCard(
                 Text(
                     text = "Personal Access Token",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = LocalAtonTokens.current.text.primary
                 )
                 OutlinedTextField(
                     value = patInput,
@@ -1542,7 +1542,7 @@ fun GitHubSettingsSectionCard(
                     Text(
                         text = patError,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = LocalAtonTokens.current.status.danger,
                         modifier = Modifier.testTag("settings_github_pat_error")
                     )
                 }
@@ -1559,7 +1559,7 @@ fun GitHubSettingsSectionCard(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = LocalAtonTokens.current.accent.onPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -1571,12 +1571,12 @@ fun GitHubSettingsSectionCard(
                 Text(
                     text = "Browser OAuth (Device Flow)",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = LocalAtonTokens.current.text.primary
                 )
                 Text(
                     text = "Create at github.com/settings/developers → New OAuth App → Enable Device Flow",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalAtonTokens.current.text.secondary
                 )
                 OutlinedTextField(
                     value = clientIdInput,
@@ -1597,7 +1597,7 @@ fun GitHubSettingsSectionCard(
                 if (deviceCode != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = LocalAtonTokens.current.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1607,7 +1607,7 @@ fun GitHubSettingsSectionCard(
                             Text(
                                 text = "Code copied to clipboard — enter it in browser:",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = LocalAtonTokens.current.text.secondary
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1617,7 +1617,7 @@ fun GitHubSettingsSectionCard(
                                 Text(
                                     text = deviceCode.userCode,
                                     style = AtonMonoTypography.body.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = LocalAtonTokens.current.accent.accentText,
                                     modifier = Modifier.testTag("settings_github_device_user_code")
                                 )
                                 TextButton(
@@ -1664,8 +1664,8 @@ fun GitHubSettingsSectionCard(
                                     onClick = onCancelDeviceFlow,
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
+                                        contentColor = LocalAtonTokens.current.text.primary
                                     ),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -1686,7 +1686,7 @@ fun GitHubSettingsSectionCard(
                                     Text(
                                         text = "Waiting for browser authorization…",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = LocalAtonTokens.current.text.secondary
                                     )
                                 }
                             }
@@ -1698,8 +1698,8 @@ fun GitHubSettingsSectionCard(
                         enabled = clientIdInput.isNotBlank() && !isPollingDevice,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                            contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1720,7 +1720,7 @@ fun GitHubSettingsSectionCard(
                     Text(
                         text = authError,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = LocalAtonTokens.current.status.danger,
                         modifier = Modifier.testTag("settings_github_auth_error")
                     )
                 }
@@ -1753,7 +1753,7 @@ fun EditorAndFilesSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1771,12 +1771,12 @@ fun EditorAndFilesSectionCard(
                     Text(
                         text = "Editor & Files",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = LocalAtonTokens.current.text.primary
                     )
                     Text(
                         text = "Code typography, indentation, autosave, and Project tree defaults",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalAtonTokens.current.text.secondary
                     )
                 }
             }
@@ -1784,7 +1784,7 @@ fun EditorAndFilesSectionCard(
             Text(
                 text = "Font size",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             SegmentedPillSelector(
                 options = fontSizeOptions,
@@ -1797,7 +1797,7 @@ fun EditorAndFilesSectionCard(
             Text(
                 text = "Tab width",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             SegmentedPillSelector(
                 options = tabSizeOptions,
@@ -1810,7 +1810,7 @@ fun EditorAndFilesSectionCard(
             Text(
                 text = "Indentation",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             SegmentedPillSelector(
                 options = listOf(true, false),
@@ -1823,7 +1823,7 @@ fun EditorAndFilesSectionCard(
             Text(
                 text = "Autosave",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             SegmentedPillSelector(
                 options = EditorAutosaveMode.entries,
@@ -1842,7 +1842,7 @@ fun EditorAndFilesSectionCard(
             Text(
                 text = "Color scheme",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1933,12 +1933,12 @@ private fun EditorPreferenceToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = LocalAtonTokens.current.text.primary
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = LocalAtonTokens.current.text.secondary
             )
         }
         Spacer(modifier = Modifier.width(12.dp))

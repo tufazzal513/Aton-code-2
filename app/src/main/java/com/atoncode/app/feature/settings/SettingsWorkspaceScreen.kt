@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 /**
  * Workspace settings, split out of the settings home (S2-10 step 3).
@@ -51,7 +52,7 @@ fun SettingsWorkspaceScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = LocalAtonTokens.current.surface.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -68,7 +69,7 @@ fun SettingsWorkspaceScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = LocalAtonTokens.current.surface.background
                 )
             )
         }

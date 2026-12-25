@@ -370,13 +370,13 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = LocalAtonTokens.current.surface.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                    containerColor = LocalAtonTokens.current.surface.background,
+                    scrolledContainerColor = LocalAtonTokens.current.surface.background
                 ),
                 navigationIcon = {
                     IconButton(
@@ -461,7 +461,7 @@ fun SettingsScreen(
                         SettingsStatusStripTile(
                             title = connectedProviders.size.toString(),
                             subtitle = if (connectedProviders.size == 1) "provider" else "providers",
-                            subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            subtitleColor = LocalAtonTokens.current.text.secondary,
                             onClick = {
                                 expandedGroup = "AI"
                                 pendingScrollSection = "providers_section"
@@ -474,9 +474,9 @@ fun SettingsScreen(
                             title = "GitHub",
                             subtitle = githubSubtitle,
                             subtitleColor = if (githubAccount != null) {
-                                MaterialTheme.colorScheme.primary
+                                LocalAtonTokens.current.accent.accentText
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                LocalAtonTokens.current.text.secondary
                             },
                             onClick = {
                                 expandedGroup = "Workspace"
@@ -506,7 +506,7 @@ fun SettingsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface
+                        color = LocalAtonTokens.current.surface.surface
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -524,12 +524,12 @@ fun SettingsScreen(
                                     Text(
                                         text = "Providers & API keys",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = LocalAtonTokens.current.text.primary
                                     )
                                     Text(
                                         text = "Add several providers at once. Enable the one you want to work with — other keys stay saved.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = LocalAtonTokens.current.text.secondary
                                     )
                                 }
                             }
@@ -540,12 +540,12 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .testTag("settings_no_providers_card"),
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                                    color = LocalAtonTokens.current.surface.surface
                                 ) {
                                     Text(
                                         text = "No provider connected yet. Add one below.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = LocalAtonTokens.current.text.secondary,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
                                     )
                                 }
@@ -582,8 +582,8 @@ fun SettingsScreen(
                                     onClick = { showChooseProviderSheet = true },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                                        contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -606,8 +606,8 @@ fun SettingsScreen(
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
+                                        contentColor = LocalAtonTokens.current.text.primary
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -627,7 +627,7 @@ fun SettingsScreen(
                             Text(
                                 text = "Back up your providers and keys to a file, or share them so others can import them.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = LocalAtonTokens.current.text.secondary
                             )
 
                             Row(
@@ -639,8 +639,8 @@ fun SettingsScreen(
                                     onClick = { exportProvidersLauncher.launch("aton-providers-backup.json") },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
+                                        contentColor = LocalAtonTokens.current.text.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
@@ -664,8 +664,8 @@ fun SettingsScreen(
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
+                                        contentColor = LocalAtonTokens.current.text.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
@@ -679,8 +679,8 @@ fun SettingsScreen(
                                     onClick = { importProvidersLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        containerColor = LocalAtonTokens.current.surface.surfaceHigh,
+                                        contentColor = LocalAtonTokens.current.text.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
@@ -700,7 +700,7 @@ fun SettingsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.MoreVert,
                                             contentDescription = "More backup options",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = LocalAtonTokens.current.text.secondary
                                         )
                                     }
                                     DropdownMenu(
@@ -731,8 +731,8 @@ fun SettingsScreen(
                                 onClick = { showPasteBackupDialog = true },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                    containerColor = LocalAtonTokens.current.surface.surfaceHigh,
+                                    contentColor = LocalAtonTokens.current.text.primary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -757,7 +757,7 @@ fun SettingsScreen(
                                     Text(
                                         text = "Importing providers... ($done / $total)",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = LocalAtonTokens.current.text.secondary
                                     )
                                 }
                             }
@@ -771,7 +771,7 @@ fun SettingsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface
+                        color = LocalAtonTokens.current.surface.surface
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -790,13 +790,13 @@ fun SettingsScreen(
                                     Text(
                                         text = "Auto-switch",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = LocalAtonTokens.current.text.primary
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "Tries all keys of the active model first, then falls back down the list when a limit is hit.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = LocalAtonTokens.current.text.secondary
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -812,21 +812,21 @@ fun SettingsScreen(
                             Text(
                                 text = "Fallback order",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = LocalAtonTokens.current.text.primary
                             )
 
                             if (prefs.fallbackOrder.isEmpty()) {
                                 Text(
                                     text = "No fallback yet. Add a provider + model below.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = LocalAtonTokens.current.text.secondary
                                 )
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     prefs.fallbackOrder.forEachIndexed { index, target ->
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            color = LocalAtonTokens.current.surface.surface,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("fallback_order_row_$index")
@@ -839,14 +839,14 @@ fun SettingsScreen(
                                                     Text(
                                                         text = "${index + 1}. ${target.providerName}",
                                                         style = MaterialTheme.typography.titleSmall,
-                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        color = LocalAtonTokens.current.text.primary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(
                                                         text = target.modelId,
                                                         style = AtonMonoTypography.small,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        color = LocalAtonTokens.current.text.secondary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -861,7 +861,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.KeyboardArrowUp,
                                                         contentDescription = "Move up",
-                                                        tint = if (index > 0) MaterialTheme.colorScheme.onSurfaceVariant else themeTokens.text.muted.copy(alpha = 0.4f)
+                                                        tint = if (index > 0) LocalAtonTokens.current.text.secondary else themeTokens.text.muted.copy(alpha = 0.4f)
                                                     )
                                                 }
                                                 IconButton(
@@ -874,7 +874,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                                         contentDescription = "Move down",
-                                                        tint = if (index < prefs.fallbackOrder.lastIndex) MaterialTheme.colorScheme.onSurfaceVariant else themeTokens.text.muted.copy(alpha = 0.4f)
+                                                        tint = if (index < prefs.fallbackOrder.lastIndex) LocalAtonTokens.current.text.secondary else themeTokens.text.muted.copy(alpha = 0.4f)
                                                     )
                                                 }
                                                 IconButton(
@@ -886,7 +886,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.Delete,
                                                         contentDescription = "Remove fallback",
-                                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                                        tint = LocalAtonTokens.current.status.danger.copy(alpha = 0.88f),
                                                         modifier = Modifier.size(19.dp)
                                                     )
                                                 }
@@ -905,8 +905,8 @@ fun SettingsScreen(
                                     onClick = { showChooseFallbackSheet = true },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = LocalAtonTokens.current.accent.primaryContainer,
+                                        contentColor = LocalAtonTokens.current.accent.onPrimaryContainer
                                     ),
                                     modifier = Modifier
                                         .heightIn(min = 42.dp)
@@ -931,7 +931,7 @@ fun SettingsScreen(
                             Text(
                                 text = "If every key / provider has reached its limit, the app will stop and tell you. Flags clear automatically the next day.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = LocalAtonTokens.current.text.secondary
                             )
                         }
                     }
@@ -1112,7 +1112,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .testTag("settings_workspace_row"),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface
+                        color = LocalAtonTokens.current.surface.surface
                     ) {
                         SettingsItemRow(
                             title = "Workspace",
@@ -1143,7 +1143,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .testTag("settings_app_row"),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface
+                        color = LocalAtonTokens.current.surface.surface
                     ) {
                         SettingsItemRow(
                             title = "App",
@@ -1427,7 +1427,7 @@ private fun SettingsGroupHeader(
             .clickable(onClick = onToggle)
             .testTag("settings_group_${title.lowercase()}"),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1437,13 +1437,13 @@ private fun SettingsGroupHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = LocalAtonTokens.current.text.primary,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = LocalAtonTokens.current.text.secondary,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer { rotationZ = if (expanded) 180f else 0f }
@@ -1466,7 +1466,7 @@ private fun SettingsStatusStripTile(
             .heightIn(min = 62.dp),
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1475,7 +1475,7 @@ private fun SettingsStatusStripTile(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = LocalAtonTokens.current.text.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 internal fun <T> SegmentedPillSelector(
@@ -47,7 +48,7 @@ internal fun <T> SegmentedPillSelector(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = LocalAtonTokens.current.surface.surface
     ) {
         Row(
             modifier = Modifier
@@ -61,9 +62,9 @@ internal fun <T> SegmentedPillSelector(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
+                        LocalAtonTokens.current.accent.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        LocalAtonTokens.current.surface.surface
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -84,7 +85,7 @@ internal fun <T> SegmentedPillSelector(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = LocalAtonTokens.current.accent.onPrimaryContainer,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -93,9 +94,9 @@ internal fun <T> SegmentedPillSelector(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                    LocalAtonTokens.current.accent.onPrimaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    LocalAtonTokens.current.text.secondary
                                 },
                                 maxLines = 1,
                                 softWrap = false,

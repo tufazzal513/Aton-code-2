@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 /**
  * Building blocks for the Step 4 settings home.
@@ -69,7 +70,7 @@ fun SettingsSearchField(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = LocalAtonTokens.current.text.secondary
             )
         },
         trailingIcon = {
@@ -88,10 +89,10 @@ fun SettingsSearchField(
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            focusedContainerColor = LocalAtonTokens.current.surface.card,
+            unfocusedContainerColor = LocalAtonTokens.current.surface.surface,
+            focusedBorderColor = LocalAtonTokens.current.accent.accentText,
+            unfocusedBorderColor = LocalAtonTokens.current.line.border
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -115,7 +116,7 @@ fun SettingsSectionCard(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = LocalAtonTokens.current.surface.surface,
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -138,13 +139,13 @@ fun SettingsSectionCard(
                 Text(
                     text = section.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = LocalAtonTokens.current.text.primary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitleOverride ?: section.summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = LocalAtonTokens.current.text.secondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -152,14 +153,14 @@ fun SettingsSectionCard(
                 Text(
                     text = if (count == 1) "1 setting" else "$count settings",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = LocalAtonTokens.current.accent.accentText
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = LocalAtonTokens.current.text.secondary
             )
         }
     }
@@ -178,7 +179,7 @@ fun SettingsResultRow(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = LocalAtonTokens.current.surface.surface,
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -202,7 +203,7 @@ fun SettingsResultRow(
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = LocalAtonTokens.current.text.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -210,7 +211,7 @@ fun SettingsResultRow(
                 Text(
                     text = entry.summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = LocalAtonTokens.current.text.secondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -220,7 +221,7 @@ fun SettingsResultRow(
                 Box(
                     modifier = Modifier
                         .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = LocalAtonTokens.current.surface.surfaceHigh,
                             shape = RoundedCornerShape(6.dp)
                         )
                         .padding(horizontal = 7.dp, vertical = 3.dp)
@@ -228,7 +229,7 @@ fun SettingsResultRow(
                     Text(
                         text = entry.section.title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = LocalAtonTokens.current.text.secondary,
                         maxLines = 1
                     )
                 }
@@ -243,7 +244,7 @@ fun SettingsResultsHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = LocalAtonTokens.current.text.secondary,
         modifier = modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)
     )
 }
@@ -262,12 +263,12 @@ fun SettingsNoResults(query: String, modifier: Modifier = Modifier) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = LocalAtonTokens.current.text.secondary
         )
         Text(
             text = "No setting matches \u201C$query\u201D",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = LocalAtonTokens.current.text.secondary
         )
     }
 }
