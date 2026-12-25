@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.ui.theme.AtonThemeSeed
 import com.atoncode.app.core.ui.theme.BuiltInThemes
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.ui.theme.ThemeManager
 
 /** What the editor dialog is currently acting on. */
@@ -58,9 +59,10 @@ internal data class ThemeEditorTarget(
 )
 
 /**
- * Read-only gallery of every theme (built-in + user-created), mirroring the
- * "pick a theme and see it" flow of the reference app. Tapping a card applies
+ * Gallery of every theme (built-in + user-created). Tapping a card applies
  * the theme immediately; each card also offers duplicate / edit / delete.
+ * Colours follow the 2026-12-25 guide through the token tree (cards on the
+ * guide card colour, guide border, indigo accent) — no hard-coded colours.
  *
  * The heavy lifting lives in [ThemeManager]; this screen is a thin view over
  * [SettingsViewModel.themeState].
@@ -72,6 +74,7 @@ fun ThemeGalleryScreen(
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalAtonTokens.current
     val state by viewModel.themeState.collectAsStateWithLifecycle()
     // null when the editor dialog is closed; holds the seed being edited/duplicated otherwise.
     var editorTarget: ThemeEditorTarget? by remember { mutableStateOf(null) }
@@ -80,16 +83,25 @@ fun ThemeGalleryScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = tokens.surface.background,
         topBar = {
             TopAppBar(
-                title = { Text("Themes") },
+                title = {
+                    Text(
+                        text = "Themes",
+                        color = tokens.text.primary
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier.testTag("theme_gallery_back")
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = tokens.text.primary
+                        )
                     }
                 },
                 actions = {
@@ -102,11 +114,15 @@ fun ThemeGalleryScreen(
                         },
                         modifier = Modifier.testTag("theme_gallery_add")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "New theme")
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "New theme",
+                            tint = tokens.accent.accentText
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = tokens.surface.background
                 )
             )
         }
@@ -120,11 +136,18 @@ fun ThemeGalleryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "theme_gallery_intro") {
-                Text(
-                    text = "Select a theme. Custom themes are stored on this device only.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Pick a theme to see it everywhere at once. Custom themes stay on this device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.text.secondary
+                    )
+                    Text(
+                        text = "Active: ${activeSeed.name}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = tokens.accent.accentText
+                    )
+                }
             }
 
             items(state.themes, key = { ThemeManager.seedId(it) }) { seed ->
@@ -175,6 +198,7 @@ private fun ThemePreviewCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalAtonTokens.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -182,11 +206,11 @@ private fun ThemePreviewCard(
             .clickable(onClick = onClick)
             .testTag("theme_card_${ThemeManager.seedId(seed)}"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = tokens.surface.card,
         border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(2.dp, tokens.accent.primary)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(1.dp, tokens.line.border)
         }
     ) {
         Column(
@@ -202,20 +226,30 @@ private fun ThemePreviewCard(
                     Text(
                         text = seed.name,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = tokens.text.primary
                     )
                     Text(
                         text = if (isCustom) "Custom" else "Built-in",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = tokens.text.secondary
                     )
                 }
                 if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Active",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    // Active is shown by icon + label, never by colour alone.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Active theme",
+                            tint = tokens.accent.accentText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Active",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.accent.accentText,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -225,20 +259,47 @@ private fun ThemePreviewCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onDuplicate) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("Duplicate", modifier = Modifier.padding(start = 6.dp))
+                TextButton(
+                    onClick = onDuplicate,
+                    modifier = Modifier.testTag("theme_duplicate_${ThemeManager.seedId(seed)}")
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = tokens.accent.accentText
+                    )
+                    Text(
+                        "Duplicate",
+                        modifier = Modifier.padding(start = 6.dp),
+                        color = tokens.accent.accentText
+                    )
                 }
                 if (isCustom) {
-                    TextButton(onClick = onEdit) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("Edit", modifier = Modifier.padding(start = 6.dp))
+                    TextButton(
+                        onClick = onEdit,
+                        modifier = Modifier.testTag("theme_edit_${ThemeManager.seedId(seed)}")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = tokens.accent.accentText
+                        )
+                        Text(
+                            "Edit",
+                            modifier = Modifier.padding(start = 6.dp),
+                            color = tokens.accent.accentText
+                        )
                     }
-                    TextButton(onClick = onDelete) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("theme_delete_${ThemeManager.seedId(seed)}")
+                    ) {
                         Icon(
                             Icons.Rounded.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            contentDescription = "Delete theme",
+                            tint = tokens.status.danger,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -253,7 +314,7 @@ private fun ThemePreviewCard(
 private fun ThemeMiniPreview(seed: AtonThemeSeed) {
     val bg = seed.backgroundColor
     val surface = seed.surfaceColor
-    val primary = seed.primaryColor
+    val primary = seed.fillPrimaryColor ?: seed.primaryColor
     val text = seed.textColor
     Box(
         modifier = Modifier
