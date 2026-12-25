@@ -71,7 +71,7 @@ fun ThemeEditorDialog(
     val recentlyUsed = sessionRecentColors
     // Which colour box the picker is open for ( = closed) and the value
     // to restore on Reset/Cancel.
-    var pickerField by remember { mutableStateOf<ThemeColorField?>() }
+    var pickerField by remember { mutableStateOf<ThemeColorField?>(null) }
     var pickerOriginalText by remember { mutableStateOf("") }
     var pickerOriginalValue by remember { mutableStateOf("") }
 
