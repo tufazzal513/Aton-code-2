@@ -5,11 +5,17 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 
 /**
- * The 14 seed colours a theme author sets. Everything else is derived by
- * [ThemeDerive], so a custom theme stays coherent without hand-picking
- * forty values.
+ * The 14 seed colours a theme author sets, plus four optional guide overrides.
+ * Everything else is derived by [ThemeDerive], so a custom theme stays coherent
+ * without hand-picking forty values.
  *
- * Serialisable because custom themes are stored as JSON in DataStore.
+ * Serialisable because custom themes are stored as JSON in DataStore. The four
+ * optional fields were added on 2026-12-25 (UI_UPDATE_PROMPT.md section B) with
+ * `` defaults, so themes saved earlier still decode unchanged:
+ *  - [elevated]    – dark theme elevated surface (#1F2937); null = derived from card
+ *  - [userBubble]  – chat user bubble (#EEF2FF light / #1E1B4B dark); null = derived
+ *  - [fillPrimary] – filled primary button colour (#4F46E5); null = uses [primary]
+ *  - [accentText]  – accent for text/links/small icons (dark #818CF8); null = uses [primary]
  */
 @Immutable
 @Serializable
@@ -29,7 +35,11 @@ data class AtonThemeSeed(
     val warning: String,
     val danger: String,
     val info: String,
-    val codeBackground: String
+    val codeBackground: String,
+    val elevated: String? = null,
+    val userBubble: String? = null,
+    val fillPrimary: String? = null,
+    val accentText: String? = null
 ) {
     /** Parsed views of the stored hex strings. */
     val backgroundColor: Color get() = parse(background)
@@ -46,6 +56,11 @@ data class AtonThemeSeed(
     val dangerColor: Color get() = parse(danger)
     val infoColor: Color get() = parse(info)
     val codeBackgroundColor: Color get() = parse(codeBackground)
+
+    val elevatedColor: Color? get() = elevated?.let { parse(it) }
+    val userBubbleColor: Color? get() = userBubble?.let { parse(it) }
+    val fillPrimaryColor: Color? get() = fillPrimary?.let { parse(it) }
+    val accentTextColor: Color? get() = accentText?.let { parse(it) }
 
     companion object {
         fun parse(hex: String): Color {

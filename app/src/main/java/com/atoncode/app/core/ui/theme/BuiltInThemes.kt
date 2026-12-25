@@ -1,31 +1,21 @@
 package com.atoncode.app.core.ui.theme
 
 /**
- * The two themes shipped with the app (v2 STEP 4, part 1a).
+ * The two themes shipped with the app.
  *
- * Both were contrast-checked with [Contrast] and with an offline WCAG 2.1
- * calculation before being written here; `ThemeSystemTest` re-checks every pair
- * on each test run, so a future edit that drops a body-text pair below AA fails
- * the build instead of reaching the UI.
+ * Palette (2026-12-25, UI_UPDATE_PROMPT.md section B — replaces the old
+ * gold-amber palette; "Aton Gold" is removed and a stored selection of it falls
+ * back to the default via [ThemeManager]):
+ *  - Light: background #F8FAFC, card #FFFFFF, border #E2E8F0, text #0F172A,
+ *    secondary text #64748B, primary indigo #4F46E5, GitHub blue #0EA5E9,
+ *    success #10B981, warning #F59E0B, error #EF4444, user bubble #EEF2FF,
+ *    editor/terminal area #0E131F.
+ *  - Dark: background #0B0F19, card #111827, elevated #1F2937, border #334155,
+ *    text #F8FAFC, secondary text #94A3B8, accent #6366F1 (text/links/small
+ *    icons #818CF8), user bubble #1E1B4B, editor #0E131F.
  *
- * Design intent (MASTER_PROMPT_v2 STEP 4): a warm-neutral surface with a single
- * gold-amber accent that matches the app's gold-on-black logo. Light is a warm
- * off-white with white cards; dark is a near-black slate with lifted cards.
- *
- * Accent (v2 STEP 4, part 4-ACCENT — changed from teal to gold-amber at the
- * user's request so the accent matches `aton_logo_tile`): light `#945E00`
- * (white text on it = 5.44:1, accent on background = 5.17:1), dark `#F4C97A`
- * (near-black text on it = 11.75:1, accent on background = 11.63:1).
- *
- * `warning` deliberately sits at a distinctly redder hue (light `#A83A00`,
- * dark `#FF9A62`, both ~hue 21 against the accent's ~hue 38) so a warning chip
- * can never be mistaken for the accent. The retired teal survives as `info`
- * (light `#2F6F6A`, dark `#5FB8AE`).
- *
- * See `STEP4_PLAN.md` §B2 for the accent candidates that were compared.
- *
- * The theme *ids* are deliberately unchanged (`aton_dark` / `aton_light`) so the
- * `active_theme_id` value already stored in DataStore keeps resolving after the
+ * Theme *ids* are deliberately unchanged (`aton_dark` / `aton_light`) so the
+ * `active_theme_id` already stored in DataStore keeps resolving after the
  * palette swap — no preference migration is needed.
  */
 object BuiltInThemes {
@@ -36,39 +26,48 @@ object BuiltInThemes {
     val Dark = AtonThemeSeed(
         name = "Aton Dark",
         isDark = true,
-        background = "#14161A",
-        surface = "#1B1E23",
-        card = "#21242A",
-        surfaceVariant = "#343940",
-        text = "#ECEBE8",
-        textSecondary = "#A8A9A6",
-        primary = "#F4C97A",
-        secondary = "#BFA07A",
-        tertiary = "#C0A0B8",
-        success = "#4ADE80",
-        warning = "#FF9A62",
-        danger = "#F87171",
-        info = "#5FB8AE",
-        codeBackground = "#101216"
+        background = "#0B0F19",
+        surface = "#111827",
+        card = "#111827",
+        surfaceVariant = "#334155",
+        text = "#F8FAFC",
+        textSecondary = "#94A3B8",
+        // Dark guide accent fill is #6366F1; text/links/small icons use the
+        // readable #818CF8 (accentText) — #4F46E5 is too weak on dark.
+        primary = "#6366F1",
+        secondary = "#0EA5E9",
+        tertiary = "#8B5CF6",
+        success = "#10B981",
+        warning = "#F59E0B",
+        danger = "#EF4444",
+        info = "#0EA5E9",
+        codeBackground = "#0E131F",
+        elevated = "#1F2937",
+        userBubble = "#1E1B4B",
+        fillPrimary = "#4F46E5",
+        accentText = "#818CF8"
     )
 
     val Light = AtonThemeSeed(
         name = "Aton Light",
         isDark = false,
-        background = "#FAF9F7",
+        background = "#F8FAFC",
         surface = "#FFFFFF",
-        card = "#F4F2EE",
-        surfaceVariant = "#D2CCC2",
-        text = "#1C1B19",
-        textSecondary = "#5C5953",
-        primary = "#945E00",
-        secondary = "#7A5A2E",
-        tertiary = "#6E5468",
-        success = "#1F7A4D",
-        warning = "#A83A00",
-        danger = "#B3261E",
-        info = "#2F6F6A",
-        codeBackground = "#F4F3F0"
+        card = "#FFFFFF",
+        surfaceVariant = "#E2E8F0",
+        text = "#0F172A",
+        textSecondary = "#64748B",
+        primary = "#4F46E5",
+        secondary = "#0EA5E9",
+        tertiary = "#8B5CF6",
+        success = "#10B981",
+        warning = "#F59E0B",
+        danger = "#EF4444",
+        info = "#0EA5E9",
+        codeBackground = "#0E131F",
+        userBubble = "#EEF2FF",
+        fillPrimary = "#4F46E5",
+        accentText = "#4F46E5"
     )
 
     /** Every built-in theme, in gallery order (dark first — the app's default). */

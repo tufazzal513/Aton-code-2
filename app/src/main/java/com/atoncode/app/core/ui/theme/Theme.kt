@@ -105,6 +105,10 @@ private fun semanticFrom(tokens: AtonTokens): AtonSemanticColors = AtonSemanticC
 fun materialColorScheme(tokens: AtonTokens): ColorScheme {
     val base = if (tokens.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
+        // Material `primary` follows the guide's accent-for-text/icons
+        // (light #4F46E5, dark #818CF8) so switches, checkboxes, sliders and
+        // icon tints stay readable on the background. Filled primary buttons
+        // read `tokens.fill.primary/onPrimary` (#4F46E5 + white in both themes).
         primary = tokens.accent.primary,
         onPrimary = tokens.accent.onPrimary,
         primaryContainer = tokens.accent.primaryContainer,
@@ -160,8 +164,8 @@ fun AtonCodeTheme(
     tokens: AtonTokens? = null,
     /**
      * Material You (v2 STEP 4, part 1b). Off by default: the app keeps its own
-     * gold-amber identity (part 4-ACCENT) unless the user opts in under
-     * Settings > Appearance. Ignored on Android 11 and older.
+     * indigo identity from the 2026-12-25 colour guide unless the user opts in
+     * under Settings > Appearance. Ignored on Android 11 and older.
      */
     materialYou: Boolean = false,
     content: @Composable () -> Unit

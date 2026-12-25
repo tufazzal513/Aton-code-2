@@ -47,6 +47,10 @@ fun PrimaryButton(
     testTag: String = "primary_button",
     leadingIcon: (@Composable RowScope.() -> Unit)? = null
 ) {
+    // Guide (UI_UPDATE_PROMPT.md section B): a filled primary button is
+    // #4F46E5 with white text in BOTH themes. Material `primary` carries the
+    // text-safe accent (dark #818CF8), so filled buttons read tokens.fill.
+    val fill = LocalAtonTokens.current.fill
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
@@ -55,10 +59,10 @@ fun PrimaryButton(
             .testTag(testTag),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f)
+            containerColor = fill.primary,
+            contentColor = fill.onPrimary,
+            disabledContainerColor = fill.primary.copy(alpha = 0.35f),
+            disabledContentColor = fill.onPrimary.copy(alpha = 0.6f)
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
     ) {
@@ -66,7 +70,7 @@ fun PrimaryButton(
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary
+                color = fill.onPrimary
             )
             Spacer(modifier = Modifier.width(8.dp))
         } else if (leadingIcon != null) {
