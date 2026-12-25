@@ -100,7 +100,7 @@ fun CodeBlock(
                 Text(
                     text = language.lowercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.code.onBackground
                 )
                 IconButton(
                     onClick = {
@@ -112,7 +112,7 @@ fun CodeBlock(
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                         contentDescription = "Copy code",
-                        tint = if (copied) themeTokens.status.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (copied) themeTokens.status.success else themeTokens.code.onBackground,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -121,7 +121,7 @@ fun CodeBlock(
                 text = code,
                 fontFamily = AtonLegibleMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = themeTokens.code.onBackground,
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
@@ -235,7 +235,7 @@ private fun ToolGroupSegmentView(
         if (collapsedItems.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = themeTokens.surface.card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("grouped_tools_block")
@@ -257,13 +257,13 @@ private fun ToolGroupSegmentView(
                             Icon(
                                 imageVector = if (anyFailed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = if (anyFailed) MaterialTheme.colorScheme.error else themeTokens.status.success,
+                                tint = if (anyFailed) themeTokens.status.danger else themeTokens.status.success,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Worked on $collapsedStepCount step${if (collapsedStepCount == 1) "" else "s"}",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = themeTokens.text.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -271,7 +271,7 @@ private fun ToolGroupSegmentView(
                         Icon(
                             imageVector = if (groupExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                             contentDescription = if (groupExpanded) "Collapse steps" else "Expand steps",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = themeTokens.text.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -283,7 +283,7 @@ private fun ToolGroupSegmentView(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             HorizontalDivider(
                                 thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                color = themeTokens.line.border
                             )
                             Column(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -298,7 +298,7 @@ private fun ToolGroupSegmentView(
                                         Text(
                                             text = "Show all $totalItemsCount",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = themeTokens.accent.accentText
                                         )
                                     }
                                 }
@@ -347,7 +347,7 @@ private fun AnsweredQuestionSummaryRow(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = themeTokens.surface.card,
         modifier = modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded }
@@ -368,7 +368,7 @@ private fun AnsweredQuestionSummaryRow(
                 Text(
                     text = "Answered: $answerPreview",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = themeTokens.text.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -376,7 +376,7 @@ private fun AnsweredQuestionSummaryRow(
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = themeTokens.text.secondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -388,12 +388,12 @@ private fun AnsweredQuestionSummaryRow(
                     Text(
                         text = prompt,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = themeTokens.text.primary
                     )
                     Text(
                         text = execution.resultText.ifBlank { "Dismissed" },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             }
@@ -476,7 +476,7 @@ fun CommandExecutionCard(
         color = themeTokens.code.background,
         border = BorderStroke(
             1.dp,
-            if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+            if (!isInProgress && !isSuccess) themeTokens.status.danger.copy(alpha = 0.45f)
             else themeTokens.line.border
         )
     ) {
@@ -495,26 +495,26 @@ fun CommandExecutionCard(
                     CircularProgressIndicator(
                         modifier = Modifier.size(15.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = themeTokens.agentState.thinking
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Terminal,
                         contentDescription = null,
-                        tint = if (isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        tint = if (isSuccess) themeTokens.status.success else themeTokens.status.danger,
                         modifier = Modifier.size(16.dp)
                     )
                 }
                 Text(
                     text = "Ran command",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = themeTokens.code.onBackground
                 )
                 if (durationLabel != null) {
                     Text(
                         text = durationLabel,
                         style = AtonMonoTypography.small,
-                        color = if (isInProgress) MaterialTheme.colorScheme.primary else themeTokens.text.muted
+                        color = if (isInProgress) themeTokens.agentState.thinking else themeTokens.editor.muted
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -540,7 +540,7 @@ fun CommandExecutionCard(
                 Text(
                     text = "$ $commandText",
                     style = AtonMonoTypography.medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = themeTokens.code.onBackground,
                     maxLines = if (commandExpanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -550,7 +550,7 @@ fun CommandExecutionCard(
                             Text(
                                 text = parsedStdout,
                                 style = AtonMonoTypography.small,
-                                color = themeTokens.text.muted,
+                                color = themeTokens.editor.muted,
                                 maxLines = if (commandExpanded) Int.MAX_VALUE else 4,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -559,7 +559,7 @@ fun CommandExecutionCard(
                             Text(
                                 text = "[stderr]\n$parsedStderr",
                                 style = AtonMonoTypography.small,
-                                color = MaterialTheme.colorScheme.error,
+                                color = themeTokens.code.onBackground,
                                 maxLines = if (commandExpanded) Int.MAX_VALUE else 4,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -568,7 +568,7 @@ fun CommandExecutionCard(
                         Text(
                             text = displayOutputText,
                             style = AtonMonoTypography.small,
-                            color = if (!isInProgress && !isSuccess) MaterialTheme.colorScheme.error else themeTokens.text.muted,
+                            color = if (!isInProgress && !isSuccess) themeTokens.status.danger else themeTokens.editor.muted,
                             maxLines = if (commandExpanded) Int.MAX_VALUE else 4,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -577,7 +577,7 @@ fun CommandExecutionCard(
                     Text(
                         text = "Streaming output…",
                         style = MaterialTheme.typography.bodySmall,
-                        color = themeTokens.text.muted
+                        color = themeTokens.editor.muted
                     )
                 }
             }
@@ -656,7 +656,7 @@ fun CommandExecutionCard(
         AlertDialog(
             onDismissRequest = { showFullDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = {
                 Text(
                     text = commandText,
@@ -746,7 +746,7 @@ fun ToolExecutionCard(
 
     val themeTokens = LocalAtonTokens.current
     val statusIcon = if (isSuccess) Icons.Rounded.Check else Icons.Rounded.Close
-    val statusTint = if (isSuccess) themeTokens.status.success else MaterialTheme.colorScheme.error
+    val statusTint = if (isSuccess) themeTokens.status.success else themeTokens.status.danger
 
     val formattedArgs = remember(execution.argumentsJson) {
         prettyPrintJsonOrRaw(execution.argumentsJson)
@@ -804,7 +804,7 @@ fun ToolExecutionCard(
             .fillMaxWidth()
             .testTag("tool_execution_card_${execution.id}"),
         shape = RoundedCornerShape(if (embeddedInGroup) 8.dp else 12.dp),
-        color = if (embeddedInGroup) Color.Transparent else MaterialTheme.colorScheme.surface
+        color = if (embeddedInGroup) Color.Transparent else themeTokens.surface.card
     ) {
         Column(
             modifier = Modifier.padding(
@@ -822,7 +822,7 @@ fun ToolExecutionCard(
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = themeTokens.agentState.thinking
                     )
                 } else {
                     Icon(
@@ -836,14 +836,14 @@ fun ToolExecutionCard(
                 Text(
                     text = displayToolName,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = themeTokens.text.primary
                 )
                 if (targetOrSummary.isNotBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = targetOrSummary,
                         style = AtonMonoTypography.medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -856,7 +856,7 @@ fun ToolExecutionCard(
                     Text(
                         text = "${liveElapsedSec}s",
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.primary
+                        color = themeTokens.agentState.thinking
                     )
                 } else if (parsedExitCode != null) {
                     Spacer(modifier = Modifier.width(6.dp))
@@ -895,9 +895,9 @@ fun ToolExecutionCard(
                         diffPreviewLines.forEach { diffLine ->
                             val lineColor = when {
                                 diffLine.startsWith("+") -> themeTokens.status.success
-                                diffLine.startsWith("-") -> MaterialTheme.colorScheme.error
-                                diffLine.startsWith("@@") -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                diffLine.startsWith("-") -> themeTokens.status.danger
+                                diffLine.startsWith("@@") -> themeTokens.editor.gitModified
+                                else -> themeTokens.editor.muted
                             }
                             Text(
                                 text = diffLine,
@@ -964,7 +964,7 @@ fun ToolExecutionCard(
                                 text = formattedArgs,
                                 fontFamily = AtonLegibleMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = themeTokens.code.onBackground,
                                 fontSize = 12.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -986,7 +986,7 @@ fun ToolExecutionCard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("stdout", style = MaterialTheme.typography.labelSmall, color = themeTokens.text.muted)
-                                Text(if (showStdout) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(if (showStdout) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = themeTokens.accent.accentText)
                             }
                             if (showStdout) {
                                 Surface(
@@ -999,7 +999,7 @@ fun ToolExecutionCard(
                                         text = parsedStdout,
                                         fontFamily = AtonLegibleMonoFontFamily,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = themeTokens.code.onBackground,
                                         fontSize = 12.sp,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1017,21 +1017,21 @@ fun ToolExecutionCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("stderr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                                Text(if (showStderr) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text("stderr", style = MaterialTheme.typography.labelSmall, color = themeTokens.status.danger)
+                                Text(if (showStderr) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = themeTokens.accent.accentText)
                             }
                             if (showStderr) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = themeTokens.code.background,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, themeTokens.status.danger.copy(alpha = 0.45f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = parsedStderr,
                                         fontFamily = AtonLegibleMonoFontFamily,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
+                                        color = themeTokens.status.danger,
                                         fontSize = 12.sp,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1057,7 +1057,7 @@ fun ToolExecutionCard(
                                 text = displayResultText,
                                 fontFamily = AtonLegibleMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = themeTokens.code.onBackground,
                                 fontSize = 12.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1071,12 +1071,12 @@ fun ToolExecutionCard(
                         Text(
                             text = "error",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = themeTokens.status.danger
                         )
                         Text(
                             text = execution.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = themeTokens.status.danger,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
@@ -1111,7 +1111,7 @@ fun QuestionCard(
             .fillMaxWidth()
             .testTag("interactive_question_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = themeTokens.surface.card
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1120,7 +1120,7 @@ fun QuestionCard(
             Text(
                 text = prompt,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
 
             if (visibleOptions.isNotEmpty()) {
@@ -1133,14 +1133,14 @@ fun QuestionCard(
                         Surface(
                             onClick = { onSelectOption(option) },
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = themeTokens.surface.surfaceVariant,
                             modifier = Modifier
                                 .testTag("question_option_${option.take(15).lowercase().replace(" ", "_")}")
                         ) {
                             Text(
                                 text = option,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = themeTokens.text.primary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp)
@@ -1157,15 +1157,15 @@ fun QuestionCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    color = themeTokens.surface.surfaceVariant,
+                    border = BorderStroke(1.dp, themeTokens.line.outline),
                     modifier = Modifier.weight(1f)
                 ) {
                     androidx.compose.foundation.text.BasicTextField(
                         value = customAnswer,
                         onValueChange = { customAnswer = it },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = themeTokens.text.primary),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(themeTokens.accent.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -1206,7 +1206,7 @@ fun QuestionCard(
                     Text(
                         text = "Skip",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             }
@@ -1376,9 +1376,9 @@ fun ChatMessage(
             modifier = Modifier.fillMaxWidth(if (isUser) 0.88f else 0.98f),
             shape = MaterialTheme.shapes.large,
             color = when {
-                message.isError -> MaterialTheme.colorScheme.errorContainer
-                isUser -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                else -> MaterialTheme.colorScheme.surface
+                message.isError -> themeTokens.status.dangerContainer
+                isUser -> themeTokens.chat.userBubble
+                else -> themeTokens.surface.card
             }
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -1390,7 +1390,7 @@ fun ChatMessage(
                     Text(
                         text = if (isUser) "You" else "ATON CODE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        color = if (isUser) themeTokens.chat.onUserBubble else themeTokens.text.secondary
                     )
                     Row {
                         IconButton(
@@ -1400,7 +1400,7 @@ fun ChatMessage(
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = "Copy message",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = themeTokens.text.secondary,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1412,7 +1412,7 @@ fun ChatMessage(
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Retry",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = themeTokens.text.secondary,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -1423,7 +1423,7 @@ fun ChatMessage(
                 Text(
                     text = message.content,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (message.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+                    color = when { message.isError -> themeTokens.status.onDangerContainer; isUser -> themeTokens.chat.onUserBubble; else -> themeTokens.text.primary }
                 )
             }
         }
@@ -1438,15 +1438,16 @@ fun PermissionDialog(
     onDecision: (PermissionDecision) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         icon = {
             Icon(
                 imageVector = Icons.Rounded.Security,
                 contentDescription = null,
-                tint = LocalAtonTokens.current.status.warning
+                tint = themeTokens.status.warning
             )
         },
         title = {
@@ -1464,12 +1465,13 @@ fun PermissionDialog(
                 if (targetDetail.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = LocalAtonTokens.current.code.background,
-                        border = BorderStroke(1.dp, LocalAtonTokens.current.line.border)
+                        color = themeTokens.code.background,
+                        border = BorderStroke(1.dp, themeTokens.line.border)
                     ) {
                         Text(
                             text = targetDetail,
                             style = AtonMonoTypography.small,
+                            color = themeTokens.code.onBackground,
                             modifier = Modifier.padding(10.dp)
                         )
                     }
@@ -1482,7 +1484,7 @@ fun PermissionDialog(
                     onClick = { onDecision(PermissionDecision.DENY) },
                     modifier = Modifier.testTag("permission_deny_button")
                 ) {
-                    Text("Deny", color = MaterialTheme.colorScheme.error)
+                    Text("Deny", color = themeTokens.status.danger)
                 }
                 TextButton(
                     onClick = { onDecision(PermissionDecision.ALLOW_ONCE) },

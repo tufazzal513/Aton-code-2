@@ -54,9 +54,11 @@ fun MarkdownRenderer(
     }
     val themeTokens = LocalAtonTokens.current
     val uriHandler = LocalUriHandler.current
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val codeColor = MaterialTheme.colorScheme.primary
+    // L3 chat: guide tokens — links/accents use accentText (dark #818CF8), inline code
+    // sits on the guide code surface (#0E131F) with the guide syntax text colour.
+    val primaryColor = themeTokens.accent.accentText
+    val codeBg = themeTokens.code.background
+    val codeColor = themeTokens.code.onBackground
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -106,7 +108,7 @@ fun MarkdownRenderer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min)
-                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f), MaterialTheme.shapes.extraSmall)
+                            .background(themeTokens.surface.card.copy(alpha = 0.6f), MaterialTheme.shapes.extraSmall)
                     ) {
                         Box(
                             modifier = Modifier
@@ -122,7 +124,7 @@ fun MarkdownRenderer(
                                 MarkdownInlineText(
                                     text = qLine,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = themeTokens.text.secondary,
                                         fontStyle = FontStyle.Italic
                                     ),
                                     linkColor = primaryColor,
@@ -147,7 +149,7 @@ fun MarkdownRenderer(
                                     text = item.marker,
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (item.marker == "•") MaterialTheme.colorScheme.onSurfaceVariant else primaryColor
+                                        color = if (item.marker == "•") themeTokens.text.secondary else primaryColor
                                     ),
                                     modifier = Modifier.widthIn(min = 18.dp)
                                 )
@@ -246,7 +248,7 @@ private fun MarkdownTable(
 
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        color = themeTokens.surface.card.copy(alpha = 0.35f),
         border = BorderStroke(1.dp, themeTokens.line.border),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -258,7 +260,7 @@ private fun MarkdownTable(
             // Header row
             Row(
                 modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                    .background(themeTokens.surface.card.copy(alpha = 0.7f))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -279,7 +281,7 @@ private fun MarkdownTable(
                 Row(
                     modifier = Modifier
                         .background(
-                            if (rIdx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
+                            if (rIdx % 2 == 1) themeTokens.surface.card.copy(alpha = 0.2f)
                             else Color.Transparent
                         )
                         .padding(horizontal = 10.dp, vertical = 7.dp),

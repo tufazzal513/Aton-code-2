@@ -63,7 +63,9 @@ fun CodeBlockRenderer(
     }
 
     val resolvedLanguage = remember(language) { resolveCodeLanguage(language) }
-    val palette = remember(themeTokens.isDark) { SyntaxThemePalette.forDarkMode(themeTokens.isDark) }
+    // L3 chat: syntax colours come from the active guide tokens (keyword #F43F5E,
+    // function #38BDF8, string #34D399, number/type #F59E0B, annotation #F472B6).
+    val palette = remember(themeTokens) { SyntaxThemePalette.fromTokens(themeTokens.syntax) }
     val highlighted = remember(code, resolvedLanguage, palette) {
         SyntaxHighlighter.highlight(
             code = code,
@@ -86,7 +88,7 @@ fun CodeBlockRenderer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(themeTokens.code.inlineBackground)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -98,19 +100,19 @@ fun CodeBlockRenderer(
                     Icon(
                         imageVector = Icons.Rounded.Code,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = themeTokens.syntax.function,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = headerLabel,
                         style = com.atoncode.app.core.ui.theme.AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.syntax.comment
                     )
                     if (!isClosed) {
                         Text(
                             text = "· streaming",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = themeTokens.syntax.function
                         )
                     }
                 }
@@ -122,7 +124,7 @@ fun CodeBlockRenderer(
                         Icon(
                             imageVector = Icons.Rounded.WrapText,
                             contentDescription = if (wrapLines) "Disable line wrap" else "Wrap long lines",
-                            tint = if (wrapLines) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (wrapLines) themeTokens.syntax.function else themeTokens.syntax.comment,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -140,7 +142,7 @@ fun CodeBlockRenderer(
                         Icon(
                             imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                             contentDescription = "Copy code",
-                            tint = if (copied) themeTokens.status.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (copied) themeTokens.status.success else themeTokens.syntax.comment,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -162,7 +164,7 @@ fun CodeBlockRenderer(
                 Text(
                     text = highlighted,
                     style = com.atoncode.app.core.ui.theme.AtonMonoTypography.medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = themeTokens.code.onBackground,
                     softWrap = wrapLines,
                     modifier = textModifier
                 )

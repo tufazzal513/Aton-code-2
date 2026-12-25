@@ -273,12 +273,12 @@ fun SessionDetailScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(
@@ -300,7 +300,7 @@ fun SessionDetailScreen(
                                 ?: "Chat",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = themeTokens.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -324,7 +324,7 @@ fun SessionDetailScreen(
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "More options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = themeTokens.text.secondary
                             )
                         }
 
@@ -416,12 +416,12 @@ fun SessionDetailScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Delete Session", color = MaterialTheme.colorScheme.error) },
+                                text = { Text("Delete Session", color = themeTokens.status.danger) },
                                 leadingIcon = {
                                     Icon(
                                         Icons.Rounded.Delete,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
+                                        tint = themeTokens.status.danger
                                     )
                                 },
                                 onClick = {
@@ -494,7 +494,7 @@ fun SessionDetailScreen(
                 if (uiState.sessionLoadError != null) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = themeTokens.status.dangerContainer,
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(24.dp)
@@ -509,14 +509,14 @@ fun SessionDetailScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = themeTokens.status.danger,
                                 modifier = Modifier.size(32.dp)
                             )
                             Text(
                                 text = uiState.sessionLoadError ?: "Could not load this session",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = themeTokens.status.onDangerContainer,
                                 textAlign = TextAlign.Center
                             )
                             Row(
@@ -534,7 +534,7 @@ fun SessionDetailScreen(
                                     onClick = { showDeleteDialog = true },
                                     modifier = Modifier.testTag("session_delete_error_button")
                                 ) {
-                                    Text("Delete session", color = MaterialTheme.colorScheme.error)
+                                    Text("Delete session", color = themeTokens.status.danger)
                                 }
                             }
                         }
@@ -565,7 +565,7 @@ fun SessionDetailScreen(
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = themeTokens.text.primary
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
@@ -575,7 +575,7 @@ fun SessionDetailScreen(
                                     "Start chatting or ask me to create a new project workspace for you."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = themeTokens.text.secondary,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(20.dp))
@@ -598,12 +598,12 @@ fun SessionDetailScreen(
                                     }
                                     .testTag("suggested_prompt_${suggestion.lowercase().replace(" ", "_").removePrefix("/")}"),
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surface
+                                color = themeTokens.surface.card
                             ) {
                                 Text(
                                     text = suggestion,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = themeTokens.text.primary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                                 )
                             }
@@ -648,13 +648,13 @@ fun SessionDetailScreen(
                             item(key = "context_window_notice") {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    color = themeTokens.surface.surfaceHigh,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = ctxNote,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = themeTokens.text.secondary,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     )
@@ -748,12 +748,12 @@ fun SessionDetailScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(16.dp),
                                         strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = themeTokens.agentState.thinking
                                     )
                                     Text(
                                         text = currentStatus ?: "Thinking…",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = themeTokens.text.secondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -808,8 +808,8 @@ fun SessionDetailScreen(
                                 }
                             }
                         },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
+                        containerColor = themeTokens.accent.primaryContainer,
+                        contentColor = themeTokens.accent.primary,
                         modifier = Modifier.testTag("scroll_to_bottom_fab")
                     ) {
                         Icon(
@@ -862,7 +862,7 @@ fun SessionDetailScreen(
         AlertDialog(
             onDismissRequest = { showAutoApproveDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Auto-approve actions", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -979,7 +979,7 @@ fun SessionDetailScreen(
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Rename session", style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
@@ -1012,7 +1012,7 @@ fun SessionDetailScreen(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Delete session?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("This permanently deletes '$sessionTitle' and its message history.") },
             confirmButton = {
@@ -1022,8 +1022,8 @@ fun SessionDetailScreen(
                         showDeleteDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Delete") }

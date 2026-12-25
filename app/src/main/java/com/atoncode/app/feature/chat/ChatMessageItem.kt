@@ -316,7 +316,7 @@ fun ChatMessageItem(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                    color = themeTokens.status.dangerContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -327,13 +327,13 @@ fun ChatMessageItem(
                         Icon(
                             imageVector = Icons.Rounded.Warning,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            tint = themeTokens.status.onDangerContainer,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = cleanErrorText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = themeTokens.status.onDangerContainer,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -501,7 +501,7 @@ fun ChatMessageItem(
                                     Icon(
                                         imageVector = Icons.Rounded.Info,
                                         contentDescription = null,
-                                        tint = themeTokens.text.muted,
+                                        tint = themeTokens.agentState.thinking,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
@@ -549,14 +549,14 @@ fun ChatMessageItem(
                 if (textToRender.isNotBlank()) {
                     MarkdownRenderer(
                         markdown = textToRender,
-                        textColor = MaterialTheme.colorScheme.onBackground,
+                        textColor = themeTokens.text.primary,
                         onCodeCopied = onCopied
                     )
                 } else if (isLiveBubble && reasoningToShow.isBlank() && associatedTools.isEmpty()) {
                     Text(
                         text = "Thinking…",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
 
@@ -566,7 +566,7 @@ fun ChatMessageItem(
                     if (message.isError && cleanTrailingError != null && textToRender != cleanTrailingError) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
+                            color = themeTokens.status.dangerContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -577,13 +577,13 @@ fun ChatMessageItem(
                                 Icon(
                                     imageVector = Icons.Rounded.Warning,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    tint = themeTokens.status.onDangerContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = cleanTrailingError,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = themeTokens.status.onDangerContainer
                                 )
                             }
                         }
@@ -591,7 +591,12 @@ fun ChatMessageItem(
 
                     // 4) Live streaming progress indicator & token stats
                     if (isLiveBubble) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        // Agent state guide: generating / active streaming = #10B981.
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = themeTokens.agentState.generating,
+                            trackColor = themeTokens.line.subtle
+                        )
 
                         if (streamingStartedAtMs != null) {
                             var nowMs by remember(streamingStartedAtMs) { mutableLongStateOf(System.currentTimeMillis()) }
