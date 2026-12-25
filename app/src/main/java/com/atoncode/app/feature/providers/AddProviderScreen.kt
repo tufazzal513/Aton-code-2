@@ -214,6 +214,7 @@ fun AddProviderScreen(
     onSaved: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val preset = ProviderCatalog.findPreset(uiState.selectedPresetId)
     val endpointCheck = remember(uiState.baseUrl, uiState.allowInsecureHttp) {
@@ -224,11 +225,11 @@ fun AddProviderScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(onClick = onCancel, modifier = Modifier.testTag("add_provider_back")) {
@@ -241,7 +242,7 @@ fun AddProviderScreen(
                         Text(
                             text = preset?.category ?: "Custom",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                 }
@@ -271,9 +272,9 @@ fun AddProviderScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = themeTokens.surface.surface,
+                                        selectedContainerColor = themeTokens.accent.primaryContainer,
+                                        selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                     ),
                                     label = { Text(p.name) },
                                     modifier = Modifier.testTag("preset_chip_${p.id}")
@@ -293,7 +294,7 @@ fun AddProviderScreen(
                                 Text(
                                     text = it.capabilitiesNotes,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                             }
                         }
@@ -390,9 +391,9 @@ fun AddProviderScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = themeTokens.surface.surface,
+                                        selectedContainerColor = themeTokens.accent.primaryContainer,
+                                        selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                     ),
                                     label = { Text(p.label) },
                                     modifier = Modifier.testTag("protocol_chip_${p.name.lowercase()}")
@@ -444,7 +445,7 @@ fun AddProviderScreen(
                                 Text(
                                     "Disable if custom proxy only supports non-streaming JSON",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                             }
                             Switch(
@@ -462,7 +463,7 @@ fun AddProviderScreen(
                                 Text(
                                     "Disable for models or gateways without function calling",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = themeTokens.text.secondary
                                 )
                             }
                             Switch(
@@ -506,7 +507,7 @@ fun AddProviderScreen(
                     val isOk = uiState.statusSuccess == true
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isOk) LocalAtonTokens.current.status.successContainer else MaterialTheme.colorScheme.errorContainer,
+                        color = if (isOk) LocalAtonTokens.current.status.successContainer else themeTokens.status.dangerContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -516,14 +517,14 @@ fun AddProviderScreen(
                             Icon(
                                 imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.error,
+                                tint = if (isOk) LocalAtonTokens.current.status.success else themeTokens.status.danger,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.onErrorContainer
+                                color = if (isOk) LocalAtonTokens.current.status.success else themeTokens.status.onDangerContainer
                             )
                         }
                     }

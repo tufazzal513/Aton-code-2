@@ -55,6 +55,7 @@ import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.ui.theme.LocalAtonColors
 import java.util.Date
 
@@ -66,6 +67,7 @@ fun ImportProjectScreen(
     onImported: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -75,11 +77,11 @@ fun ImportProjectScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -106,7 +108,7 @@ fun ImportProjectScreen(
                         Text(
                             text = "Choose any source directory on your phone using Android's Storage Access Framework. ATON CODE requests persisted read/write access only to that folder.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         SecondaryButton(
                             text = if (uiState.selectedUri == null) "Choose Project Folder" else "Change Folder",
@@ -121,7 +123,7 @@ fun ImportProjectScreen(
                             Text(
                                 text = err,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = themeTokens.status.danger
                             )
                         }
                     }
@@ -142,7 +144,7 @@ fun ImportProjectScreen(
                             Text(
                                 text = "${summary.displayPath} · ${summary.topLevelCount} top-level item(s)",
                                 style = AtonMonoTypography.small,
-                                color = MaterialTheme.colorScheme.primary
+                                color = themeTokens.accent.primary
                             )
                             if (summary.detectedMarkers.isNotEmpty()) {
                                 FlowRow(
@@ -204,6 +206,7 @@ fun ProjectInfoScreen(
     onStartSession: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val project = uiState.project
     var name by remember(project?.id) { mutableStateOf(project?.name.orEmpty()) }
@@ -225,11 +228,11 @@ fun ProjectInfoScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -243,7 +246,7 @@ fun ProjectInfoScreen(
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = "Delete project",
-                                tint = MaterialTheme.colorScheme.error
+                                tint = themeTokens.status.danger
                             )
                         }
                     }
@@ -301,7 +304,7 @@ fun ProjectInfoScreen(
                             title = "SAF Permission Status",
                             subtitle = if (uiState.hasPermission) "Persisted read/write access active" else "Access revoked or unavailable",
                             icon = if (uiState.hasPermission) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                            iconTint = if (uiState.hasPermission) atonColors.success else MaterialTheme.colorScheme.error,
+                            iconTint = if (uiState.hasPermission) atonColors.success else themeTokens.status.danger,
                             trailingContent = if (!uiState.hasPermission) {
                                 {
                                     TextButton(onClick = { regrantPicker.launch(null) }) {
@@ -365,7 +368,7 @@ fun ProjectInfoScreen(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Remove project?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("This unlinks '${project.name}' from ATON CODE. Files stored in '${project.displayPath}' will not be deleted from your device.")
@@ -380,8 +383,8 @@ fun ProjectInfoScreen(
                         viewModel.deleteProject(onBack)
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Remove") }

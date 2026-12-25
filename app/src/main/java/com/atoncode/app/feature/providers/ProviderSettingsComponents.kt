@@ -73,6 +73,7 @@ import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ApiProtocol
 import com.atoncode.app.domain.model.ConnectionStatus
 import com.atoncode.app.domain.model.ProviderPreset
@@ -91,6 +92,7 @@ fun ConnectedProviderCard(
     onOpenModels: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val status = runCatching { ConnectionStatus.valueOf(provider.connectionStatus) }
         .getOrDefault(ConnectionStatus.UNCONFIGURED)
     val typeLabel = if (provider.isCustom) "Custom" else provider.category
@@ -112,7 +114,7 @@ fun ConnectedProviderCard(
             .fillMaxWidth()
             .testTag("connected_provider_card_${provider.id}"),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = themeTokens.surface.card
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
@@ -136,7 +138,7 @@ fun ConnectedProviderCard(
                         Text(
                             text = provider.name,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = themeTokens.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -151,7 +153,7 @@ fun ConnectedProviderCard(
                     Text(
                         text = "$typeLabel · ${provider.baseUrl}",
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -165,7 +167,7 @@ fun ConnectedProviderCard(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Edit ${provider.name}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = themeTokens.text.secondary,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -178,7 +180,7 @@ fun ConnectedProviderCard(
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = "Delete ${provider.name}",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                        tint = themeTokens.status.danger.copy(alpha = 0.88f),
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -199,7 +201,7 @@ fun ConnectedProviderCard(
                 Text(
                     text = if (provider.isEnabled) "Active" else "Off",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (provider.isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (provider.isEnabled) themeTokens.accent.primary else themeTokens.text.secondary,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -213,7 +215,7 @@ fun ConnectedProviderCard(
                     Text(
                         text = "Keys",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = themeTokens.accent.primary,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -226,7 +228,7 @@ fun ConnectedProviderCard(
                     Text(
                         text = "Models",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = themeTokens.accent.primary,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -246,7 +248,7 @@ fun ConnectedProviderCard(
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = themeTokens.accent.primary,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -254,7 +256,7 @@ fun ConnectedProviderCard(
                     Text(
                         text = "Fetch models",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = themeTokens.accent.primary,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -270,6 +272,7 @@ fun ChooseProviderBottomSheet(
     onSelectPreset: (ProviderPreset) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     val presets = remember(query) {
@@ -285,7 +288,7 @@ fun ChooseProviderBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = themeTokens.surface.surfaceHigh
     ) {
         Column(
             modifier = Modifier
@@ -296,7 +299,7 @@ fun ChooseProviderBottomSheet(
             Text(
                 text = "Choose provider",
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
@@ -307,14 +310,14 @@ fun ChooseProviderBottomSheet(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = themeTokens.text.secondary
                     )
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.surface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -347,19 +350,19 @@ fun ChooseProviderBottomSheet(
                             Text(
                                 text = preset.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = themeTokens.text.primary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = preset.id,
                                 style = AtonMonoTypography.small,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                     }
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        color = themeTokens.line.border.copy(alpha = 0.5f)
                     )
                 }
             }
@@ -391,6 +394,7 @@ fun CustomProviderDialog(
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
@@ -445,7 +449,7 @@ fun CustomProviderDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = themeTokens.surface.surfaceHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -461,7 +465,7 @@ fun CustomProviderDialog(
                         else -> "Custom provider"
                     },
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = themeTokens.text.primary
                 )
 
                 if (editingProvider == null && initialPreset == null) {
@@ -480,9 +484,9 @@ fun CustomProviderDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = themeTokens.surface.surface,
+                                selectedContainerColor = themeTokens.accent.primaryContainer,
+                                selectedLabelColor = themeTokens.accent.onPrimaryContainer
                             ),
                             label = { Text("Ollama") }
                         )
@@ -499,9 +503,9 @@ fun CustomProviderDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                containerColor = themeTokens.surface.surface,
+                                selectedContainerColor = themeTokens.accent.primaryContainer,
+                                selectedLabelColor = themeTokens.accent.onPrimaryContainer
                             ),
                             label = { Text("LM Studio") }
                         )
@@ -625,7 +629,7 @@ fun CustomProviderDialog(
                         Text(
                             text = fetchStatus.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (fetchError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (fetchError) themeTokens.status.danger else themeTokens.text.secondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -638,12 +642,12 @@ fun CustomProviderDialog(
                     Text(
                         text = "API style",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -655,7 +659,7 @@ fun CustomProviderDialog(
                             val openAiSelected = apiStyle == ApiProtocol.OPENAI_CHAT_COMPLETIONS
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (openAiSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = if (openAiSelected) themeTokens.accent.primaryContainer else themeTokens.surface.surface,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 42.dp)
@@ -674,14 +678,14 @@ fun CustomProviderDialog(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
                                             modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                            tint = themeTokens.accent.onPrimaryContainer
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
                                     Text(
                                         text = "OpenAI-compatible",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (openAiSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (openAiSelected) themeTokens.accent.onPrimaryContainer else themeTokens.text.secondary,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis
@@ -690,7 +694,7 @@ fun CustomProviderDialog(
                             }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (!openAiSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = if (!openAiSelected) themeTokens.accent.primaryContainer else themeTokens.surface.surface,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 42.dp)
@@ -710,14 +714,14 @@ fun CustomProviderDialog(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
                                             modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                            tint = themeTokens.accent.onPrimaryContainer
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
                                     Text(
                                         text = "Anthropic",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (!openAiSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (!openAiSelected) themeTokens.accent.onPrimaryContainer else themeTokens.text.secondary,
                                         maxLines = 1
                                     )
                                 }
@@ -750,7 +754,11 @@ fun CustomProviderDialog(
                             )
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("custom_provider_save_btn")
+                        modifier = Modifier.testTag("custom_provider_save_btn"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        ),
                     ) {
                         Text(if (editingProvider != null) "Save" else "Add")
                     }
@@ -768,6 +776,7 @@ fun ProviderKeysDialog(
     onDeleteKey: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     val clipboard = LocalClipboardManager.current
     var newKeyInput by remember { mutableStateOf("") }
     var showNewKey by remember { mutableStateOf(false) }
@@ -775,7 +784,7 @@ fun ProviderKeysDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = themeTokens.surface.surfaceHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -794,7 +803,7 @@ fun ProviderKeysDialog(
                     Text(
                         text = provider.name,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = themeTokens.text.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -803,7 +812,7 @@ fun ProviderKeysDialog(
                 Text(
                     text = "The key at the top is used first. When its credit / limit is finished, the app flags it and switches to the next key automatically. The flag clears by itself the next day.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
 
                 if (keys.isNotEmpty()) {
@@ -824,7 +833,7 @@ fun ProviderKeysDialog(
 
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -840,7 +849,7 @@ fun ProviderKeysDialog(
                                         Text(
                                             text = "${idx + 1}. ${key.maskedPreview}",
                                             style = AtonMonoTypography.medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = themeTokens.text.primary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -866,7 +875,7 @@ fun ProviderKeysDialog(
                                         Icon(
                                             imageVector = Icons.Rounded.Delete,
                                             contentDescription = "Delete key ${idx + 1}",
-                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.88f),
+                                            tint = themeTokens.status.danger.copy(alpha = 0.88f),
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -918,8 +927,8 @@ fun ProviderKeysDialog(
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = themeTokens.accent.primaryContainer,
+                            contentColor = themeTokens.accent.onPrimaryContainer
                         ),
                         modifier = Modifier.testTag("provider_keys_add_btn")
                     ) {
@@ -937,7 +946,11 @@ fun ProviderKeysDialog(
                     Button(
                         onClick = onDismiss,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("provider_keys_done_btn")
+                        modifier = Modifier.testTag("provider_keys_done_btn"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        ),
                     ) {
                         Text("Done")
                     }
@@ -960,6 +973,7 @@ fun ChooseFallbackModelBottomSheet(
     onSelect: (FallbackModelChoice) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     val filtered = remember(choices, query) {
@@ -973,7 +987,7 @@ fun ChooseFallbackModelBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = themeTokens.surface.surfaceHigh
     ) {
         Column(
             modifier = Modifier
@@ -984,7 +998,7 @@ fun ChooseFallbackModelBottomSheet(
             Text(
                 text = "Choose fallback model",
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = themeTokens.text.primary
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
@@ -995,14 +1009,14 @@ fun ChooseFallbackModelBottomSheet(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = themeTokens.text.secondary
                     )
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.surface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1013,7 +1027,7 @@ fun ChooseFallbackModelBottomSheet(
                 Text(
                     text = "No models available yet. Add a provider and tap \"Fetch models\" first.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = themeTokens.text.secondary,
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
             } else {
@@ -1033,7 +1047,7 @@ fun ChooseFallbackModelBottomSheet(
                             Text(
                                 text = choice.modelId,
                                 style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = themeTokens.text.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1041,14 +1055,14 @@ fun ChooseFallbackModelBottomSheet(
                             Text(
                                 text = choice.providerName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = themeTokens.text.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         HorizontalDivider(
                             thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            color = themeTokens.line.border.copy(alpha = 0.5f)
                         )
                     }
                 }

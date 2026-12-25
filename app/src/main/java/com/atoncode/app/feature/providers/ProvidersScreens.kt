@@ -78,16 +78,17 @@ fun ProvidersListScreen(
     onOpenAddProvider: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var removeTarget by remember { mutableStateOf<ProviderEntity?>(null) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("providers_back_button")) {
@@ -100,7 +101,7 @@ fun ProvidersListScreen(
                         Text(
                             text = "${uiState.providers.size} provider(s)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                 },
@@ -130,8 +131,8 @@ fun ProvidersListScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.surface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -153,9 +154,9 @@ fun ProvidersListScreen(
                         shape = RoundedCornerShape(8.dp),
                         border = null,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = themeTokens.surface.card,
+                            selectedContainerColor = themeTokens.accent.primaryContainer,
+                            selectedLabelColor = themeTokens.accent.onPrimaryContainer
                         ),
                         label = { Text(category) },
                         modifier = Modifier.testTag("provider_category_${category.lowercase().replace(" ", "_")}")
@@ -199,7 +200,7 @@ fun ProvidersListScreen(
         AlertDialog(
             onDismissRequest = { removeTarget = null },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Remove provider?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text("Remove '${target.name}' and delete its ${uiState.keyCounts[target.id] ?: 0} encrypted API key(s) from this device?")
@@ -213,8 +214,8 @@ fun ProvidersListScreen(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     )
                 ) {
                     Text("Remove")
@@ -232,6 +233,7 @@ fun ProviderDetailScreen(
     onOpenModels: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val provider = uiState.provider
     val preset = provider?.let { ProviderCatalog.findPreset(it.id) }
@@ -284,11 +286,11 @@ fun ProviderDetailScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -313,7 +315,7 @@ fun ProviderDetailScreen(
                             Text(
                                 text = provider?.connectionStatus ?: "",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                     }
@@ -333,7 +335,7 @@ fun ProviderDetailScreen(
                             Icon(
                                 Icons.Rounded.Delete,
                                 contentDescription = "Remove provider",
-                                tint = MaterialTheme.colorScheme.error
+                                tint = themeTokens.status.danger
                             )
                         }
                     }
@@ -369,7 +371,7 @@ fun ProviderDetailScreen(
                                     Text(
                                         text = meta.joinToString(" · "),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = themeTokens.text.secondary
                                     )
                                 }
                                 conn.lastFallbackNotice?.let { notice ->
@@ -446,9 +448,9 @@ fun ProviderDetailScreen(
                                         shape = RoundedCornerShape(8.dp),
                                         border = null,
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            containerColor = themeTokens.surface.surface,
+                                            selectedContainerColor = themeTokens.accent.primaryContainer,
+                                            selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                         ),
                                         label = { Text(p.label) }
                                     )
@@ -458,7 +460,7 @@ fun ProviderDetailScreen(
                             Text(
                                 text = "Protocol: ${protocol.label}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                         OutlinedTextField(
@@ -511,7 +513,7 @@ fun ProviderDetailScreen(
                             Text(
                                 text = provider?.capabilitiesNotes.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
 
@@ -559,7 +561,7 @@ fun ProviderDetailScreen(
                             val isOk = uiState.testSuccess == true
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isOk) LocalAtonTokens.current.status.successContainer else MaterialTheme.colorScheme.errorContainer,
+                                color = if (isOk) LocalAtonTokens.current.status.successContainer else themeTokens.status.dangerContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -569,14 +571,14 @@ fun ProviderDetailScreen(
                                     Icon(
                                         imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                         contentDescription = null,
-                                        tint = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.error,
+                                        tint = if (isOk) LocalAtonTokens.current.status.success else themeTokens.status.danger,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = msg,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.onErrorContainer
+                                        color = if (isOk) LocalAtonTokens.current.status.success else themeTokens.status.onDangerContainer
                                     )
                                 }
                             }
@@ -607,7 +609,7 @@ fun ProviderDetailScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -617,7 +619,7 @@ fun ProviderDetailScreen(
                                 "No API keys added yet. Keys are encrypted with Android Keystore AES-256-GCM and sent directly to ${provider?.name ?: "the provider"}."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -664,7 +666,7 @@ fun ProviderDetailScreen(
         AlertDialog(
             onDismissRequest = { deleteKeyTarget = null },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Delete API key?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("Delete '${target.label}' (${target.maskedPreview}) from encrypted storage?") },
             dismissButton = { TextButton(onClick = { deleteKeyTarget = null }) { Text("Cancel") } },
@@ -676,8 +678,8 @@ fun ProviderDetailScreen(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     )
                 ) { Text("Delete") }
             }
@@ -688,7 +690,7 @@ fun ProviderDetailScreen(
         AlertDialog(
             onDismissRequest = { showRemoveProviderDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Remove ${provider.name}?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("This removes the provider configuration and deletes all associated encrypted API keys.") },
             dismissButton = { TextButton(onClick = { showRemoveProviderDialog = false }) { Text("Cancel") } },
@@ -700,8 +702,8 @@ fun ProviderDetailScreen(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     )
                 ) { Text("Remove") }
             }

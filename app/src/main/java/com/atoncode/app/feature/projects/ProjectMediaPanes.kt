@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
@@ -134,6 +135,7 @@ fun ImageViewerPane(
     onShare: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val ide = IdeColors.current()
     val context = LocalContext.current
     var decodedBitmap by remember(node.uriString) { mutableStateOf<Bitmap?>(null) }
@@ -254,13 +256,13 @@ fun ImageViewerPane(
                             Icon(
                                 imageVector = Icons.Rounded.BrokenImage,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = themeTokens.text.secondary,
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
                                 text = decodeError ?: "Unable to preview image",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                     }

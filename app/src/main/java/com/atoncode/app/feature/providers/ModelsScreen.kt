@@ -211,17 +211,18 @@ fun ModelsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val provider = uiState.selectedProvider
     var editingContextModel by remember { mutableStateOf<ModelEntity?>(null) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -234,7 +235,7 @@ fun ModelsScreen(
                         Text(
                             text = provider?.name ?: "Select provider",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                 }
@@ -254,8 +255,8 @@ fun ModelsScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.surface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -267,7 +268,7 @@ fun ModelsScreen(
                 val isOk = uiState.statusSuccess == true
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isOk) LocalAtonTokens.current.status.successContainer else MaterialTheme.colorScheme.errorContainer,
+                    color = if (isOk) LocalAtonTokens.current.status.successContainer else themeTokens.status.dangerContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -279,14 +280,14 @@ fun ModelsScreen(
                         Icon(
                             imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                             contentDescription = null,
-                            tint = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.error,
+                            tint = if (isOk) LocalAtonTokens.current.status.success else themeTokens.status.danger,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isOk) LocalAtonTokens.current.status.success else MaterialTheme.colorScheme.onErrorContainer
+                            color = if (isOk) LocalAtonTokens.current.status.success else themeTokens.status.onDangerContainer
                         )
                     }
                 }
@@ -309,7 +310,7 @@ fun ModelsScreen(
                     items(uiState.models, key = { it.id }) { model ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            color = themeTokens.surface.surface,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
@@ -332,7 +333,7 @@ fun ModelsScreen(
                                         Text(
                                             text = model.modelId,
                                             style = AtonMonoTypography.small,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = themeTokens.text.secondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -401,14 +402,14 @@ fun ModelsScreen(
         AlertDialog(
             onDismissRequest = { editingContextModel = null },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Edit context window", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = target.modelId,
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     OutlinedTextField(
                         value = ctxInput,

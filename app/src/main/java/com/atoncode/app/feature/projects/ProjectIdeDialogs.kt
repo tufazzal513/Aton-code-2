@@ -91,6 +91,7 @@ import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
@@ -714,8 +715,9 @@ private fun buildHighlightedSnippet(
     wholeWord: Boolean,
     isRegex: Boolean
 ): AnnotatedString {
-    val highlightBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-    val highlightFg = MaterialTheme.colorScheme.primary
+    val themeTokens = LocalAtonTokens.current
+    val highlightBg = themeTokens.accent.primary.copy(alpha = 0.22f)
+    val highlightFg = themeTokens.accent.primary
     if (query.isEmpty() || lineText.isEmpty()) return AnnotatedString(lineText)
     val ranges = ProjectSearchEngine.findAllInText(
         text = lineText,

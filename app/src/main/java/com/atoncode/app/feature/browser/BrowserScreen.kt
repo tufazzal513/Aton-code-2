@@ -80,6 +80,7 @@ fun BrowserScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var webViewRef by remember { mutableStateOf(null as WebView?) }
     // Keeps the newest ViewModel reachable from the WebViewClient lambdas
@@ -101,12 +102,12 @@ fun BrowserScreen(
 
     Scaffold(
         modifier = modifier.testTag("browser_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         topBar = {
             Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = themeTokens.surface.background
                     ),
                     navigationIcon = {
                         IconButton(
@@ -135,9 +136,9 @@ fun BrowserScreen(
                                 imageVector = Icons.Rounded.Terminal,
                                 contentDescription = "Console",
                                 tint = if (uiState.consoleVisible) {
-                                    MaterialTheme.colorScheme.primary
+                                    themeTokens.accent.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    themeTokens.text.secondary
                                 }
                             )
                         }
@@ -177,7 +178,7 @@ fun BrowserScreen(
         ) {
             uiState.errorText?.let { message ->
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = themeTokens.status.dangerContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("browser_error_banner")
@@ -185,7 +186,7 @@ fun BrowserScreen(
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = themeTokens.status.onDangerContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
@@ -294,6 +295,7 @@ private fun BrowserDeviceToggle(
     selected: BrowserDeviceSize,
     onSelect: (BrowserDeviceSize) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -304,7 +306,7 @@ private fun BrowserDeviceToggle(
             imageVector = Icons.Rounded.PhoneAndroid,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = themeTokens.text.secondary
         )
         Spacer(modifier = Modifier.width(8.dp))
         BrowserDeviceSize.values().forEach { size ->
@@ -316,9 +318,9 @@ private fun BrowserDeviceToggle(
                 Text(
                     text = size.label,
                     color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
+                        themeTokens.accent.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        themeTokens.text.secondary
                     },
                     style = MaterialTheme.typography.labelMedium
                 )
@@ -475,7 +477,7 @@ private fun BrowserConsoleStrip(
                 Text(
                     text = "Console · ${entries.size}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClear) {
@@ -504,7 +506,7 @@ private fun BrowserConsoleStrip(
                     Text(
                         text = "console.log() output appears here",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             } else {
@@ -517,10 +519,10 @@ private fun BrowserConsoleStrip(
                 ) {
                     items(entries, key = { it.id }) { entry ->
                         val tint = when (entry.level) {
-                            ConsoleLevel.ERROR -> MaterialTheme.colorScheme.error
+                            ConsoleLevel.ERROR -> themeTokens.status.danger
                             ConsoleLevel.WARNING -> themeTokens.status.warning
-                            ConsoleLevel.INFO -> MaterialTheme.colorScheme.primary
-                            ConsoleLevel.LOG -> MaterialTheme.colorScheme.onSurface
+                            ConsoleLevel.INFO -> themeTokens.accent.primary
+                            ConsoleLevel.LOG -> themeTokens.text.primary
                         }
                         Text(
                             text = entry.message,

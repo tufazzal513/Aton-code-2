@@ -68,7 +68,7 @@ fun ApiKeyMetadataCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (key.isDefault) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+        color = if (key.isDefault) themeTokens.surface.card else themeTokens.surface.surface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("api_key_card_${key.id}")
@@ -105,7 +105,7 @@ fun ApiKeyMetadataCard(
                     Text(
                         text = "${key.maskedPreview} • ${if (key.isDefault) "Default" else "Fallback"}",
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
                 Switch(
@@ -120,7 +120,7 @@ fun ApiKeyMetadataCard(
                 Text(
                     text = key.lastError,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = themeTokens.status.danger,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -145,7 +145,7 @@ fun ApiKeyMetadataCard(
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = "Test ${key.label}",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = themeTokens.accent.primary
                         )
                     }
                 }
@@ -158,7 +158,7 @@ fun ApiKeyMetadataCard(
                     Icon(
                         imageVector = if (key.isDefault) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = "Set default key",
-                        tint = if (key.isDefault) themeTokens.status.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (key.isDefault) themeTokens.status.warning else themeTokens.text.secondary
                     )
                 }
                 IconButton(
@@ -170,7 +170,7 @@ fun ApiKeyMetadataCard(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Edit ${key.label}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = themeTokens.text.secondary
                     )
                 }
                 IconButton(
@@ -182,7 +182,7 @@ fun ApiKeyMetadataCard(
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = "Delete ${key.label}",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = themeTokens.status.danger
                     )
                 }
             }
@@ -196,6 +196,7 @@ fun AddApiKeyDialog(
     onDismiss: () -> Unit,
     onSave: (label: String, rawKey: String, makeDefault: Boolean) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var label by remember { mutableStateOf(if (isFirstKey) "Primary Key" else "Backup Key") }
     var rawKey by remember { mutableStateOf("") }
     var makeDefault by remember { mutableStateOf(isFirstKey) }
@@ -203,7 +204,7 @@ fun AddApiKeyDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Add encrypted API key", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -257,20 +258,21 @@ fun EditApiKeyDialog(
     onDismiss: () -> Unit,
     onSave: (label: String, newRawKey: String?) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var label by remember(key.id) { mutableStateOf(key.label) }
     var replacementSecret by remember(key.id) { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("Edit API key", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Current masked preview: ${key.maskedPreview}",
                     style = AtonMonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
                 OutlinedTextField(
                     value = label,

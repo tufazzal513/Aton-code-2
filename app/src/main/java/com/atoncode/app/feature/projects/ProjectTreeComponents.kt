@@ -123,6 +123,7 @@ import com.atoncode.app.core.ui.components.LoadingIndicator
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.FileNode
 import com.atoncode.app.domain.model.FileSortOrder
 import com.atoncode.app.domain.model.ProjectTreeViewMode
@@ -197,6 +198,7 @@ fun tileTintForExtension(extension: String): AtonTileTint {
 
 @Composable
 fun treeIconColorForNode(node: FileNode, isIgnored: Boolean): Color {
+    val themeTokens = LocalAtonTokens.current
     val ide = IdeColors.current()
     val isDark = ide.isDark || isSystemInDarkTheme()
     if (node.isDirectory) {
@@ -220,7 +222,7 @@ fun treeIconColorForNode(node: FileNode, isIgnored: Boolean): Color {
         "py", "pyw" -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
         "xml", "yaml", "yml", "toml", "properties", "gradle" -> if (isDark) Color(0xFF22D3EE) else Color(0xFF0891B2)
         "png", "jpg", "jpeg", "webp", "gif", "ico" -> if (isDark) Color(0xFFF472B6) else Color(0xFFDB2777)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> themeTokens.text.secondary
     }
 }
 

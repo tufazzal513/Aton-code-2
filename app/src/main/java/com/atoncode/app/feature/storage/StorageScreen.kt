@@ -135,12 +135,12 @@ fun StorageScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     IconButton(
@@ -169,7 +169,7 @@ fun StorageScreen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (storageStatus.hasAllFilesAccess) {
-                        MaterialTheme.colorScheme.surface
+                        themeTokens.surface.surface
                     } else {
                         themeTokens.status.warningContainer
                     },
@@ -198,7 +198,7 @@ fun StorageScreen(
                                 Text(
                                     text = if (storageStatus.hasAllFilesAccess) "All files access granted" else "Limited storage mode",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = themeTokens.text.primary
                                 )
                             }
                             StatusChip(
@@ -213,7 +213,7 @@ fun StorageScreen(
                                 "All-files permission is not granted yet. Workspaces fall back to ${storageStatus.fallbackProjectsPath}. External imports require all-files access."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         if (!storageStatus.hasAllFilesAccess) {
                             Button(
@@ -225,7 +225,11 @@ fun StorageScreen(
                                     )
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.testTag("storage_allow_all_files_button")
+                                modifier = Modifier.testTag("storage_allow_all_files_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = themeTokens.fill.primary,
+                                    contentColor = themeTokens.fill.onPrimary
+                                ),
                             ) {
                                 Text("Allow all files access")
                             }
@@ -238,7 +242,7 @@ fun StorageScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("storage_honest_limits_card")
@@ -259,13 +263,13 @@ fun StorageScreen(
                             Text(
                                 text = "Android storage limits",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = themeTokens.text.primary
                             )
                         }
                         Text(
                             text = "Android blocks other apps' private folders (Android/data and Android/obb) and some system folders from normal file paths, even when All-files access is granted. AtonCode never fails silently: a blocked path returns a clear message explaining what was blocked and why. To work with files in a restricted folder, choose that folder with Android's system folder picker (Storage Access Framework / SAF); SAF grants access through Android's permitted mechanism.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         FilledTonalButton(
                             onClick = { safFolderPicker.launch(null) },
@@ -289,7 +293,7 @@ fun StorageScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = themeTokens.status.dangerContainer,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("storage_workspace_error_card")
@@ -302,19 +306,19 @@ fun StorageScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer
+                                tint = themeTokens.status.onDangerContainer
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "Cannot initialize workspace folder",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = themeTokens.status.onDangerContainer
                                 )
                                 Text(
                                     text = errMsg,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = themeTokens.status.onDangerContainer
                                 )
                             }
                         }
@@ -326,7 +330,7 @@ fun StorageScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -357,7 +361,7 @@ fun StorageScreen(
                             Text(
                                 text = storageStatus.workspaceRootPath,
                                 style = AtonMonoTypography.small,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = themeTokens.accent.primary,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -420,7 +424,7 @@ fun StorageScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = themeTokens.surface.surfaceHigh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("storage_legacy_migration_card")
@@ -446,13 +450,17 @@ fun StorageScreen(
                             Text(
                                 text = "Detected legacy workspace folder at ${storageStatus.legacyFolderPath}. Copy its projects into ${storageStatus.workspaceRootPath} (name conflicts are preserved with -2). Nothing is deleted without confirmation.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                             Button(
                                 enabled = !uiState.isMigratingLegacy,
                                 shape = RoundedCornerShape(12.dp),
                                 onClick = { viewModel.migrateLegacyProjects(deleteOriginals = false) },
-                                modifier = Modifier.testTag("storage_migrate_legacy_button")
+                                modifier = Modifier.testTag("storage_migrate_legacy_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = themeTokens.fill.primary,
+                                    contentColor = themeTokens.fill.onPrimary
+                                ),
                             ) {
                                 Text(if (uiState.isMigratingLegacy) "Copying projects…" else "Move my existing projects")
                             }
@@ -464,7 +472,7 @@ fun StorageScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -494,7 +502,7 @@ fun StorageScreen(
                                 "Optionally pick a shared folder using Android's system Storage Access Framework. Note: SAF content:// folders support ATON file tools, whereas direct shell commands require a local workspace."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -529,13 +537,13 @@ fun StorageScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "No workspaces yet. Create a project in the Projects tab, import an existing project, or ask the assistant in chat to create one.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -545,7 +553,7 @@ fun StorageScreen(
                     val isSaf = project.treeUri.isNotBlank()
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
@@ -574,7 +582,7 @@ fun StorageScreen(
                                 Text(
                                     text = if (isSaf) "SAF · ${project.displayPath}" else project.displayPath,
                                     style = AtonMonoTypography.small,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = themeTokens.text.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -586,7 +594,7 @@ fun StorageScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Remove project",
-                                    tint = MaterialTheme.colorScheme.error
+                                    tint = themeTokens.status.danger
                                 )
                             }
                         }
@@ -615,14 +623,14 @@ fun StorageScreen(
         AlertDialog(
             onDismissRequest = { if (uiState.importProgress == null) showImportDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Import project", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Copies a folder or .zip from device storage into ${storageStatus.workspaceRootPath} (skips build/, node_modules/, .gradle/).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     OutlinedButton(
                         onClick = { folderPathPicker.launch(null) },
@@ -674,7 +682,7 @@ fun StorageScreen(
                             Text(
                                 text = "Copied ${prog.filesProcessed} file(s)… ${prog.currentFile}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = themeTokens.text.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -701,7 +709,11 @@ fun StorageScreen(
                             showImportDialog = false
                             onOpenProject(imported.id)
                         }
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Import") }
             }
         )
@@ -711,7 +723,7 @@ fun StorageScreen(
         AlertDialog(
             onDismissRequest = viewModel::keepLegacyOriginals,
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Migration copied", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
@@ -727,8 +739,8 @@ fun StorageScreen(
                 Button(
                     onClick = { viewModel.migrateLegacyProjects(deleteOriginals = true) },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -743,7 +755,7 @@ fun StorageScreen(
         AlertDialog(
             onDismissRequest = { projectPendingDelete = null },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Remove '${proj.name}'?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
@@ -776,8 +788,8 @@ fun StorageScreen(
                                 projectPendingDelete = null
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
+                                containerColor = themeTokens.fill.destructive,
+                                contentColor = themeTokens.fill.onDestructive
                             ),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -795,17 +807,18 @@ private fun StorageStatMetric(
     label: String,
     value: String
 ) {
+    val themeTokens = LocalAtonTokens.current
     Column {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = themeTokens.text.secondary
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = themeTokens.text.primary
         )
     }
 }

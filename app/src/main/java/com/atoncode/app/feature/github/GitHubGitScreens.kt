@@ -28,6 +28,7 @@ fun GitHubBranchesScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     var showCreateBranch by remember { mutableStateOf(false) }
     var showMergeDialog by remember { mutableStateOf(false) }
 
@@ -36,7 +37,11 @@ fun GitHubBranchesScreen(
             Button(
                 onClick = { showCreateBranch = true },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeTokens.fill.primary,
+                    contentColor = themeTokens.fill.onPrimary
+                ),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -46,8 +51,8 @@ fun GitHubBranchesScreen(
                 onClick = { showMergeDialog = true },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = themeTokens.surface.surfaceHigh,
+                    contentColor = themeTokens.text.primary
                 ),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             ) {
@@ -62,7 +67,7 @@ fun GitHubBranchesScreen(
                 val isSelected = br.name == state.selectedBranch
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
+                    color = if (isSelected) themeTokens.accent.primaryContainer.copy(alpha = 0.45f) else themeTokens.surface.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
@@ -79,11 +84,11 @@ fun GitHubBranchesScreen(
                                     StatusChip(text = "Protected", tone = StatusChipTone.WARNING)
                                 }
                             }
-                            Text("SHA ${br.commitSha.take(7)}", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("SHA ${br.commitSha.take(7)}", style = AtonMonoTypography.small, color = themeTokens.text.secondary)
                         }
                         if (!br.isDefault && !br.isProtected) {
                             IconButton(onClick = { viewModel.deleteBranch(br.name) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete branch", tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete branch", tint = themeTokens.status.danger)
                             }
                         }
                     }
@@ -98,7 +103,7 @@ fun GitHubBranchesScreen(
         AlertDialog(
             onDismissRequest = { showCreateBranch = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Create GitHub branch", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,7 +118,11 @@ fun GitHubBranchesScreen(
                         viewModel.createBranch(name, from)
                     },
                     enabled = name.isNotBlank() && from.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showCreateBranch = false }) { Text("Cancel") } }
@@ -127,7 +136,7 @@ fun GitHubBranchesScreen(
         AlertDialog(
             onDismissRequest = { showMergeDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Merge branches", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -143,7 +152,11 @@ fun GitHubBranchesScreen(
                         viewModel.mergeBranches(base, head, msg)
                     },
                     enabled = base.isNotBlank() && head.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Merge") }
             },
             dismissButton = { TextButton(onClick = { showMergeDialog = false }) { Text("Cancel") } }
@@ -156,6 +169,7 @@ fun GitHubCommitsScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     var compareBase by remember { mutableStateOf(state.selectedRepo?.defaultBranch ?: "main") }
     var compareHead by remember { mutableStateOf(state.selectedBranch) }
     var pushMessage by remember { mutableStateOf("Sync local workspace changes") }
@@ -169,7 +183,7 @@ fun GitHubCommitsScreen(
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = themeTokens.surface.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,9 +197,9 @@ fun GitHubCommitsScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = themeTokens.surface.surface,
+                                        selectedContainerColor = themeTokens.accent.primaryContainer,
+                                        selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                     ),
                                     label = { Text(p.name) }
                                 )
@@ -193,15 +207,15 @@ fun GitHubCommitsScreen(
                         }
                     }
                     state.workspaceSyncStatus?.let { sync ->
-                        Text(sync.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(sync.summary, style = MaterialTheme.typography.bodySmall, color = themeTokens.text.secondary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { viewModel.pullSnapshotToWorkspace() },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                                containerColor = themeTokens.surface.surfaceHigh,
+                                contentColor = themeTokens.text.primary
                             ),
                             modifier = Modifier.weight(1f).testTag("github_pull_snapshot_btn")
                         ) {
@@ -210,7 +224,11 @@ fun GitHubCommitsScreen(
                         Button(
                             onClick = { showPushDialog = true },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).testTag("github_push_snapshot_btn")
+                            modifier = Modifier.weight(1f).testTag("github_push_snapshot_btn"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) {
                             Text("Push changes")
                         }
@@ -222,7 +240,7 @@ fun GitHubCommitsScreen(
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = themeTokens.surface.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,15 +253,15 @@ fun GitHubCommitsScreen(
                         onClick = { viewModel.compareBranches(compareBase, compareHead) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                            containerColor = themeTokens.surface.surfaceHigh,
+                            contentColor = themeTokens.text.primary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Compare")
                     }
                     state.branchCompareResult?.let { cmp ->
-                        Text("Status: ${cmp.status} · ahead ${cmp.aheadBy}, behind ${cmp.behindBy} · ${cmp.files.size} files", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Status: ${cmp.status} · ahead ${cmp.aheadBy}, behind ${cmp.behindBy} · ${cmp.files.size} files", style = MaterialTheme.typography.bodySmall, color = themeTokens.accent.primary)
                     }
                 }
             }
@@ -258,7 +276,7 @@ fun GitHubCommitsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Commit ${detail.summary.shortSha} (+${detail.additions}/-${detail.deletions})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Commit ${detail.summary.shortSha} (+${detail.additions}/-${detail.deletions})", style = MaterialTheme.typography.titleSmall, color = themeTokens.accent.primary)
                         Text(detail.summary.message, style = MaterialTheme.typography.bodySmall)
                         detail.files.take(10).forEach { f ->
                             Text("${f.filename} [${f.status}] (+${f.additions}/-${f.deletions})", style = AtonMonoTypography.small)
@@ -274,7 +292,7 @@ fun GitHubCommitsScreen(
         items(state.commits, key = { it.sha }) { commit ->
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = themeTokens.surface.surface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
@@ -282,8 +300,8 @@ fun GitHubCommitsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(commit.shortSha, style = AtonMonoTypography.medium, color = MaterialTheme.colorScheme.primary)
-                        Text(commit.authorName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(commit.shortSha, style = AtonMonoTypography.medium, color = themeTokens.accent.primary)
+                        Text(commit.authorName, style = MaterialTheme.typography.labelSmall, color = themeTokens.text.secondary)
                     }
                     Text(commit.message.lineSequence().firstOrNull().orEmpty(), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -295,7 +313,7 @@ fun GitHubCommitsScreen(
         AlertDialog(
             onDismissRequest = { showPushDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Push workspace changes", style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(value = pushMessage, onValueChange = { pushMessage = it }, label = { Text("Commit message") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
@@ -305,7 +323,11 @@ fun GitHubCommitsScreen(
                         viewModel.pushWorkspaceToGitHub(pushMessage)
                     },
                     enabled = pushMessage.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Push") }
             },
             dismissButton = { TextButton(onClick = { showPushDialog = false }) { Text("Cancel") } }

@@ -27,9 +27,9 @@ fun GitHubApprovalDialog(
 ) {
     val themeTokens = LocalAtonTokens.current
     val riskColor = when (request.riskLevel) {
-        GitHubRiskLevel.CRITICAL, GitHubRiskLevel.HIGH -> MaterialTheme.colorScheme.error
+        GitHubRiskLevel.CRITICAL, GitHubRiskLevel.HIGH -> themeTokens.status.danger
         GitHubRiskLevel.MEDIUM -> themeTokens.status.warning
-        GitHubRiskLevel.LOW, GitHubRiskLevel.READ_ONLY -> MaterialTheme.colorScheme.primary
+        GitHubRiskLevel.LOW, GitHubRiskLevel.READ_ONLY -> themeTokens.accent.primary
     }
     val riskTone = when (request.riskLevel) {
         GitHubRiskLevel.CRITICAL, GitHubRiskLevel.HIGH -> StatusChipTone.ERROR
@@ -40,7 +40,7 @@ fun GitHubApprovalDialog(
     AlertDialog(
         onDismissRequest = { onDecision(GitHubApprovalDecision.DENY) },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         icon = {
             Icon(
                 imageVector = if (request.riskLevel == GitHubRiskLevel.CRITICAL || request.riskLevel == GitHubRiskLevel.HIGH) {
@@ -69,7 +69,7 @@ fun GitHubApprovalDialog(
                 Text(request.actionSummary, style = MaterialTheme.typography.bodyMedium)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -81,13 +81,13 @@ fun GitHubApprovalDialog(
                             Text(
                                 text = "Branch: $it",
                                 style = AtonMonoTypography.small,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                         Text(
                             text = "Target: ${request.affectedTarget}",
                             style = AtonMonoTypography.small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                 }
@@ -95,7 +95,7 @@ fun GitHubApprovalDialog(
                     Text(
                         text = "High-impact or destructive GitHub actions always require explicit per-action confirmation.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             }
@@ -107,8 +107,8 @@ fun GitHubApprovalDialog(
                         onClick = { onDecision(GitHubApprovalDecision.ALLOW_CATEGORY_ALWAYS) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                            containerColor = themeTokens.surface.card,
+                            contentColor = themeTokens.text.primary
                         ),
                         modifier = Modifier.testTag("github_approve_always_btn")
                     ) {
@@ -121,11 +121,14 @@ fun GitHubApprovalDialog(
                     modifier = Modifier.testTag("github_approve_once_btn"),
                     colors = if (request.riskLevel == GitHubRiskLevel.CRITICAL || request.riskLevel == GitHubRiskLevel.HIGH) {
                         ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
+                            containerColor = themeTokens.fill.destructive,
+                            contentColor = themeTokens.fill.onDestructive
                         )
                     } else {
-                        ButtonDefaults.buttonColors()
+                        ButtonDefaults.buttonColors(
+                            containerColor = themeTokens.fill.primary,
+                            contentColor = themeTokens.fill.onPrimary
+                        )
                     }
                 ) {
                     Text("Approve")

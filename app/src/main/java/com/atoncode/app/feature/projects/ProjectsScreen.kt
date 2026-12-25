@@ -95,6 +95,7 @@ fun ProjectsScreen(
     onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSearch by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -133,12 +134,12 @@ fun ProjectsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = themeTokens.surface.background
                 ),
                 navigationIcon = {
                     if (onOpenDrawer != null) {
@@ -157,7 +158,7 @@ fun ProjectsScreen(
                     Text(
                         text = "Projects",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = themeTokens.text.primary
                     )
                 },
                 actions = {
@@ -229,8 +230,8 @@ fun ProjectsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showCreateDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = themeTokens.fill.primary,
+                contentColor = themeTokens.fill.onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("create_project_fab"),
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
@@ -353,12 +354,12 @@ fun ProjectsScreen(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                                        text = { Text("Remove", color = themeTokens.status.danger) },
                                         leadingIcon = {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error
+                                                tint = themeTokens.status.danger
                                             )
                                         },
                                         onClick = {
@@ -408,14 +409,14 @@ fun ProjectsScreen(
         AlertDialog(
             onDismissRequest = { if (localImportProgress == null) showCopyImportDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Import project into workspace", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Copies a folder or .zip into ${uiState.workspaceRootPath} (skips build/, node_modules/, .gradle/).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                     SecondaryButton(
                         text = "Pick folder from device",
@@ -468,7 +469,7 @@ fun ProjectsScreen(
                             Text(
                                 text = "Copied ${prog.filesProcessed} file(s)… ${prog.currentFile}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = themeTokens.text.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -519,7 +520,7 @@ fun ProjectsScreen(
         AlertDialog(
             onDismissRequest = {},
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Importing project archive", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -527,7 +528,7 @@ fun ProjectsScreen(
                     Text(
                         text = if (count > 0) "Extracted $count files…" else "Preparing archive extraction…",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
             },
@@ -541,7 +542,7 @@ fun ProjectsScreen(
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Edit project", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -571,7 +572,11 @@ fun ProjectsScreen(
                     onClick = {
                         viewModel.renameProject(target.id, nameInput, descInput)
                         renameTarget = null
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Save") }
             }
         )
@@ -581,7 +586,7 @@ fun ProjectsScreen(
         AlertDialog(
             onDismissRequest = { removeTarget = null },
             shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Remove '${target.name}'?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -602,7 +607,7 @@ fun ProjectsScreen(
                             Text(
                                 text = "Also delete files from device storage",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = themeTokens.status.danger
                             )
                         }
                     }
@@ -615,8 +620,8 @@ fun ProjectsScreen(
                         removeTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = themeTokens.fill.destructive,
+                        contentColor = themeTokens.fill.onDestructive
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Remove") }
@@ -638,7 +643,7 @@ private fun WorkspaceSummaryCard(
     val themeTokens = LocalAtonTokens.current
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = themeTokens.surface.surface,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("projects_workspace_summary_card")
@@ -661,13 +666,13 @@ private fun WorkspaceSummaryCard(
                     Icon(
                         imageVector = Icons.Rounded.Storage,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = themeTokens.accent.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "Workspace",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = themeTokens.text.primary
                     )
                 }
                 StatusChip(
@@ -678,7 +683,7 @@ private fun WorkspaceSummaryCard(
             Text(
                 text = workspaceRootPath,
                 style = AtonMonoTypography.small,
-                color = MaterialTheme.colorScheme.primary,
+                color = themeTokens.accent.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -710,7 +715,7 @@ private fun RecentProjectChipCard(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = themeTokens.surface.surface
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -727,7 +732,7 @@ private fun RecentProjectChipCard(
                 Text(
                     text = project.name,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = themeTokens.text.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -756,6 +761,7 @@ private fun CreateProjectDialog(
         customUri: Uri?
     ) -> Unit
 ) {
+    val themeTokens = LocalAtonTokens.current
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var selectedTemplate by remember { mutableStateOf(com.atoncode.app.core.files.ProjectTemplate.EMPTY) }
@@ -784,7 +790,7 @@ private fun CreateProjectDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = themeTokens.surface.surfaceHigh,
         title = { Text("New project", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
@@ -800,7 +806,7 @@ private fun CreateProjectDialog(
                     shape = RoundedCornerShape(12.dp),
                     isError = nameError != null,
                     supportingText = nameError?.let { err ->
-                        { Text(err, color = MaterialTheme.colorScheme.error) }
+                        { Text(err, color = themeTokens.status.danger) }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -810,7 +816,7 @@ private fun CreateProjectDialog(
                 Text(
                     text = "Template",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = themeTokens.text.secondary
                 )
                 androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -824,8 +830,8 @@ private fun CreateProjectDialog(
                             shape = RoundedCornerShape(8.dp),
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                containerColor = themeTokens.surface.surface,
+                                selectedContainerColor = themeTokens.accent.primaryContainer
                             )
                         )
                     }
@@ -853,7 +859,7 @@ private fun CreateProjectDialog(
                         Text(
                             text = if (pickedUri != null) "Files saved to chosen folder" else defaultPath,
                             style = AtonMonoTypography.small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = themeTokens.text.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

@@ -25,6 +25,7 @@ fun GitHubFileBrowserScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     var searchQuery by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
 
@@ -37,8 +38,8 @@ fun GitHubFileBrowserScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.surface
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -69,14 +70,14 @@ fun GitHubFileBrowserScreen(
                 items(state.codeSearchResults) { hit ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { viewModel.openFileViewer(hit.path) }
                     ) {
                         Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Rounded.Description, contentDescription = null, tint = themeTokens.accent.primary)
                             Text(hit.path, style = AtonMonoTypography.medium)
                         }
                     }
@@ -86,7 +87,7 @@ fun GitHubFileBrowserScreen(
                     val isDir = item.type == "dir"
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
@@ -98,12 +99,12 @@ fun GitHubFileBrowserScreen(
                             Icon(
                                 imageVector = if (isDir) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile,
                                 contentDescription = item.type,
-                                tint = if (isDir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (isDir) themeTokens.accent.primary else themeTokens.text.secondary
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.name, style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.Medium))
                                 if (!isDir) {
-                                    Text("${item.size} bytes · sha ${item.sha.take(7)}", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${item.size} bytes · sha ${item.sha.take(7)}", style = AtonMonoTypography.small, color = themeTokens.text.secondary)
                                 }
                             }
                             if (!isDir) {
@@ -125,7 +126,7 @@ fun GitHubFileBrowserScreen(
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Create file on ${state.selectedBranch}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +142,11 @@ fun GitHubFileBrowserScreen(
                         viewModel.saveRemoteFile(newPath, newContent, commitMsg, expectedSha = null, createOnly = true)
                     },
                     enabled = newPath.isNotBlank() && commitMsg.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Create & commit") }
             },
             dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } }
@@ -154,6 +159,7 @@ fun GitHubFileViewerScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     val file = state.viewedFile
     if (file == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -171,20 +177,20 @@ fun GitHubFileViewerScreen(
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = themeTokens.surface.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(file.path, style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold))
-                Text("${file.sizeBytes} bytes · SHA ${file.sha.take(10)}", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${file.sizeBytes} bytes · SHA ${file.sha.take(10)}", style = AtonMonoTypography.small, color = themeTokens.text.secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!file.isBinary && !file.isTooLargeForPreview) {
                         Button(
                             onClick = { isEditing = !isEditing },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                                containerColor = themeTokens.surface.surfaceHigh,
+                                contentColor = themeTokens.text.primary
                             )
                         ) {
                             Text(if (isEditing) "View" else "Edit")
@@ -192,7 +198,11 @@ fun GitHubFileViewerScreen(
                         if (isEditing) {
                             Button(
                                 onClick = { showCommitDialog = true },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = themeTokens.fill.primary,
+                                    contentColor = themeTokens.fill.onPrimary
+                                ),
                             ) { Text("Commit") }
                         }
                     }
@@ -200,16 +210,16 @@ fun GitHubFileViewerScreen(
                         onClick = { showRenameDialog = true },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                            containerColor = themeTokens.surface.surfaceHigh,
+                            contentColor = themeTokens.text.primary
                         )
                     ) { Text("Rename") }
                     Button(
                         onClick = { showDeleteDialog = true },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            containerColor = themeTokens.status.dangerContainer,
+                            contentColor = themeTokens.status.onDangerContainer
                         )
                     ) { Text("Delete") }
                 }
@@ -217,7 +227,7 @@ fun GitHubFileViewerScreen(
         }
 
         if (file.isBinary || file.isTooLargeForPreview) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = themeTokens.surface.surface, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = if (file.isBinary) "Binary file (${file.sizeBytes} bytes). Text editing disabled."
                     else "File exceeds 512KB preview limit (${file.sizeBytes} bytes).",
@@ -256,7 +266,7 @@ fun GitHubFileViewerScreen(
                             Text(
                                 text = "${c.shortSha} · ${c.authorName}: ${c.message.lineSequence().firstOrNull().orEmpty()}",
                                 style = AtonMonoTypography.small,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                     }
@@ -270,7 +280,7 @@ fun GitHubFileViewerScreen(
         AlertDialog(
             onDismissRequest = { showCommitDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Commit file update", style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
@@ -280,7 +290,11 @@ fun GitHubFileViewerScreen(
                         isEditing = false
                         viewModel.saveRemoteFile(file.path, editedContent, msg, file.sha, createOnly = false)
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Commit") }
             },
             dismissButton = { TextButton(onClick = { showCommitDialog = false }) { Text("Cancel") } }
@@ -293,7 +307,7 @@ fun GitHubFileViewerScreen(
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Rename remote file", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -307,7 +321,11 @@ fun GitHubFileViewerScreen(
                         showRenameDialog = false
                         viewModel.renameRemoteFile(file.path, nextPath, msg)
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } }
@@ -319,13 +337,13 @@ fun GitHubFileViewerScreen(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Delete remote file?", style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Commit message") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
                 Button(
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = themeTokens.fill.destructive, contentColor = themeTokens.fill.onDestructive),
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteRemoteFile(file.path, file.sha, msg)

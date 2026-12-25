@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.files.ProjectFileManager
 import com.atoncode.app.core.ui.components.FileTypeIcon
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.core.ui.theme.IdeColors
 import com.atoncode.app.core.ui.theme.IdeDimensions
 import com.atoncode.app.core.ui.theme.IdeTypography
@@ -540,9 +541,10 @@ fun EditorStatusBar(
     onIndentClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val atonColors = LocalAtonColors.current
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = themeTokens.surface.surface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("editor_status_bar")
@@ -572,7 +574,7 @@ fun EditorStatusBar(
                             if (selectionLength > 0) append(" ($selectionLength sel)")
                         },
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = themeTokens.text.primary
                     )
                 }
                 Box(
@@ -586,7 +588,7 @@ fun EditorStatusBar(
                     Text(
                         text = encodingLabel,
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
                 Box(
@@ -600,7 +602,7 @@ fun EditorStatusBar(
                     Text(
                         text = lineEndingLabel,
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
                 Box(
@@ -614,13 +616,13 @@ fun EditorStatusBar(
                     Text(
                         text = indentLabel,
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = themeTokens.text.secondary
                     )
                 }
                 Text(
                     text = languageLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = themeTokens.accent.primary
                 )
                 if (!isReadOnly) {
                     val statusTint = if (isModified) atonColors.warning else atonColors.success
@@ -645,12 +647,12 @@ fun EditorStatusBar(
                 if (isReadOnly) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.errorContainer
+                        color = themeTokens.status.dangerContainer
                     ) {
                         Text(
                             text = "RO",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = themeTokens.status.onDangerContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }

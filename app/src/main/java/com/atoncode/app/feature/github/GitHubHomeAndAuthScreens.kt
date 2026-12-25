@@ -33,6 +33,7 @@ import com.atoncode.app.core.ui.components.SettingsItemRow
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.PermissionDecision
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +43,7 @@ fun GitHubControlCenterScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeTokens = LocalAtonTokens.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -82,11 +84,11 @@ fun GitHubControlCenterScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = themeTokens.surface.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = themeTokens.surface.background),
                 navigationIcon = {
                     IconButton(
                         onClick = { if (!viewModel.navigateBack()) onBack() },
@@ -102,7 +104,7 @@ fun GitHubControlCenterScreen(
                             Text(
                                 text = "@${acct.login} · ${acct.statusMessage}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = themeTokens.text.secondary
                             )
                         }
                     }
@@ -141,6 +143,7 @@ fun GitHubHomeScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     val active = state.activeAccount
     var showRulesDialog by remember { mutableStateOf(false) }
 
@@ -172,7 +175,7 @@ fun GitHubHomeScreen(
                         title = "Disconnect @${active.login}",
                         subtitle = "Erase Keystore token and unlink active account",
                         icon = Icons.Rounded.LinkOff,
-                        iconTint = MaterialTheme.colorScheme.error,
+                        iconTint = themeTokens.status.danger,
                         onClick = { viewModel.disconnectAccount(active.id) },
                         testTag = "github_disconnect_row"
                     )
@@ -180,7 +183,7 @@ fun GitHubHomeScreen(
                         title = "Sign out all accounts",
                         subtitle = "Revoke all local sessions and wipe Keystore credentials",
                         icon = Icons.Rounded.DeleteForever,
-                        iconTint = MaterialTheme.colorScheme.error,
+                        iconTint = themeTokens.status.danger,
                         showDivider = false,
                         onClick = { viewModel.logoutAllAccounts() },
                         testTag = "github_logout_all_row"
@@ -267,7 +270,7 @@ fun GitHubHomeScreen(
             SettingsCard(title = "Safety & permissions") {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("GitHub agent permission mode", style = MaterialTheme.typography.titleSmall)
-                    Text(state.permissionMode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(state.permissionMode.description, style = MaterialTheme.typography.bodySmall, color = themeTokens.text.secondary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(GitHubPermissionMode.entries) { mode ->
                             FilterChip(
@@ -276,9 +279,9 @@ fun GitHubHomeScreen(
                                 shape = RoundedCornerShape(8.dp),
                                 border = null,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    containerColor = themeTokens.surface.surface,
+                                    selectedContainerColor = themeTokens.accent.primaryContainer,
+                                    selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                 ),
                                 label = { Text(mode.label) }
                             )
@@ -289,8 +292,8 @@ fun GitHubHomeScreen(
                             onClick = { showRulesDialog = true },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                                containerColor = themeTokens.surface.surfaceHigh,
+                                contentColor = themeTokens.text.primary
                             )
                         ) {
                             Text("Category rules (${state.permissionRules.size})")
@@ -312,7 +315,7 @@ fun GitHubHomeScreen(
             items(state.operationHistory.take(15)) { entry ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -330,10 +333,10 @@ fun GitHubHomeScreen(
                         Text(
                             text = entry.summary.ifBlank { entry.targetResource },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         entry.errorMessage?.let {
-                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = themeTokens.status.danger)
                         }
                     }
                 }
@@ -345,7 +348,7 @@ fun GitHubHomeScreen(
         AlertDialog(
             onDismissRequest = { showRulesDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("GitHub category rules", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,12 +358,12 @@ fun GitHubHomeScreen(
                             .getOrDefault(PermissionDecision.ALLOW_ONCE)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = themeTokens.surface.surface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${cat.label} (${cat.riskLevel.label})", style = MaterialTheme.typography.labelLarge)
-                                Text(cat.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(cat.description, style = MaterialTheme.typography.bodySmall, color = themeTokens.text.secondary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     PermissionDecision.entries.forEach { d ->
                                         FilterChip(
@@ -370,9 +373,9 @@ fun GitHubHomeScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             border = null,
                                             colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surface,
-                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                containerColor = themeTokens.surface.surface,
+                                                selectedContainerColor = themeTokens.accent.primaryContainer,
+                                                selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                             ),
                                             label = { Text(d.label, style = MaterialTheme.typography.labelSmall) }
                                         )
@@ -386,7 +389,11 @@ fun GitHubHomeScreen(
             confirmButton = {
                 Button(
                     onClick = { showRulesDialog = false },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Done") }
             }
         )
@@ -398,6 +405,7 @@ fun GitHubLoginScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var authTab by remember { mutableStateOf(GitHubAuthMethod.DEVICE_FLOW) }
@@ -440,9 +448,9 @@ fun GitHubLoginScreen(
                         shape = RoundedCornerShape(8.dp),
                         border = null,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = themeTokens.surface.card,
+                            selectedContainerColor = themeTokens.accent.primaryContainer,
+                            selectedLabelColor = themeTokens.accent.onPrimaryContainer
                         ),
                         label = { Text(method.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.weight(1f)
@@ -455,7 +463,7 @@ fun GitHubLoginScreen(
             Text(
                 text = "Browser OAuth is disabled: no verified App Link callback is configured, so a browser sign-in could not return to the app. Use Device Flow (recommended) or a Personal Access Token.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = themeTokens.text.secondary,
                 modifier = Modifier.testTag("github_oauth_disabled_note")
             )
         }
@@ -467,7 +475,7 @@ fun GitHubLoginScreen(
                         Text(
                             "Your token is encrypted immediately via Android Keystore (AES-256-GCM) and never stored in plain text.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         OutlinedTextField(
                             value = patInput,
@@ -489,7 +497,11 @@ fun GitHubLoginScreen(
                             onClick = { viewModel.connectWithPat(patInput) },
                             enabled = patInput.isNotBlank() && !state.isLoading,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_pat_connect_btn")
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_pat_connect_btn"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) {
                             Text("Verify & connect")
                         }
@@ -505,7 +517,7 @@ fun GitHubLoginScreen(
                     Text(
                         text = "This build has no verified HTTPS App Link callback registered, so GitHub could not redirect back into the app. Sign in with Device Flow (recommended) or a Personal Access Token instead.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = themeTokens.text.secondary,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -517,7 +529,7 @@ fun GitHubLoginScreen(
                         Text(
                             "Recommended for native Android. Uses RFC 8628 out-of-band approval on github.com/login/device — requires no client secret and eliminates custom URI callback interception risks.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                         OutlinedTextField(
                             value = oauthClientId,
@@ -532,21 +544,25 @@ fun GitHubLoginScreen(
                             onClick = { viewModel.requestDeviceCode(oauthClientId) },
                             enabled = oauthClientId.isNotBlank() && !state.isLoading,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_device_request_btn")
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("github_device_request_btn"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) {
                             Text("Request device code")
                         }
                         state.deviceCode?.let { dc ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = themeTokens.surface.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
                                         text = "Code: ${dc.userCode}",
                                         style = AtonMonoTypography.body.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = themeTokens.accent.primary
                                     )
                                     Text(
                                         text = "Open ${dc.verificationUri} and enter this code (expires in ${dc.expiresInSeconds / 60}m).",
@@ -560,8 +576,8 @@ fun GitHubLoginScreen(
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                contentColor = MaterialTheme.colorScheme.onSurface
+                                                containerColor = themeTokens.surface.surfaceHigh,
+                                                contentColor = themeTokens.text.primary
                                             )
                                         ) {
                                             Text("Copy & open GitHub")
@@ -570,7 +586,11 @@ fun GitHubLoginScreen(
                                             onClick = { viewModel.pollDeviceAuthorization(oauthClientId) },
                                             enabled = !state.isPollingDevice,
                                             shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.testTag("github_device_complete_btn")
+                                            modifier = Modifier.testTag("github_device_complete_btn"),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = themeTokens.fill.primary,
+                                                contentColor = themeTokens.fill.onPrimary
+                                            ),
                                         ) {
                                             Text(if (state.isPollingDevice) "Waiting…" else "Complete sign-in")
                                         }

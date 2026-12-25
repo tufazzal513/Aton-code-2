@@ -31,6 +31,7 @@ fun GitHubRepositoriesScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         OutlinedTextField(
             value = state.repoSearchQuery,
@@ -39,8 +40,8 @@ fun GitHubRepositoriesScreen(
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                focusedContainerColor = themeTokens.surface.card,
+                unfocusedContainerColor = themeTokens.surface.surface
             ),
             trailingIcon = {
                 IconButton(onClick = { viewModel.loadRepositories(state.repoFilter, page = 1) }) {
@@ -58,9 +59,9 @@ fun GitHubRepositoriesScreen(
                     shape = RoundedCornerShape(8.dp),
                     border = null,
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = themeTokens.surface.card,
+                        selectedContainerColor = themeTokens.accent.primaryContainer,
+                        selectedLabelColor = themeTokens.accent.onPrimaryContainer
                     ),
                     label = { Text(filter.label) },
                     modifier = Modifier.testTag("github_repo_filter_${filter.name.lowercase()}")
@@ -70,7 +71,7 @@ fun GitHubRepositoriesScreen(
 
         if (state.repositories.isEmpty() && !state.isLoading) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No repositories loaded. Tap Search or choose another filter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No repositories loaded. Tap Search or choose another filter.", color = themeTokens.text.secondary)
             }
         } else {
             LazyColumn(
@@ -81,7 +82,7 @@ fun GitHubRepositoriesScreen(
                 items(state.repositories, key = { it.fullName }) { repo ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        color = themeTokens.surface.surface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
@@ -93,7 +94,7 @@ fun GitHubRepositoriesScreen(
                                 Text(
                                     text = repo.fullName,
                                     style = AtonMonoTypography.medium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = themeTokens.text.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -105,17 +106,17 @@ fun GitHubRepositoriesScreen(
                                 )
                             }
                             if (repo.description.isNotBlank()) {
-                                Text(repo.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(repo.description, style = MaterialTheme.typography.bodySmall, color = themeTokens.text.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (repo.language.isNotBlank()) {
-                                    Text(repo.language, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(repo.language, style = MaterialTheme.typography.labelSmall, color = themeTokens.accent.primary)
                                 }
-                                Text("★ ${repo.stargazersCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(repo.defaultBranch, style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("★ ${repo.stargazersCount}", style = MaterialTheme.typography.labelSmall, color = themeTokens.text.secondary)
+                                Text(repo.defaultBranch, style = AtonMonoTypography.small, color = themeTokens.text.secondary)
                                 if (repo.canPush) {
                                     Text("Push", style = MaterialTheme.typography.labelSmall, color = LocalAtonTokens.current.status.success)
                                 }
@@ -133,8 +134,8 @@ fun GitHubRepositoriesScreen(
                                 enabled = pag.hasPrev,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                    containerColor = themeTokens.surface.surfaceHigh,
+                                    contentColor = themeTokens.text.primary
                                 )
                             ) { Text("Previous") }
                             Text("Page ${pag.currentPage}", modifier = Modifier.align(Alignment.CenterVertically))
@@ -143,8 +144,8 @@ fun GitHubRepositoriesScreen(
                                 enabled = pag.hasNext,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                    containerColor = themeTokens.surface.surfaceHigh,
+                                    contentColor = themeTokens.text.primary
                                 )
                             ) { Text("Next") }
                         }
@@ -160,6 +161,7 @@ fun GitHubRepositoryDetailScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     val repo = state.selectedRepo
     if (repo == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -178,7 +180,7 @@ fun GitHubRepositoryDetailScreen(
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = themeTokens.surface.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,12 +200,12 @@ fun GitHubRepositoryDetailScreen(
                         )
                     }
                     if (repo.description.isNotBlank()) {
-                        Text(repo.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(repo.description, style = MaterialTheme.typography.bodyMedium, color = themeTokens.text.secondary)
                     }
                     Text(
                         "Branch: ${state.selectedBranch} · Admin=${repo.canAdmin} · Push=${repo.canPush}",
                         style = AtonMonoTypography.small,
-                        color = MaterialTheme.colorScheme.primary
+                        color = themeTokens.accent.primary
                     )
                     if (state.branches.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -214,9 +216,9 @@ fun GitHubRepositoryDetailScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = themeTokens.surface.surface,
+                                        selectedContainerColor = themeTokens.accent.primaryContainer,
+                                        selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                     ),
                                     label = { Text(br.name, style = AtonMonoTypography.small) }
                                 )
@@ -261,7 +263,7 @@ fun GitHubRepositoryDetailScreen(
 
         state.branchProtection?.let { prot ->
             item {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(16.dp), color = themeTokens.surface.surface, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Branch protection (${prot.branch})", style = MaterialTheme.typography.titleSmall)
                         Text(prot.summary, style = MaterialTheme.typography.bodySmall)
@@ -285,7 +287,7 @@ fun GitHubRepositoryDetailScreen(
         AlertDialog(
             onDismissRequest = { showSettingsDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Repository settings", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -304,7 +306,11 @@ fun GitHubRepositoryDetailScreen(
                         showSettingsDialog = false
                         viewModel.updateRepoSettings(desc, homepage, isPrivate, topics)
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showSettingsDialog = false }) { Text("Cancel") } }

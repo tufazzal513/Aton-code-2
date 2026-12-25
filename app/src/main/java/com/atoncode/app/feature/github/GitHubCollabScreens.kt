@@ -22,12 +22,14 @@ import com.atoncode.app.core.github.PullRequestStateFilter
 import com.atoncode.app.core.ui.components.StatusChip
 import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 @Composable
 fun GitHubPullRequestsScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     var showCreatePr by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -40,9 +42,9 @@ fun GitHubPullRequestsScreen(
                         shape = RoundedCornerShape(8.dp),
                         border = null,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = themeTokens.surface.card,
+                            selectedContainerColor = themeTokens.accent.primaryContainer,
+                            selectedLabelColor = themeTokens.accent.onPrimaryContainer
                         ),
                         label = { Text(filter.label) }
                     )
@@ -52,8 +54,8 @@ fun GitHubPullRequestsScreen(
                 onClick = { showCreatePr = true },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = themeTokens.accent.primaryContainer,
+                    contentColor = themeTokens.accent.onPrimaryContainer
                 ),
                 modifier = Modifier.testTag("github_create_pr_btn")
             ) {
@@ -70,7 +72,7 @@ fun GitHubPullRequestsScreen(
                 }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
@@ -96,12 +98,12 @@ fun GitHubPullRequestsScreen(
                         Text(
                             text = "${pr.headBranch} -> ${pr.baseBranch}",
                             style = AtonMonoTypography.small,
-                            color = MaterialTheme.colorScheme.primary
+                            color = themeTokens.accent.primary
                         )
                         Text(
                             text = "by @${pr.authorLogin}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = themeTokens.text.secondary
                         )
                     }
                 }
@@ -116,12 +118,12 @@ fun GitHubPullRequestsScreen(
         AlertDialog(
             onDismissRequest = { viewModel.clearSelectedPr() },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("PR #${pr.number}: ${pr.title}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        Text("${pr.headBranch} -> ${pr.baseBranch} · ${pr.changedFilesCount} files (+${pr.additions}/-${pr.deletions})", style = AtonMonoTypography.small, color = MaterialTheme.colorScheme.primary)
+                        Text("${pr.headBranch} -> ${pr.baseBranch} · ${pr.changedFilesCount} files (+${pr.additions}/-${pr.deletions})", style = AtonMonoTypography.small, color = themeTokens.accent.primary)
                         if (pr.body.isNotBlank()) Text(pr.body, style = MaterialTheme.typography.bodySmall)
                     }
                     if (state.selectedPrFiles.isNotEmpty()) {
@@ -150,9 +152,9 @@ fun GitHubPullRequestsScreen(
                                         shape = RoundedCornerShape(8.dp),
                                         border = null,
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            containerColor = themeTokens.surface.surface,
+                                            selectedContainerColor = themeTokens.accent.primaryContainer,
+                                            selectedLabelColor = themeTokens.accent.onPrimaryContainer
                                         ),
                                         label = { Text(m.apiValue) }
                                     )
@@ -169,18 +171,26 @@ fun GitHubPullRequestsScreen(
                             onClick = { viewModel.togglePrState(pr.number, "closed") },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                                containerColor = themeTokens.surface.card,
+                                contentColor = themeTokens.text.primary
                             )
                         ) { Text("Close") }
                         Button(
                             onClick = { viewModel.mergePullRequest(pr.number, mergeMethod) },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) { Text("Merge") }
                     } else {
                         Button(
                             onClick = { viewModel.togglePrState(pr.number, "open") },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = themeTokens.fill.primary,
+                                contentColor = themeTokens.fill.onPrimary
+                            ),
                         ) { Text("Reopen") }
                     }
                 }
@@ -198,7 +208,7 @@ fun GitHubPullRequestsScreen(
         AlertDialog(
             onDismissRequest = { showCreatePr = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Create pull request", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +229,11 @@ fun GitHubPullRequestsScreen(
                         viewModel.createPullRequest(title, head, base, body, draft)
                     },
                     enabled = title.isNotBlank() && head.isNotBlank() && base.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Create PR") }
             },
             dismissButton = { TextButton(onClick = { showCreatePr = false }) { Text("Cancel") } }
@@ -232,6 +246,7 @@ fun GitHubIssuesScreen(
     state: GitHubUiState,
     viewModel: GitHubViewModel
 ) {
+    val themeTokens = LocalAtonTokens.current
     var search by remember { mutableStateOf("") }
     var showCreateIssue by remember { mutableStateOf(false) }
 
@@ -244,8 +259,8 @@ fun GitHubIssuesScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.surface
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -256,8 +271,8 @@ fun GitHubIssuesScreen(
                 onClick = { showCreateIssue = true },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = themeTokens.accent.primaryContainer,
+                    contentColor = themeTokens.accent.onPrimaryContainer
                 ),
                 modifier = Modifier.testTag("github_create_issue_btn")
             ) {
@@ -273,9 +288,9 @@ fun GitHubIssuesScreen(
                     shape = RoundedCornerShape(8.dp),
                     border = null,
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = themeTokens.surface.card,
+                        selectedContainerColor = themeTokens.accent.primaryContainer,
+                        selectedLabelColor = themeTokens.accent.onPrimaryContainer
                     ),
                     label = { Text(f.label) }
                 )
@@ -286,7 +301,7 @@ fun GitHubIssuesScreen(
             items(state.issues, key = { it.number }) { issue ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = themeTokens.surface.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
@@ -309,9 +324,9 @@ fun GitHubIssuesScreen(
                                 tone = if (issue.state == "open") StatusChipTone.SUCCESS else StatusChipTone.NEUTRAL
                             )
                         }
-                        Text("by @${issue.authorLogin} · ${issue.commentsCount} comments", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("by @${issue.authorLogin} · ${issue.commentsCount} comments", style = MaterialTheme.typography.bodySmall, color = themeTokens.text.secondary)
                         if (issue.labels.isNotEmpty()) {
-                            Text(issue.labels.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(issue.labels.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = themeTokens.accent.primary)
                         }
                     }
                 }
@@ -324,12 +339,12 @@ fun GitHubIssuesScreen(
         AlertDialog(
             onDismissRequest = { viewModel.clearSelectedIssue() },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Issue #${issue.number}: ${issue.title}", style = MaterialTheme.typography.titleLarge) },
             text = {
                 LazyColumn(modifier = Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        Text("State: ${issue.state} · Author: @${issue.authorLogin}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("State: ${issue.state} · Author: @${issue.authorLogin}", style = MaterialTheme.typography.labelMedium, color = themeTokens.accent.primary)
                         if (issue.body.isNotBlank()) Text(issue.body, style = MaterialTheme.typography.bodySmall)
                     }
                     items(state.selectedIssueComments) { c ->
@@ -347,7 +362,11 @@ fun GitHubIssuesScreen(
                         val next = if (issue.state == "open") "closed" else "open"
                         viewModel.toggleIssueState(issue.number, next)
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text(if (issue.state == "open") "Close issue" else "Reopen") }
             },
             dismissButton = { TextButton(onClick = { viewModel.clearSelectedIssue() }) { Text("Done") } }
@@ -362,7 +381,7 @@ fun GitHubIssuesScreen(
         AlertDialog(
             onDismissRequest = { showCreateIssue = false },
             shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = themeTokens.surface.surfaceHigh,
             title = { Text("Create GitHub issue", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -379,7 +398,11 @@ fun GitHubIssuesScreen(
                         viewModel.createIssue(title, body, labels, assignees)
                     },
                     enabled = title.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeTokens.fill.primary,
+                        contentColor = themeTokens.fill.onPrimary
+                    ),
                 ) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showCreateIssue = false }) { Text("Cancel") } }
