@@ -25,12 +25,12 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +50,7 @@ import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.time.RelativeDayBucket
 import com.atoncode.app.core.time.RelativeDayBuckets
 import com.atoncode.app.core.ui.components.AtonLogoImage
+import com.atoncode.app.core.ui.components.PrimaryButton
 import com.atoncode.app.core.ui.theme.AtonDimens
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
@@ -131,17 +132,21 @@ fun AtonAppDrawerContent(
                 }
             }
 
-            Button(
+            // Guide (UI_UPDATE_PROMPT.md section B): a filled primary button is
+            // #4F46E5 with white text in BOTH themes, so the drawer uses the
+            // shared PrimaryButton (tokens.fill) instead of a plain Material
+            // Button, whose dark-theme container is the light accent tint.
+            PrimaryButton(
+                text = "New chat",
                 onClick = { onNewChat() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = AtonDimens.lg)
-                    .testTag("drawer_new_chat")
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("New chat")
-            }
+                    .padding(horizontal = AtonDimens.lg),
+                testTag = "drawer_new_chat",
+                leadingIcon = {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -151,6 +156,17 @@ fun AtonAppDrawerContent(
                 placeholder = { Text("Search chats") },
                 singleLine = true,
                 shape = RoundedCornerShape(AtonDimens.radiusMd),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = themeTokens.text.primary,
+                    unfocusedTextColor = themeTokens.text.primary,
+                    focusedContainerColor = themeTokens.surface.surface,
+                    unfocusedContainerColor = themeTokens.surface.surface,
+                    cursorColor = themeTokens.accent.primary,
+                    focusedBorderColor = themeTokens.accent.primary,
+                    unfocusedBorderColor = themeTokens.line.border,
+                    focusedPlaceholderColor = themeTokens.text.secondary,
+                    unfocusedPlaceholderColor = themeTokens.text.secondary
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AtonDimens.lg)

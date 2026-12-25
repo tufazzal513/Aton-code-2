@@ -49,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.atoncode.app.AppContainer
+import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.feature.browser.BrowserScreen
 import com.atoncode.app.feature.browser.BrowserViewModel
 import com.atoncode.app.feature.chat.ChatHomeScreen
@@ -146,6 +147,7 @@ fun AtonNavHost(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val themeTokens = LocalAtonTokens.current
 
     val agentStates by container.repository.agentRunManager.agentStates.collectAsStateWithLifecycle()
     val activeBackgroundTasks by container.repository.activeBackgroundTasks
@@ -226,12 +228,12 @@ fun AtonNavHost(
             }
         ) {
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = themeTokens.surface.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     if (isTopLevel && !useRail) {
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = themeTokens.surface.card,
                             tonalElevation = 0.dp
                         ) {
                             TopLevelTabs.forEach { tab ->
@@ -266,11 +268,11 @@ fun AtonNavHost(
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                        selectedIconColor = themeTokens.accent.primary,
+                                        selectedTextColor = themeTokens.accent.primary,
+                                        unselectedIconColor = themeTokens.text.secondary,
+                                        unselectedTextColor = themeTokens.text.secondary,
+                                        indicatorColor = themeTokens.accent.primaryContainer
                                     ),
                                     modifier = Modifier.testTag(tab.testTag)
                                 )
@@ -286,7 +288,7 @@ fun AtonNavHost(
                 ) {
                     if (isTopLevel && useRail) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = themeTokens.surface.card
                         ) {
                             (TopLevelTabs + RailExtraTabs).forEach { tab ->
                                 val selected = isTabSelected(currentDest, tab.route)
@@ -320,11 +322,11 @@ fun AtonNavHost(
                                         )
                                     },
                                     colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                        selectedIconColor = themeTokens.accent.primary,
+                                        selectedTextColor = themeTokens.accent.primary,
+                                        unselectedIconColor = themeTokens.text.secondary,
+                                        unselectedTextColor = themeTokens.text.secondary,
+                                        indicatorColor = themeTokens.accent.primaryContainer
                                     ),
                                     modifier = Modifier.testTag(tab.testTag)
                                 )
