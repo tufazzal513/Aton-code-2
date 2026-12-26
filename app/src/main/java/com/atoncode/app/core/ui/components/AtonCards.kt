@@ -227,6 +227,26 @@ fun TintedIconTile(
     }
 }
 
+/**
+ * Design pack (Settings): grouped rows use a small coloured dot as the leading
+ * marker instead of a big coloured tile. The dot uses the same tint mapping as
+ * [TintedIconTile] so existing [AtonTileTint] call sites keep their meaning.
+ */
+@Composable
+fun SettingsIconDot(
+    tint: AtonTileTint = AtonTileTint.BLUE,
+    modifier: Modifier = Modifier,
+    size: Dp = 12.dp
+) {
+    val (_, dotColor) = resolveTileTintColors(tint)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(dotColor)
+    )
+}
+
 @Composable
 fun SettingsCard(
     title: String? = null,
@@ -257,6 +277,7 @@ fun SettingsItemRow(
     icon: ImageVector? = null,
     iconTint: Color = LocalAtonTokens.current.accent.primary,
     tileTint: AtonTileTint? = null,
+    leadingDot: Boolean = false,
     trailingText: String? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     showDivider: Boolean = true,
@@ -277,12 +298,19 @@ fun SettingsItemRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
-                if (tileTint != null) {
+                if (leadingDot) {
+                    SettingsIconDot(
+                        tint = tileTint ?: AtonTileTint.BLUE,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                } else if (tileTint != null) {
                     TintedIconTile(icon = icon, tint = tileTint, size = 34.dp, iconSize = 18.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
                 } else {
                     TintedIconTile(icon = icon, iconTint = iconTint, size = 34.dp, iconSize = 18.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
                 }
-                Spacer(modifier = Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(

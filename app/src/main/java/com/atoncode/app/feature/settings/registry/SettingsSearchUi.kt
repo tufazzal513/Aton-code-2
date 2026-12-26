@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atoncode.app.core.ui.components.AtonTileTint
 import com.atoncode.app.core.ui.components.TintedIconTile
+import com.atoncode.app.core.ui.theme.AtonDimens
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 
 /**
@@ -87,10 +88,11 @@ fun SettingsSearchField(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        // Design pack: search is a full pill on card fill.
+        shape = RoundedCornerShape(AtonDimens.radiusPill),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = LocalAtonTokens.current.surface.card,
-            unfocusedContainerColor = LocalAtonTokens.current.surface.surface,
+            unfocusedContainerColor = LocalAtonTokens.current.surface.card,
             focusedBorderColor = LocalAtonTokens.current.accent.accentText,
             unfocusedBorderColor = LocalAtonTokens.current.line.border
         ),

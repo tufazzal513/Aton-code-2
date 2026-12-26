@@ -77,8 +77,8 @@ import com.atoncode.app.core.database.ProviderEntity
 import com.atoncode.app.core.database.SkillEntity
 import com.atoncode.app.core.mcp.McpTransportType
 import com.atoncode.app.core.ui.components.AtonTileTint
+import com.atoncode.app.core.ui.components.SettingsIconDot
 import com.atoncode.app.core.ui.components.SettingsItemRow
-import com.atoncode.app.core.ui.components.TintedIconTile
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.app.domain.model.ConnectionStatus
@@ -513,12 +513,13 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                TintedIconTile(
-                                    icon = Icons.Rounded.Key,
-                                    tint = AtonTileTint.BLUE
+                                // Design pack: coloured 12 dp dot instead of a big tile.
+                                SettingsIconDot(
+                                    tint = AtonTileTint.BLUE,
+                                    modifier = Modifier.padding(top = 5.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -781,10 +782,7 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TintedIconTile(
-                                    icon = Icons.Rounded.SwapHoriz,
-                                    tint = AtonTileTint.PURPLE
-                                )
+                                SettingsIconDot(tint = AtonTileTint.PURPLE)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -1119,6 +1117,7 @@ fun SettingsScreen(
                             subtitle = subtitle,
                             icon = Icons.Rounded.Folder,
                             tileTint = AtonTileTint.BLUE,
+                            leadingDot = true,
                             showDivider = false,
                             onClick = onOpenWorkspace,
                             testTag = "settings_open_workspace"
@@ -1150,6 +1149,7 @@ fun SettingsScreen(
                             subtitle = "theme, language, version",
                             icon = Icons.Rounded.Settings,
                             tileTint = AtonTileTint.AMBER,
+                            leadingDot = true,
                             showDivider = false,
                             onClick = onOpenApp,
                             testTag = "settings_open_app"
@@ -1423,6 +1423,8 @@ private fun SettingsGroupHeader(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            // Design pack: 24 dp section spacing (12 dp list gap + 12 dp here).
+            .padding(top = 12.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onToggle)
             .testTag("settings_group_${title.lowercase()}"),

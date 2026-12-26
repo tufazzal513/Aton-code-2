@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-26|227|দেখার মতো|সাইড মেনু নতুন রূপে — গোল-কোণ শিট, লোগো, গোল সার্চ পিল, তারিখ অনুযায়ী চ্যাটের সারি (এখন আইকন ছাড়া সরল লেখা, চলতি চ্যাটে রঙিন দাগ ও মোটা নাম), আর নিচে Projects / Browser / Settings সরল লেখার লিংক।
+        2026-12-26|228|দেখার মতো|সেটিংসের প্রথম পাতা নতুন সাজে — সার্চ ঘর এখন গোল পিল, Providers ও Auto-switch কার্ডে বড় রঙিন বর্গের বদলে ছোট রঙিন ডট, Workspace ও App সারিতেও ডট, আর দলগুলোর মাঝে বেশি ফাঁকা জায়গা।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)
