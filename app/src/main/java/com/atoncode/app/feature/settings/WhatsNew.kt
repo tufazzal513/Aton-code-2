@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-26|226|দেখার মতো|চ্যাট হিস্টরি নতুন সাজে — "Chats" শিরোনাম, তারিখ অনুযায়ী এক কার্ডে রঙিন ডট-সহ সারি, ছোট সারাংশ, শেভরন আর নিচে গোল "+ New chat" বাটন; সার্চ ও ফিল্টার এখন গোল পিল।
+        2026-12-26|227|দেখার মতো|সাইড মেনু নতুন রূপে — গোল-কোণ শিট, লোগো, গোল সার্চ পিল, তারিখ অনুযায়ী চ্যাটের সারি (এখন আইকন ছাড়া সরল লেখা, চলতি চ্যাটে রঙিন দাগ ও মোটা নাম), আর নিচে Projects / Browser / Settings সরল লেখার লিংক।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

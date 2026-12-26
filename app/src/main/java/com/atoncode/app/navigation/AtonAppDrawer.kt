@@ -20,11 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,8 +101,12 @@ fun AtonAppDrawerContent(
         )
     }
 
+    // Design pack (screens_1 "Side menu"): sheet with a 24 dp end radius,
+    // logo + name, pill search, chats grouped by date, current chat marked by
+    // an accent bar + bold title, quick links at the bottom.
     ModalDrawerSheet(
         drawerContainerColor = themeTokens.surface.surface,
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
         modifier = Modifier
             .width(300.dp)
             .testTag("app_drawer")
@@ -115,7 +116,7 @@ fun AtonAppDrawerContent(
                 modifier = Modifier.padding(horizontal = AtonDimens.lg, vertical = AtonDimens.lg),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AtonLogoImage(size = 32.dp)
+                AtonLogoImage(size = 36.dp)
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
@@ -154,13 +155,22 @@ fun AtonAppDrawerContent(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("Search chats") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = themeTokens.text.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(AtonDimens.radiusMd),
+                // Design pack: search is a full pill.
+                shape = RoundedCornerShape(AtonDimens.radiusPill),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = themeTokens.text.primary,
                     unfocusedTextColor = themeTokens.text.primary,
-                    focusedContainerColor = themeTokens.surface.surface,
-                    unfocusedContainerColor = themeTokens.surface.surface,
+                    focusedContainerColor = themeTokens.surface.card,
+                    unfocusedContainerColor = themeTokens.surface.card,
                     cursorColor = themeTokens.accent.primary,
                     focusedBorderColor = themeTokens.accent.primary,
                     unfocusedBorderColor = themeTokens.line.border,
@@ -204,13 +214,13 @@ fun AtonAppDrawerContent(
                             DrawerSectionLabel(group.bucket.drawerLabel())
                         }
                         items(group.items, key = { it.id }) { session ->
+                            // Design pack: chat rows are text-only (title + small
+                            // project subtitle); the current chat gets an accent
+                            // bar and a bold title.
                             DrawerNavItem(
-                                icon = Icons.Rounded.ChatBubble,
-                                label = session.projectName?.takeIf { it.isNotBlank() }
-                                    ?: session.title,
-                                subtitle = session.title.takeIf {
-                                    it.isNotBlank() && it != session.projectName
-                                },
+                                icon = null,
+                                label = session.title,
+                                subtitle = session.projectName?.takeIf { it.isNotBlank() },
                                 selected = session.id == currentSessionId,
                                 testTag = "drawer_chat_${session.id}",
                                 onClick = {
@@ -238,21 +248,19 @@ fun AtonAppDrawerContent(
 
             HorizontalDivider(color = themeTokens.line.border)
 
+            // Design pack: quick links are plain text rows at the bottom.
             Column(modifier = Modifier.padding(vertical = AtonDimens.sm)) {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Folder,
+                DrawerTextLink(
                     label = "Projects",
                     testTag = "drawer_projects",
                     onClick = { onOpenProjects(); onClose() }
                 )
-                DrawerNavItem(
-                    icon = Icons.Rounded.Public,
+                DrawerTextLink(
                     label = "Browser / Preview",
                     testTag = "drawer_browser",
                     onClick = { onOpenBrowser(); onClose() }
                 )
-                DrawerNavItem(
-                    icon = Icons.Rounded.Settings,
+                DrawerTextLink(
                     label = "Settings",
                     testTag = "drawer_settings",
                     onClick = { onOpenSettings(); onClose() }
@@ -292,8 +300,34 @@ private fun DrawerSectionLabel(
 }
 
 @Composable
+private fun DrawerTextLink(
+    label: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val themeTokens = LocalAtonTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = AtonDimens.lg, vertical = AtonDimens.sm)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = themeTokens.text.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun DrawerNavItem(
-    icon: ImageVector,
+    icon: ImageVector? = null,
     label: String,
     selected: Boolean = false,
     testTag: String,
@@ -335,12 +369,14 @@ private fun DrawerNavItem(
                         .background(themeTokens.accent.primary)
                 )
             }
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = iconTint
-            )
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = iconTint
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
