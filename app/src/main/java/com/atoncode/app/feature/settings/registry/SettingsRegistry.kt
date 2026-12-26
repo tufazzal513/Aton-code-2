@@ -271,7 +271,8 @@ object SettingsRegistry {
                 "editor_font_size_sp", "editor_tab_size", "editor_insert_spaces",
                 "editor_word_wrap", "editor_show_line_numbers", "editor_autosave_mode",
                 "editor_auto_close_brackets", "editor_show_whitespace",
-                "editor_fold_arrows", "editor_color_scheme"
+                "editor_fold_arrows", "editor_color_scheme",
+                "editor_new_editor_enabled"
             )
         ),
         SettingEntry(
