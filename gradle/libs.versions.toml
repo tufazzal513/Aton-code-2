@@ -42,7 +42,7 @@ firebaseBom = "35.1.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
 workRuntimeKtx = "2.10.0"
-soraEditor = "0.24.7"
+soraEditor = "0.24.6"
 
 
 [libraries]
