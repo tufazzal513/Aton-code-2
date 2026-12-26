@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-26|224|দেখার মতো|ইনপুট বার এখন ভাসমান গোলাকার ক্যাপসুল — ধারে ছোট ফাঁক, নিচের দিকে হালকা মিলিয়ে যাওয়া পটভূমি, আর সেন্ড/স্টপ বাটন ছোট গোল।
+        2026-12-26|225|দেখার মতো|নতুন চ্যাটের ফাঁকা পর্দা নতুন রূপে — উপরে "New chat" শিরোনাম, মাঝখানে লোগো আর গোল-প্রান্তের সাজেশন; চ্যাট খালি থাকলে টপ বারে সরু সাবটাইটেল দেখায়।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

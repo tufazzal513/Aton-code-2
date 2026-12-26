@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -92,6 +95,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atoncode.app.core.database.MessageStatus
 import com.atoncode.app.core.ui.components.AtonLogoImage
+import com.atoncode.app.core.ui.theme.AtonDimens
 import com.atoncode.app.core.ui.components.GroupedToolExecutionsBlock
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
@@ -133,6 +137,9 @@ fun SessionDetailScreen(
     onOpenProjectFileInEditor: (projectId: String, relativePath: String, lineNumber: Int?) -> Unit = { pid, _, _ ->
         onOpenProjectFiles(pid)
     },
+    // Design pack top bar: a menu icon (☰) when back opens the navigation drawer
+    // (chat tab host); a back arrow when it pops a real session screen.
+    backOpensDrawer: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -286,25 +293,49 @@ fun SessionDetailScreen(
                         modifier = Modifier.testTag("session_back_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
+                            imageVector = if (backOpensDrawer) {
+                                Icons.Rounded.Menu
+                            } else {
+                                Icons.AutoMirrored.Rounded.ArrowBack
+                            },
+                            contentDescription = if (backOpensDrawer) "Open navigation drawer" else "Back"
                         )
                     }
                 },
                 title = {
                     val totalTokens = session?.totalTokensUsed ?: 0
+                    // Design pack: a brand-new empty chat shows the "New chat"
+                    // title with a small subtitle (project name or "Choose a project").
+                    val isEmptyNewChat = uiState.sessionLoadError == null &&
+                        uiState.messages.isEmpty() &&
+                        !uiState.isStreaming &&
+                        uiState.toolExecutions.isEmpty() &&
+                        uiState.agentState.pendingApproval == null
                     Column(modifier = Modifier.padding(vertical = 2.dp)) {
                         Text(
-                            text = session?.projectName?.takeIf { it.isNotBlank() }
-                                ?: session?.title?.takeIf { it.isNotBlank() }
-                                ?: "Chat",
+                            text = if (isEmptyNewChat) {
+                                "New chat"
+                            } else {
+                                session?.projectName?.takeIf { it.isNotBlank() }
+                                    ?: session?.title?.takeIf { it.isNotBlank() }
+                                    ?: "Chat"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = themeTokens.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (totalTokens > 0) {
+                        if (isEmptyNewChat) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = session?.projectName?.takeIf { it.isNotBlank() } ?: "Choose a project",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = themeTokens.text.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else if (totalTokens > 0) {
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = "${formatTokenCount(totalTokens)} tok",
@@ -546,23 +577,24 @@ fun SessionDetailScreen(
                 ) {
                     val hasLinkedProject = !session?.projectId.isNullOrBlank()
                     val suggestions = if (hasLinkedProject) LinkedProjectSuggestions else UnlinkedChatSuggestions
+                    // Design pack (screens_3 "New chat empty"): centred logo,
+                    // heading, outlined suggestion pills, capsule composer at bottom.
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         item(key = "welcome_header") {
+                            AtonLogoImage(size = 72.dp)
                             Spacer(modifier = Modifier.height(18.dp))
-                            AtonLogoImage(size = 64.dp)
-                            Spacer(modifier = Modifier.height(20.dp))
                             Text(
                                 text = if (hasLinkedProject) {
                                     "Working in ${session?.projectName ?: "Project"}"
                                 } else {
                                     "What do you want to build today?"
                                 },
-                                style = MaterialTheme.typography.headlineSmall,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 color = themeTokens.text.primary
@@ -578,7 +610,7 @@ fun SessionDetailScreen(
                                 color = themeTokens.text.secondary,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(18.dp))
                         }
 
                         itemsIndexed(
@@ -587,8 +619,9 @@ fun SessionDetailScreen(
                         ) { _, suggestion ->
                             Surface(
                                 modifier = Modifier
+                                    .widthIn(max = 280.dp)
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(AtonDimens.radiusPill))
                                     .clickable {
                                         if (suggestion == "/init") {
                                             inputText = "/init "
@@ -597,14 +630,20 @@ fun SessionDetailScreen(
                                         }
                                     }
                                     .testTag("suggested_prompt_${suggestion.lowercase().replace(" ", "_").removePrefix("/")}"),
-                                shape = RoundedCornerShape(16.dp),
-                                color = themeTokens.surface.card
+                                shape = RoundedCornerShape(AtonDimens.radiusPill),
+                                color = themeTokens.surface.background,
+                                border = BorderStroke(1.dp, themeTokens.line.border)
                             ) {
                                 Text(
                                     text = suggestion,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = themeTokens.text.primary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
                                 )
                             }
                         }
