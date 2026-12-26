@@ -4,6 +4,8 @@ import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,13 +43,11 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -203,18 +203,18 @@ fun ChatMessageItem(
         ) {
             Box {
                 Surface(
-                    shape = RoundedCornerShape(AtonDimens.radiusLg),
+                    shape = RoundedCornerShape(18.dp),
                     color = themeTokens.chat.userBubble,
                     modifier = Modifier
-                        .widthIn(max = 320.dp)
-                        .clip(RoundedCornerShape(AtonDimens.radiusLg))
+                        .widthIn(max = 316.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { showMessageMenu = true }
                         )
                         .testTag("chat_message_${message.id}")
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text(
                             text = message.content,
                             style = AtonChatType.userText,
@@ -483,11 +483,12 @@ fun ChatMessageItem(
                     Surface(
                         shape = RoundedCornerShape(AtonDimens.radiusMd),
                         color = themeTokens.chat.thinkingBackground,
+                        border = BorderStroke(1.dp, themeTokens.chat.thinkingBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("assistant_thinking_row_${message.id}")
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -677,75 +678,56 @@ fun ChatMessageItem(
                                 Spacer(modifier = Modifier.width(1.dp))
                             }
 
+                            // Design pack: compact icon-only action slots (~30 dp)
+                            // under the answer instead of labelled TextButtons.
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 if (canContinue) {
-                                    TextButton(
+                                    MessageActionSlot(
+                                        icon = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Continue",
                                         onClick = onContinue,
-                                        modifier = Modifier.testTag("continue_message_${message.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Continue", style = MaterialTheme.typography.labelMedium)
-                                    }
+                                        testTag = "continue_message_${message.id}"
+                                    )
                                 }
                                 if (message.isError && onRetry != null) {
-                                    TextButton(
+                                    MessageActionSlot(
+                                        icon = Icons.Rounded.Replay,
+                                        contentDescription = "Retry",
                                         onClick = onRetry,
-                                        modifier = Modifier.testTag("retry_message_${message.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Retry", style = MaterialTheme.typography.labelMedium)
-                                    }
+                                        testTag = "retry_message_${message.id}"
+                                    )
                                 }
                                 if (!message.isError && isLatestAssistant && onRegenerate != null) {
-                                    TextButton(
+                                    MessageActionSlot(
+                                        icon = Icons.Rounded.Refresh,
+                                        contentDescription = "Regenerate",
                                         onClick = onRegenerate,
-                                        modifier = Modifier.testTag("regenerate_response_button")
-                                    ) {
-                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Regenerate", style = MaterialTheme.typography.labelMedium)
-                                    }
+                                        testTag = "regenerate_response_button"
+                                    )
                                 }
                                 if (textToRender.isNotBlank()) {
-                                    IconButton(
+                                    MessageActionSlot(
+                                        icon = if (copiedMessage) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy message",
+                                        tint = if (copiedMessage) themeTokens.status.success else themeTokens.text.muted,
                                         onClick = {
                                             clipboard.setText(AnnotatedString(textToRender))
                                             copiedMessage = true
                                             onCopied("Message copied to clipboard")
                                         },
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .size(40.dp)
-                                            .testTag("copy_message_${message.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (copiedMessage) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                                            contentDescription = "Copy message",
-                                            tint = if (copiedMessage) themeTokens.status.success else themeTokens.text.muted,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                        testTag = "copy_message_${message.id}"
+                                    )
                                 }
                                 if (onDelete != null && !isLiveBubble) {
-                                    IconButton(
+                                    MessageActionSlot(
+                                        icon = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete message",
                                         onClick = onDelete,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .size(40.dp)
-                                            .testTag("delete_message_${message.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Delete message",
-                                            tint = themeTokens.text.muted,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                        testTag = "delete_message_${message.id}"
+                                    )
                                 }
                             }
                         }
@@ -791,6 +773,47 @@ fun ChatMessageItem(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Design pack: one compact icon-only action slot in the assistant answer row.
+ * Keeps a 48 dp touch target (accessibility rule) while the visible circle is
+ * ~30 dp so the row reads as small icons under the answer.
+ */
+@Composable
+private fun MessageActionSlot(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String,
+    tint: Color? = null
+) {
+    val themeTokens = LocalAtonTokens.current
+    val iconTint = tint ?: themeTokens.text.muted
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(AtonDimens.radiusPill))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(AtonDimens.radiusPill))
+                .background(themeTokens.surface.surfaceHigh, RoundedCornerShape(AtonDimens.radiusPill))
+                .border(1.dp, themeTokens.line.subtle, RoundedCornerShape(AtonDimens.radiusPill)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(15.dp)
+            )
         }
     }
 }

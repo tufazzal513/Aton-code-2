@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-26|222|দেখার মতো|নতুন এডিটর এসেছে — ফাইল এখন নতুন এডিটর সারফেসে খোলে, লাইন নম্বর ও থিম রঙসহ। পুরোনো এডিটরের সাথে তুলনা করতে Settings → Editor & Files-এ "নতুন এডিটর" সুইচ বন্ধ করুন।
+        2026-12-26|223|দেখার মতো|চ্যাট মেসেজের চেহারা বদলেছে — ইউজার বাবল একটু বেশি গোলাকার, আর উত্তরের নিচের অ্যাকশনগুলো এখন ছোট শুধু-আইকন বাটন (Continue, Retry, Regenerate, Copy, Delete)।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)
