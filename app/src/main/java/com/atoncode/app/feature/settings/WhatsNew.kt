@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-26|223|দেখার মতো|চ্যাট মেসেজের চেহারা বদলেছে — ইউজার বাবল একটু বেশি গোলাকার, আর উত্তরের নিচের অ্যাকশনগুলো এখন ছোট শুধু-আইকন বাটন (Continue, Retry, Regenerate, Copy, Delete)।
+        2026-12-26|224|দেখার মতো|ইনপুট বার এখন ভাসমান গোলাকার ক্যাপসুল — ধারে ছোট ফাঁক, নিচের দিকে হালকা মিলিয়ে যাওয়া পটভূমি, আর সেন্ড/স্টপ বাটন ছোট গোল।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

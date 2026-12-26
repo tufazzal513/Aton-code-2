@@ -1,6 +1,7 @@
 package com.atoncode.app.feature.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -94,17 +96,26 @@ fun ChatComposer(
     val canSend = !isStreaming && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
     var showAddMenu by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = themeTokens.surface.background,
-        tonalElevation = 0.dp
+    // Design pack: subtle fade behind the footer (transparent → background) so
+    // the floating capsule reads as detached from the scrolled messages.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        themeTokens.surface.background.copy(alpha = 0f),
+                        themeTokens.surface.background
+                    )
+                )
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             fallbackNotice?.let { notice ->
                 NoticeBanner(
@@ -319,7 +330,7 @@ fun ChatComposer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 8.dp),
+                        .padding(start = 4.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -386,11 +397,14 @@ fun ChatComposer(
                 }
             }
 
-            // Rounded 28dp Pill Composer
+            // Design pack: floating capsule composer — 24 dp radius, small gap
+            // from the screen edges (12 dp), 48 dp action row.
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = themeTokens.chat.inputBackground,
                 border = BorderStroke(1.dp, themeTokens.chat.inputBorder),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("chat_composer_bar")
@@ -398,6 +412,7 @@ fun ChatComposer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -521,42 +536,48 @@ fun ChatComposer(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    if (isStreaming) {
-                        Surface(
-                            shape = CircleShape,
-                            color = themeTokens.status.dangerContainer,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onStop)
-                                .testTag("chat_stop_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Stop,
-                                    contentDescription = "Stop generation",
-                                    tint = themeTokens.status.onDangerContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                    // Design pack: 32 dp round send/stop inside a 48 dp touch target.
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isStreaming) {
+                            Surface(
+                                shape = CircleShape,
+                                color = themeTokens.status.dangerContainer,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onStop)
+                                    .testTag("chat_stop_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Stop,
+                                        contentDescription = "Stop generation",
+                                        tint = themeTokens.status.onDangerContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
-                        }
-                    } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (canSend) themeTokens.fill.primary else themeTokens.surface.surfaceHigh,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canSend, onClick = onSend)
-                                .testTag("chat_send_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowUpward,
-                                    contentDescription = "Send prompt",
-                                    tint = if (canSend) themeTokens.fill.onPrimary else themeTokens.text.muted,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (canSend) themeTokens.fill.primary else themeTokens.surface.surfaceHigh,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = canSend, onClick = onSend)
+                                    .testTag("chat_send_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowUpward,
+                                        contentDescription = "Send prompt",
+                                        tint = if (canSend) themeTokens.fill.onPrimary else themeTokens.text.muted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
