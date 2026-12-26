@@ -465,6 +465,7 @@ data class ProjectBrowserUiState(
     val editorShowWhitespace: Boolean = false,
     val editorFoldArrows: Boolean = true,
     val editorColorScheme: com.atoncode.app.domain.model.EditorColorScheme = com.atoncode.app.domain.model.EditorColorScheme.AUTO,
+    val editorNewEditorEnabled: Boolean = true,
     val ideBottomPanelTab: String = "",
     val ideBottomPanelHeightDp: Float = 260f,
     // Stage 4: Toolbox, Search Everywhere, Find/Replace in files, Outline, Local History
@@ -571,6 +572,7 @@ class ProjectBrowserViewModel(
                         editorShowWhitespace = prefs.editorShowWhitespace,
                         editorFoldArrows = prefs.editorFoldArrows,
                         editorColorScheme = prefs.editorColorScheme,
+                        editorNewEditorEnabled = prefs.editorNewEditorEnabled,
                         treePaneWidthDp = prefs.projectTreePaneWidthDp
                     )
                 }
@@ -1878,6 +1880,11 @@ class ProjectBrowserViewModel(
         val next = !_uiState.value.editorWordWrap
         _uiState.update { it.copy(editorWordWrap = next) }
         viewModelScope.launch { preferencesRepository?.setEditorWordWrap(next) }
+    }
+
+    fun setEditorNewEditorEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(editorNewEditorEnabled = enabled) }
+        viewModelScope.launch { preferencesRepository?.setEditorNewEditorEnabled(enabled) }
     }
 
     fun toggleShowLineNumbers() {

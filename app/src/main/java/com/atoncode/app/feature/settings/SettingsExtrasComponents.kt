@@ -1764,6 +1764,7 @@ fun EditorAndFilesSectionCard(
     onShowWhitespaceChange: (Boolean) -> Unit,
     onFoldArrowsChange: (Boolean) -> Unit = {},
     onColorSchemeChange: (com.atoncode.app.domain.model.EditorColorScheme) -> Unit = {},
+    onNewEditorChange: (Boolean) -> Unit = {},
     onAutosaveModeChange: (EditorAutosaveMode) -> Unit,
     onShowHiddenFilesChange: (Boolean) -> Unit,
     onShowTreeDetailsChange: (Boolean) -> Unit
@@ -1883,6 +1884,13 @@ fun EditorAndFilesSectionCard(
 
             HorizontalDivider(color = themeTokens.line.border.copy(alpha = 0.6f))
 
+            EditorPreferenceToggleRow(
+                title = "নতুন এডিটর",
+                subtitle = "নতুন sora-editor সারফেসে ফাইল খুলুন; বন্ধ করলে পুরোনো এডিটর ব্যবহার হবে",
+                checked = prefs.editorNewEditorEnabled,
+                onCheckedChange = onNewEditorChange,
+                testTag = "settings_editor_new_editor_switch"
+            )
             EditorPreferenceToggleRow(
                 title = "Word wrap",
                 subtitle = "Wrap long lines within the viewport width",

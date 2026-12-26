@@ -110,6 +110,8 @@ data class UserPreferences(
     val editorShowWhitespace: Boolean = false,
     val editorFoldArrows: Boolean = true,
     val editorColorScheme: EditorColorScheme = EditorColorScheme.AUTO,
+    /** E1: when true (default) the workspace opens files in the new sora-editor surface. */
+    val editorNewEditorEnabled: Boolean = true,
     val projectTreeShowHidden: Boolean = false,
     val projectTreeShowDetails: Boolean = true,
     val projectTreePaneWidthDp: Float = 280f,
@@ -190,6 +192,7 @@ class UserPreferencesRepository internal constructor(
         val EDITOR_SHOW_WHITESPACE = booleanPreferencesKey("editor_show_whitespace")
         val EDITOR_FOLD_ARROWS = booleanPreferencesKey("editor_fold_arrows")
         val EDITOR_COLOR_SCHEME = stringPreferencesKey("editor_color_scheme")
+        val EDITOR_NEW_EDITOR_ENABLED = booleanPreferencesKey("editor_new_editor_enabled")
         val PROJECT_TREE_SHOW_HIDDEN = booleanPreferencesKey("project_tree_show_hidden")
         val PROJECT_TREE_SHOW_DETAILS = booleanPreferencesKey("project_tree_show_details")
         val PROJECT_TREE_PANE_WIDTH_DP = floatPreferencesKey("project_tree_pane_width_dp")
@@ -277,6 +280,7 @@ class UserPreferencesRepository internal constructor(
             editorColorScheme = prefs[Keys.EDITOR_COLOR_SCHEME]
                 ?.let { runCatching { EditorColorScheme.valueOf(it) }.getOrNull() }
                 ?: EditorColorScheme.AUTO,
+            editorNewEditorEnabled = prefs[Keys.EDITOR_NEW_EDITOR_ENABLED] ?: true,
             projectTreeShowHidden = prefs[Keys.PROJECT_TREE_SHOW_HIDDEN] ?: false,
             projectTreeShowDetails = prefs[Keys.PROJECT_TREE_SHOW_DETAILS] ?: true,
             projectTreePaneWidthDp = (prefs[Keys.PROJECT_TREE_PANE_WIDTH_DP] ?: 280f).coerceIn(200f, 520f),
@@ -621,6 +625,10 @@ class UserPreferencesRepository internal constructor(
 
     suspend fun setEditorColorScheme(scheme: EditorColorScheme) {
         dataStore.edit { it[Keys.EDITOR_COLOR_SCHEME] = scheme.name }
+    }
+
+    suspend fun setEditorNewEditorEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.EDITOR_NEW_EDITOR_ENABLED] = enabled }
     }
 
     suspend fun setIdeBottomPanelState(tabName: String, heightDp: Float) {

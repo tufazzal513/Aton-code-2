@@ -121,6 +121,7 @@ import com.atoncode.app.feature.editor.DiagnosticSeverity
 import com.atoncode.app.feature.editor.EditorMenuCommand
 import com.atoncode.app.feature.editor.EditorTextTransforms
 import com.atoncode.app.feature.editor.OutlineSymbol
+import com.atoncode.app.feature.editor.SoraCodeEditorPane
 import kotlinx.coroutines.launch
 import java.net.URLConnection
 
@@ -949,6 +950,24 @@ fun IdeWorkspaceScreen(
                                             )
                                         }
                                         else -> {
+                                            if (uiState.editorNewEditorEnabled) {
+                                            SoraCodeEditorPane(
+                                                fileKey = "${activeTab.relativePath}_${activeTab.readResult.chunkStartLine}",
+                                                content = activeTab.content,
+                                                isReadOnly = activeTab.isReadOnlyLocked,
+                                                fontSizeSp = uiState.editorFontSizeSp,
+                                                tabSize = uiState.editorTabSize,
+                                                wordWrap = uiState.editorWordWrap,
+                                                showLineNumbers = uiState.editorShowLineNumbers,
+                                                onContentChange = viewModel::updateEditorContent,
+                                                onCursorMetricsChange = { line, col, selLen ->
+                                                    statusLineNumber = line
+                                                    statusColumnNumber = col
+                                                    statusSelectionLength = selLen
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            } else {
                                             CodeEditorPane(
                                                 fileKey = "${activeTab.relativePath}_${activeTab.readResult.chunkStartLine}",
                                                 fileName = activeTab.fileNode.name,
@@ -1029,6 +1048,7 @@ fun IdeWorkspaceScreen(
                                                     activeBottomTab = IdeBottomToolTab.PROBLEMS
                                                 }
                                             )
+                                            }
                                         }
                                     }
                                 }

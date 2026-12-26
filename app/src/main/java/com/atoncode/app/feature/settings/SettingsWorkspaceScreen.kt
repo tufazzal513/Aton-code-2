@@ -103,6 +103,7 @@ fun SettingsWorkspaceScreen(
                     onShowWhitespaceChange = viewModel::setEditorShowWhitespace,
                     onFoldArrowsChange = viewModel::setEditorFoldArrows,
                     onColorSchemeChange = viewModel::setEditorColorScheme,
+                    onNewEditorChange = viewModel::setEditorNewEditorEnabled,
                     onAutosaveModeChange = viewModel::setEditorAutosaveMode,
                     onShowHiddenFilesChange = viewModel::setProjectTreeShowHidden,
                     onShowTreeDetailsChange = viewModel::setProjectTreeShowDetails

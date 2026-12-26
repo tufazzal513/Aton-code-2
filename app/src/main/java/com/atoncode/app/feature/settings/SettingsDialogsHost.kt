@@ -98,7 +98,12 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
                     "DataStore, Navigation Compose, OkHttp, and Kotlinx Serialization under Apache 2.0.\n\n" +
                     "Typefaces: Inter and JetBrains Mono, both under the SIL Open Font License 1.1. " +
                     "The binary files bundled in this app are unmodified copies of those fonts; " +
-                    "the full licence text is available at scripts.sil.org/OFL."
+                    "the full licence text is available at scripts.sil.org/OFL.\n\n" +
+                    "Code editor: sora-editor (https://github.com/Rosemoe/sora-editor), " +
+                    "Copyright (C) 2020-2026 Rosemoe, licensed under the GNU Lesser General " +
+                    "Public License 2.1 (LGPL-2.1). The library is used unmodified as a normal " +
+                    "Gradle dependency (io.github.rosemoe:editor); the licence text is available " +
+                    "at gnu.org/licenses/old-licenses/lgpl-2.1.txt."
             )
         },
         confirmButton = {

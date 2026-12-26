@@ -63,7 +63,7 @@ object WhatsNewData {
         # date|build|tag|text
         # tag: দেখার মতো = দৃশ্যমান পরিবর্তন ; ভেতরের কাজ = ভেতরের কাজ
         # RULE: only the CURRENT build's entry lives here; every push replaces this line.
-        2026-12-25|219|দেখার মতো|প্রোভাইডার, প্রজেক্ট, গিটহাব, স্টোরেজ ও ব্রাউজার স্ক্রিন এখন গাইডের রঙে — সব বোতাম, চিপ, ডায়ালগ ও ব্যাজ একই থিম রঙ অনুসরণ করে।
+        2026-12-26|220|দেখার মতো|নতুন এডিটর এসেছে — ফাইল এখন নতুন sora-editor সারফেসে খোলে, লাইন নম্বর ও থিম রঙসহ। পুরোনো এডিটরের সাথে তুলনা করতে Settings → Editor & Files-এ "নতুন এডিটর" সুইচ বন্ধ করুন।
     """.trimIndent()
 
     fun entries(): List<WhatsNewEntry> = WhatsNewParser.parse(RAW)

@@ -510,6 +510,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setEditorColorScheme(scheme) }
     }
 
+    fun setEditorNewEditorEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setEditorNewEditorEnabled(enabled) }
+    }
+
     fun setProjectTreeShowHidden(showHidden: Boolean) {
         viewModelScope.launch { preferencesRepository.setProjectTreeShowHidden(showHidden) }
     }
