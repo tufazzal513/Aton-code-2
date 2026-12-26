@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
@@ -54,6 +57,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -92,8 +96,6 @@ import com.atoncode.app.core.background.readBackgroundPermissionStatus
 import com.atoncode.app.core.database.SessionEntity
 import com.atoncode.app.core.ui.components.EmptyState
 import com.atoncode.app.core.ui.components.SectionLabel
-import com.atoncode.app.core.ui.components.StatusChip
-import com.atoncode.app.core.ui.components.StatusChipTone
 import com.atoncode.app.core.ui.theme.AtonMonoTypography
 import com.atoncode.app.core.ui.theme.LocalAtonTokens
 import com.atoncode.agent.R
@@ -203,11 +205,13 @@ fun SessionsScreen(
         containerColor = themeTokens.surface.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
+            // Design pack (screens_3 "Chat history"): a full-pill "+ New chat"
+            // button at the bottom of the screen.
             ExtendedFloatingActionButton(
                 onClick = { showNewSessionDialog = true },
-                containerColor = themeTokens.accent.primary,
-                contentColor = themeTokens.accent.onPrimary,
-                shape = RoundedCornerShape(16.dp),
+                containerColor = themeTokens.fill.primary,
+                contentColor = themeTokens.fill.onPrimary,
+                shape = RoundedCornerShape(999.dp),
                 elevation = FloatingActionButtonDefaults.elevation(
                     defaultElevation = 2.dp,
                     pressedElevation = 4.dp
@@ -229,56 +233,51 @@ fun SessionsScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            // Header row: Large 28sp Bold title on left, Search & Overflow on right
+            // Design pack (screens_3 "Chat history"): compact top bar with
+            // menu, "Chats" title, small "All sessions" subtitle, search and
+            // overflow. The live device status stays as a tiny inline caption.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(top = 4.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                if (onOpenDrawer != null) {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sessions_drawer_button")
                     ) {
-                        if (onOpenDrawer != null) {
-                            IconButton(
-                                onClick = onOpenDrawer,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .testTag("sessions_drawer_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Open navigation drawer",
-                                    tint = themeTokens.text.primary
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.sessions_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = themeTokens.text.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Open navigation drawer",
+                            tint = themeTokens.text.primary
                         )
                     }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.sessions_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = themeTokens.text.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .testTag("sessions_live_status_chip")
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.testTag("sessions_live_status_chip")
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(5.dp)
                                 .clip(CircleShape)
                                 .background(themeTokens.status.success)
                         )
                         Text(
-                            text = "live · ${uiState.deviceLabel}",
+                            text = "All sessions · live · ${uiState.deviceLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = themeTokens.text.secondary,
                             maxLines = 1,
@@ -411,7 +410,8 @@ fun SessionsScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    // Design pack: search pill (full radius, card fill, hairline border).
+                    shape = RoundedCornerShape(999.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = themeTokens.surface.card,
                         unfocusedContainerColor = themeTokens.surface.card,
@@ -762,17 +762,20 @@ fun SessionsScreen(
                         )
                     }
                 } else {
+                    // Design pack (screens_3 "Chat history"): chats are grouped in
+                    // one rounded card per date group, each row = dot, title,
+                    // small subtitle and a slim chevron.
                     if (todaySessions.isNotEmpty()) {
                         item(key = "header_today") {
                             SectionLabel(text = "Today")
                         }
-                        items(todaySessions, key = { it.id }) { session ->
-                            SessionCard(
-                                session = session,
-                                isGenerating = session.id in uiState.runningSessionIds,
-                                onClick = { onOpenSession(session.id) },
-                                onRename = { renameTarget = session },
-                                onDelete = { deleteTarget = session }
+                        item(key = "group_today") {
+                            SessionGroupCard(
+                                sessions = todaySessions,
+                                runningSessionIds = uiState.runningSessionIds,
+                                onOpenSession = onOpenSession,
+                                onRename = { renameTarget = it },
+                                onDelete = { deleteTarget = it }
                             )
                         }
                     }
@@ -783,13 +786,13 @@ fun SessionsScreen(
                                 modifier = Modifier.padding(top = if (todaySessions.isNotEmpty()) 8.dp else 0.dp)
                             )
                         }
-                        items(earlierSessions, key = { it.id }) { session ->
-                            SessionCard(
-                                session = session,
-                                isGenerating = session.id in uiState.runningSessionIds,
-                                onClick = { onOpenSession(session.id) },
-                                onRename = { renameTarget = session },
-                                onDelete = { deleteTarget = session }
+                        item(key = "group_earlier") {
+                            SessionGroupCard(
+                                sessions = earlierSessions,
+                                runningSessionIds = uiState.runningSessionIds,
+                                onOpenSession = onOpenSession,
+                                onRename = { renameTarget = it },
+                                onDelete = { deleteTarget = it }
                             )
                         }
                     }
@@ -974,15 +977,17 @@ private fun SessionFilterChip(
     testTag: String
 ) {
     val themeTokens = LocalAtonTokens.current
+    // Design pack: filter chips are pills; unselected ones get a hairline border.
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(999.dp),
         color = if (selected) {
             themeTokens.accent.primaryContainer
         } else {
             themeTokens.surface.card
         },
+        border = if (selected) null else BorderStroke(1.dp, themeTokens.line.border),
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
@@ -1016,6 +1021,45 @@ private fun SessionFilterChip(
     }
 }
 
+/**
+ * Design pack "Chat history": one rounded card with the rows of a date group,
+ * separated by a hairline divider.
+ */
+@Composable
+private fun SessionGroupCard(
+    sessions: List<SessionEntity>,
+    runningSessionIds: Set<String>,
+    onOpenSession: (String) -> Unit,
+    onRename: (SessionEntity) -> Unit,
+    onDelete: (SessionEntity) -> Unit
+) {
+    val themeTokens = LocalAtonTokens.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = themeTokens.surface.surface
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            sessions.forEachIndexed { index, session ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 38.dp),
+                        thickness = 0.5.dp,
+                        color = themeTokens.line.subtle
+                    )
+                }
+                SessionCard(
+                    session = session,
+                    isGenerating = session.id in runningSessionIds,
+                    onClick = { onOpenSession(session.id) },
+                    onRename = { onRename(session) },
+                    onDelete = { onDelete(session) }
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SessionCard(
@@ -1034,157 +1078,119 @@ private fun SessionCard(
             DateUtils.MINUTE_IN_MILLIS
         ).toString()
     }
-
-    val containerColor = if (isGenerating) {
-        themeTokens.accent.primaryContainer.copy(alpha = if (themeTokens.isDark) 0.30f else 0.55f)
+    val summaryText = session.lastActivitySummary.trim().ifBlank {
+        if (session.messageCount == 0) "No messages yet" else "Ready"
+    }
+    val modelLabel = session.modelId.ifBlank { session.providerId }
+    val metaParts = buildList {
+        if (!session.projectName.isNullOrBlank()) add(session.projectName.trim())
+        if (modelLabel.isNotBlank()) add(modelLabel)
+        add(relativeTime)
+    }
+    val dotColor = if (isGenerating) {
+        themeTokens.accent.primary
     } else {
-        themeTokens.surface.surface
+        themeTokens.accent.primary.copy(alpha = if (themeTokens.isDark) 0.65f else 0.55f)
     }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = { menuExpanded = true }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menuExpanded = true }
+                )
+                .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
+                .testTag("session_card_${session.id}"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Design pack row: small colour dot, title + subtitle, slim chevron.
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
             )
-            .testTag("session_card_${session.id}"),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor
-    ) {
-        Box {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = session.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = themeTokens.text.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        if (isGenerating) {
-                            WorkingPulseBadge(
-                                modifier = Modifier.testTag("session_generating_spinner_${session.id}")
-                            )
-                        } else {
-                            Text(
-                                text = relativeTime,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = themeTokens.text.muted,
-                                maxLines = 1
-                            )
-                        }
-                        Box {
-                            IconButton(
-                                onClick = { menuExpanded = true },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "Session options",
-                                    tint = themeTokens.text.muted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_rename)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onRename()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.action_delete),
-                                            color = themeTokens.status.danger
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.Delete,
-                                            contentDescription = null,
-                                            tint = themeTokens.status.danger
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onDelete()
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    val summaryText = session.lastActivitySummary.trim().ifBlank {
-                        if (session.messageCount == 0) "No messages yet" else "Ready"
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = themeTokens.text.secondary,
-                        maxLines = 2,
+                        text = session.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = themeTokens.text.primary,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (!session.projectName.isNullOrBlank()) {
-                            StatusChip(
-                                text = session.projectName,
-                                tone = StatusChipTone.NEUTRAL,
-                                leadingIcon = Icons.Rounded.FolderOpen
-                            )
-                        }
-                        val modelLabel = session.modelId.ifBlank { session.providerId }
-                        if (modelLabel.isNotBlank()) {
-                            Text(
-                                text = modelLabel,
-                                style = AtonMonoTypography.small,
-                                color = themeTokens.text.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                        }
+                    if (isGenerating) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        WorkingPulseBadge(
+                            modifier = Modifier.testTag("session_generating_spinner_${session.id}")
+                        )
                     }
                 }
-
-                if (isGenerating) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = themeTokens.accent.primary,
-                        trackColor = Color.Transparent
-                    )
-                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = themeTokens.text.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = metaParts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = themeTokens.text.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = "Open chat",
+                tint = themeTokens.text.muted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        // Rename / Delete stay reachable: long-press a row (same as before).
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_rename)) },
+                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onRename()
+                }
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = themeTokens.status.danger
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = themeTokens.status.danger
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onDelete()
+                }
+            )
         }
     }
 }

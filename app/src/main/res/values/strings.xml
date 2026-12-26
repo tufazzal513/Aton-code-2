@@ -4,8 +4,8 @@
     <string name="action_start">Start</string>
     <string name="action_delete">Delete</string>
     <string name="action_rename">Rename</string>
-    <string name="sessions_title">Sessions</string>
-    <string name="sessions_new_fab">New session</string>
+    <string name="sessions_title">Chats</string>
+    <string name="sessions_new_fab">New chat</string>
     <string name="sessions_add_key_banner_title">First add a provider API key</string>
     <string name="sessions_add_key_banner_subtitle">Tap here: Anthropic, OpenAI, OpenRouter, Gemini, Groq, DeepSeek, Ollama…</string>
     <string name="bg_work_dialog_title">Allow background work</string>
